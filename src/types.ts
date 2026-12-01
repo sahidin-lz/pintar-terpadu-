@@ -59,6 +59,8 @@ export interface Student {
   kelasTujuanKenaikan?: string;
   ringkasanNilaiRapor?: string;
   catatanRaporWali?: string;
+  classId?: string;
+  halaqahId?: string;
 }
 
 export interface AcademicArchiveEntry {
@@ -156,6 +158,8 @@ export interface AttendanceLog {
   setoran?: string;
   jenisPresensi: PresensiType;
   gender: Gender;
+  classId?: string;
+  halaqahId?: string;
   lampiranUrl?: string;
   lampiranNama?: string;
   lampiranTipe?: AttachmentCategory;
@@ -467,8 +471,10 @@ export interface StudentFormEntry {
   kelasAsli: string;
   syncedFromAsrama?: boolean;
   kelas?: string;
+  classId?: string;
   kamar?: string;
   kelompokQuran?: string;
+  halaqahId?: string;
   pengampuQuran?: string;
   waliKelas?: string;
   musyrif?: string;

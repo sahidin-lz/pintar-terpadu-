@@ -324,6 +324,37 @@ function isSyntheticAutoQuranSchedule(item: { id?: string; mapel?: string; kateg
   );
 }
 
+const QURAN_PATEN_ROTATION_DAYS = ['SENIN', 'SELASA', 'RABU', 'KAMIS'] as const;
+
+/**
+ * Pola Rotasi Paten Default KBM Al-Qur'an (Senin s.d. Kamis, 2 JP/hari per Angkatan):
+ * - Senin: Kelas 10 (Jam 1–2), Kelas 11 (Jam 3–4), Kelas 12 (Jam 5–6)
+ * - Selasa: Kelas 11 (Jam 1–2), Kelas 12 (Jam 3–4), Kelas 10 (Jam 5–6)
+ * - Rabu: Kelas 12 (Jam 1–2), Kelas 10 (Jam 3–4), Kelas 11 (Jam 5–6)
+ * - Kamis: Kelas 10 (Jam 1–2), Kelas 11 (Jam 3–4), Kelas 12 (Jam 5–6)
+ */
+const DEFAULT_QURAN_ROTATION_BY_DAY: Record<string, Record<'10' | '11' | '12', string>> = {
+  SENIN: { '10': '1-2', '11': '3-4', '12': '5-6' },
+  SELASA: { '11': '1-2', '12': '3-4', '10': '5-6' },
+  RABU: { '12': '1-2', '10': '3-4', '11': '5-6' },
+  KAMIS: { '10': '1-2', '11': '3-4', '12': '5-6' },
+};
+
+function detectGradeLevelFromGroupName(rawName: string): '10' | '11' | '12' {
+  const upper = String(rawName || '').trim().toUpperCase();
+  if (/^(12|XII)\b/.test(upper) || /\b(12|XII)[-\s.]/.test(upper)) return '12';
+  if (/^(11|XI)\b/.test(upper) || /\b(11|XI)[-\s.]/.test(upper)) return '11';
+  return '10';
+}
+
+function getQuranRotatingJamKe(hari: string, kelompokOrKelas: string): string {
+  const normHari = normalizeDayName(hari) || 'SENIN';
+  const grade = detectGradeLevelFromGroupName(kelompokOrKelas);
+  const dayMap = DEFAULT_QURAN_ROTATION_BY_DAY[normHari];
+  if (dayMap && dayMap[grade]) return dayMap[grade];
+  return DEFAULT_QURAN_ROTATION_BY_DAY.SENIN[grade] || '1-2';
+}
+
 function makeUsername(nama: string): string {
   return nama
     .toLowerCase()
@@ -354,7 +385,9 @@ function isPlaceholderTeacherName(raw: string): boolean {
     up === 'TIDAK DITEMUKAN' ||
     up === '(BELUM DITENTUKAN)' ||
     up === 'BELUM DIATUR' ||
-    up === 'GURU'
+    up === 'GURU' ||
+    up.startsWith('TIM AL-QUR') ||
+    up.startsWith('TIM QUR')
   ) {
     return true;
   }
@@ -2155,9 +2188,9 @@ class PintarStore {
           });
         }
       }
-      const weekdays = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'];
       for (const pair of pairs.values()) {
-        for (const hari of weekdays) {
+        for (const hari of QURAN_PATEN_ROTATION_DAYS) {
+          const rotatingJam = getQuranRotatingJamKe(hari, pair.kelas);
           const exists = this.db.schedules.some(
             (sc) =>
               sc.hari === hari &&
@@ -2172,7 +2205,7 @@ class PintarStore {
               hari,
               kelas: pair.kelas,
               mapel: "HALAQAH AL-QUR'AN",
-              jamKe: '1-2',
+              jamKe: rotatingJam,
               gender: pair.gender,
               kategori: 'Al-Quran',
             });
@@ -2694,10 +2727,23 @@ class PintarStore {
       }
     };
 
-    // 1. Ensure built-in Super Admins exist and all existing teachers have a valid Token Login
-    this.db.teachers = ensureSuperAdmin(this.db.teachers);
+    // 1. Ensure built-in Super Admins exist, purge placeholder TIM AL-QUR teachers/schedules, and ensure valid Token Login
+    const academicClassSet = new Set(
+      this.db.students
+        .map((st) => (st.kelas || '').trim().toUpperCase())
+        .filter((k) => Boolean(k) && k !== '-'),
+    );
+    this.db.schedules = this.db.schedules.filter((sc) => !isPlaceholderTeacherName(sc.guru));
+    this.db.teachers = ensureSuperAdmin(
+      this.db.teachers.filter((t) => isBuiltInSuperAdminId(t.id) || !isPlaceholderTeacherName(t.nama)),
+    );
     for (const t of this.db.teachers) {
       if (isBuiltInSuperAdminId(t.id)) continue;
+      if (Array.isArray(t.kelompokQuranBinaan) && academicClassSet.size > 0) {
+        t.kelompokQuranBinaan = t.kelompokQuranBinaan.filter(
+          (klp) => !academicClassSet.has((klp || '').trim().toUpperCase()),
+        );
+      }
       if (!t.pin) {
         t.pin = generateTeacherAccessToken(t.nama);
       }
@@ -2977,6 +3023,82 @@ class PintarStore {
         if (mappedPengampu && (!st.pengampuQuran || isPlaceholderTeacherName(st.pengampuQuran))) {
           st.pengampuQuran = mappedPengampu;
         }
+      }
+    }
+
+    // 8b. Synchronize Jadwal Paten & Rotasi Al-Qur'an (Senin–Kamis) on Kelompok Halaqah (halaqah_id):
+    // Upgrade legacy static Senin-Rabu Al-Qur'an schedules (where Selasa/Rabu had the same jamKe as Senin and Kamis was missing)
+    // to the rotating Senin–Kamis schedule per Angkatan (Kelas 10, 11, 12).
+    const halaqahBindings = new Map<
+      string,
+      { guru: string; kelas: string; mapel: string; gender: Gender }
+    >();
+    for (const sc of this.db.schedules) {
+      if (!isQuranScheduleItem(sc)) continue;
+      const cleanGuru = cleanTeacherDisplayName(sc.guru || '');
+      const cleanKelas = (sc.kelas || '').trim().toUpperCase();
+      if (!cleanGuru || isPlaceholderTeacherName(cleanGuru) || !cleanKelas || cleanKelas === '-') continue;
+      // If schedule points to an Academic Rombel but teacher has a Halaqah group in kelompokQuranBinaan, remap to Halaqah group
+      if (academicClassSet.has(cleanKelas)) {
+        const tRec = this.db.teachers.find((t) => matchTeacherName(t.nama, cleanGuru));
+        const firstHalaqah = (tRec?.kelompokQuranBinaan || []).find(
+          (klp) => klp && klp !== '-' && !academicClassSet.has(klp.trim().toUpperCase()),
+        );
+        if (firstHalaqah) {
+          sc.kelas = firstHalaqah.trim().toUpperCase();
+        }
+      }
+      const finalKelas = (sc.kelas || '').trim().toUpperCase();
+      if (academicClassSet.has(finalKelas)) continue;
+      const bKey = `${stripHonorificName(cleanGuru) || normalizeStr(cleanGuru)}|${normGroupCode(finalKelas) || normalizeStr(finalKelas)}`;
+      if (!halaqahBindings.has(bKey)) {
+        halaqahBindings.set(bKey, {
+          guru: cleanGuru,
+          kelas: finalKelas,
+          mapel: (sc.mapel || "HALAQAH AL-QUR'AN").trim().toUpperCase(),
+          gender: sc.gender === 'Putri' ? 'Putri' : 'Putra',
+        });
+      }
+    }
+
+    for (const binding of halaqahBindings.values()) {
+      const groupScheds = this.db.schedules.filter(
+        (sc) =>
+          isQuranScheduleItem(sc) &&
+          matchTeacherName(sc.guru, binding.guru) &&
+          matchGroupCode(sc.kelas, binding.kelas),
+      );
+      const monSched = groupScheds.find((sc) => normalizeDayName(sc.hari) === 'SENIN');
+      const tueSched = groupScheds.find((sc) => normalizeDayName(sc.hari) === 'SELASA');
+      const wedSched = groupScheds.find((sc) => normalizeDayName(sc.hari) === 'RABU');
+      const thuSched = groupScheds.find((sc) => normalizeDayName(sc.hari) === 'KAMIS');
+
+      // Detect legacy non-rotating 3-day pattern (Senin, Selasa, Rabu all had identical static jamKe)
+      const isLegacyStaticThreeDay =
+        Boolean(monSched && tueSched && wedSched) &&
+        monSched!.jamKe.trim() === tueSched!.jamKe.trim() &&
+        monSched!.jamKe.trim() === wedSched!.jamKe.trim();
+
+      if (isLegacyStaticThreeDay) {
+        monSched!.jamKe = getQuranRotatingJamKe('SENIN', binding.kelas);
+        tueSched!.jamKe = getQuranRotatingJamKe('SELASA', binding.kelas);
+        wedSched!.jamKe = getQuranRotatingJamKe('RABU', binding.kelas);
+      }
+
+      // Ensure Kamis (Day 4 of Senin–Kamis rotation) exists whenever Senin–Rabu exist for this Halaqah
+      if (monSched && tueSched && wedSched && !thuSched) {
+        this.db.schedules.push({
+          id: `J_PUB_ROT_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          guru: binding.guru,
+          hari: 'KAMIS',
+          kelas: binding.kelas,
+          mapel: binding.mapel,
+          jamKe: getQuranRotatingJamKe('KAMIS', binding.kelas),
+          gender: binding.gender,
+          kategori: 'Al-Quran',
+          approvalStatus: 'APPROVED',
+          isPerubahan: false,
+        });
       }
     }
 
@@ -4534,19 +4656,16 @@ class PintarStore {
         return targetArr.some((t) => matchGroupCode(s.kamar, t));
       }
       if (jenisPresensi === 'Al-Quran') {
+        // KBM Al-Qur'an (Halaqah): load students by halaqah_id (kelompokQuran) across different regular classes in the same grade
         const matchesKelompok = targetArr.some((t) => matchGroupCode(s.kelompokQuran, t));
         const matchesHalaqahPengampu = targetArr.some((t) => {
           const stripped = t.replace(/^HALAQAH\s+/i, '').trim();
           return stripped && s.pengampuQuran && matchTeacherName(s.pengampuQuran, stripped);
         });
-        const matchesKelas = targetArr.some((t) => matchGroupCode(s.kelas, t));
-        return matchesKelompok || matchesHalaqahPengampu || matchesKelas;
+        return matchesKelompok || matchesHalaqahPengampu;
       }
-      // jenisPresensi === 'Belajar' (Akademik)
-      return (
-        targetArr.some((t) => matchGroupCode(s.kelas, t)) ||
-        targetArr.some((t) => matchGroupCode(s.kelompokQuran, t))
-      );
+      // jenisPresensi === 'Belajar' (KBM Reguler): strictly load students by class_id (Rombel Reguler s.kelas)
+      return targetArr.some((t) => matchGroupCode(s.kelas, t));
     };
 
     let candidateStudents = this.db.students.filter(
@@ -4608,8 +4727,10 @@ class PintarStore {
         kelasAsli: valSiswa,
         syncedFromAsrama,
         kelas: s.kelas || '-',
+        classId: s.kelas || '-',
         kamar: s.kamar || '-',
         kelompokQuran: s.kelompokQuran || '-',
+        halaqahId: s.kelompokQuran || '-',
         pengampuQuran: s.pengampuQuran || '',
         waliKelas: s.waliKelas || '',
         musyrif: s.musyrif || '',
@@ -4680,23 +4801,43 @@ class PintarStore {
     });
     const replaced = beforeLen !== this.db.attendanceLogs.length;
 
-    const newRows: AttendanceLog[] = payload.siswa.map((s, idx) => ({
-      id: `L_${Date.now()}_${idx}`,
-      timestamp,
-      tanggal: payload.tanggal,
-      guru: payload.guru.trim().toUpperCase(),
-      mapel: payload.jenisPresensi === 'Al-Quran' ? "AL-QUR'AN" : reqMapel,
-      kelas: (s.kelasAsli || payload.kelas).toUpperCase(),
-      namaSiswa: s.nama,
-      status: s.status,
-      keterangan: s.keterangan || '',
-      materi: payload.jenisPresensi === 'Al-Quran' ? undefined : (payload.materi || '').toUpperCase(),
-      tilawah: s.tilawah || '',
-      murajaah: s.murajaah || '',
-      setoran: s.setoran || '',
-      jenisPresensi: payload.jenisPresensi,
-      gender: payload.gender,
-    }));
+    const newRows: AttendanceLog[] = payload.siswa.map((s, idx) => {
+      const stRec = this.db.students.find((x) => normalizeStr(x.nama) === normalizeStr(s.nama));
+      const resolvedClassId = (
+        s.classId && s.classId !== '-'
+          ? s.classId
+          : s.kelas && s.kelas !== '-'
+          ? s.kelas
+          : stRec?.kelas || '-'
+      ).toUpperCase();
+      const resolvedHalaqahId = (
+        s.halaqahId && s.halaqahId !== '-'
+          ? s.halaqahId
+          : s.kelompokQuran && s.kelompokQuran !== '-'
+          ? s.kelompokQuran
+          : stRec?.kelompokQuran || (payload.jenisPresensi === 'Al-Quran' ? payload.kelas : '-')
+      ).toUpperCase();
+
+      return {
+        id: `L_${Date.now()}_${idx}`,
+        timestamp,
+        tanggal: payload.tanggal,
+        guru: payload.guru.trim().toUpperCase(),
+        mapel: payload.jenisPresensi === 'Al-Quran' ? "AL-QUR'AN" : reqMapel,
+        kelas: (s.kelasAsli || payload.kelas).toUpperCase(),
+        classId: resolvedClassId,
+        halaqahId: resolvedHalaqahId,
+        namaSiswa: s.nama,
+        status: s.status,
+        keterangan: s.keterangan || '',
+        materi: payload.jenisPresensi === 'Al-Quran' ? undefined : (payload.materi || '').toUpperCase(),
+        tilawah: s.tilawah || '',
+        murajaah: s.murajaah || '',
+        setoran: s.setoran || '',
+        jenisPresensi: payload.jenisPresensi,
+        gender: payload.gender,
+      };
+    });
 
     this.db.attendanceLogs.push(...newRows);
 
@@ -6004,9 +6145,9 @@ class PintarStore {
           nis: '-',
           nama: l.namaSiswa.trim().toUpperCase(),
           gender: l.gender,
-          kelas: l.jenisPresensi === 'Belajar' ? l.kelas : '-',
+          kelas: l.classId || (l.jenisPresensi === 'Belajar' ? l.kelas : '-'),
           kamar: l.jenisPresensi === 'Asrama' ? l.kelas : '-',
-          kelompokQuran: l.jenisPresensi === 'Al-Quran' ? l.kelas : '-',
+          kelompokQuran: l.halaqahId || (l.jenisPresensi === 'Al-Quran' ? l.kelas : '-'),
           waliKelas: l.jenisPresensi === 'Belajar' ? l.guru : '',
           musyrif: l.jenisPresensi === 'Asrama' ? l.guru : '',
         });
@@ -6059,7 +6200,11 @@ class PintarStore {
     const scopedAttendanceLogs = this.db.attendanceLogs.filter((l) => {
       if (!matchW(l.gender) || !matchDatePeriod(l.tanggal)) return false;
       if (rawKelas && rawKelas !== 'SEMUA' && rawKelas !== 'SEMUA KELAS') {
-        return studentNameSet.has(normalizeStr(l.namaSiswa)) || matchGroupCode(l.kelas, rawKelas);
+        return (
+          studentNameSet.has(normalizeStr(l.namaSiswa)) ||
+          matchGroupCode(l.kelas, rawKelas) ||
+          (l.classId ? matchGroupCode(l.classId, rawKelas) : false)
+        );
       }
       return true;
     });
@@ -9499,7 +9644,10 @@ class PintarStore {
           (l) => l.jenisPresensi === 'Asrama' && clsNames.has(normalizeStr(l.namaSiswa)),
         );
         const qrLogs = attLogs.filter(
-          (l) => l.jenisPresensi === 'Al-Quran' && clsNames.has(normalizeStr(l.namaSiswa)),
+          (l) =>
+            l.jenisPresensi === 'Al-Quran' &&
+            (clsNames.has(normalizeStr(l.namaSiswa)) ||
+              (l.classId ? matchGroupCode(l.classId, cm.kelas) : false)),
         );
         const pbs = pbLogs.filter(
           (p) =>

@@ -41,25 +41,79 @@ export interface GlobalBlockedSlot {
   label: string; // misal: "UPACARA BENDERA", "SHALAT JUMAT"
 }
 
+export type GradeLevelKey = '10' | '11' | '12';
+export type GradePeriodPairMap = Record<GradeLevelKey, [number, number]>;
+
 export interface QuranSequentialRuleConfig {
   enabled: boolean;
-  days: number[]; // Default: [1, 2, 3] (Senin, Selasa, Rabu)
-  gradePeriods: {
-    '10': [number, number]; // Default: [1, 2] (Jam ke-1 & 2)
-    '11': [number, number]; // Default: [3, 4] (Jam ke-3 & 4)
-    '12': [number, number]; // Default: [5, 6] (Jam ke-5 & 6)
-  };
+  days: number[]; // Default: [1, 2, 3, 4] (Senin, Selasa, Rabu, Kamis)
+  gradePeriods: GradePeriodPairMap; // Fallback / Hari Senin default
+  dailyRotation?: Record<number, GradePeriodPairMap>; // Pola rotasi per hari (1=Senin..4=Kamis)
 }
+
+/**
+ * Pola Rotasi Paten Default KBM Al-Qur'an (Senin s.d. Kamis, 2 JP/hari per Angkatan):
+ * - Senin (1): Kelas 10 (Jam 1–2), Kelas 11 (Jam 3–4), Kelas 12 (Jam 5–6)
+ * - Selasa (2): Kelas 11 (Jam 1–2), Kelas 12 (Jam 3–4), Kelas 10 (Jam 5–6)
+ * - Rabu (3): Kelas 12 (Jam 1–2), Kelas 10 (Jam 3–4), Kelas 11 (Jam 5–6)
+ * - Kamis (4): Kelas 10 (Jam 1–2), Kelas 11 (Jam 3–4), Kelas 12 (Jam 5–6)
+ */
+export const DEFAULT_QURAN_DAILY_ROTATION: Record<number, GradePeriodPairMap> = {
+  1: { '10': [1, 2], '11': [3, 4], '12': [5, 6] },
+  2: { '11': [1, 2], '12': [3, 4], '10': [5, 6] },
+  3: { '12': [1, 2], '10': [3, 4], '11': [5, 6] },
+  4: { '10': [1, 2], '11': [3, 4], '12': [5, 6] },
+};
 
 export const DEFAULT_QURAN_SEQUENTIAL_RULE: QuranSequentialRuleConfig = {
   enabled: true,
-  days: [1, 2, 3], // Senin, Selasa, Rabu
+  days: [1, 2, 3, 4], // Senin, Selasa, Rabu, Kamis
   gradePeriods: {
     '10': [1, 2],
     '11': [3, 4],
     '12': [5, 6],
   },
+  dailyRotation: {
+    1: { '10': [1, 2], '11': [3, 4], '12': [5, 6] },
+    2: { '11': [1, 2], '12': [3, 4], '10': [5, 6] },
+    3: { '12': [1, 2], '10': [3, 4], '11': [5, 6] },
+    4: { '10': [1, 2], '11': [3, 4], '12': [5, 6] },
+  },
 };
+
+export function getQuranGradePeriodsForDay(
+  rule: QuranSequentialRuleConfig | undefined,
+  day: number,
+  grade: GradeLevelKey,
+): [number, number] {
+  const effectiveRule = rule || DEFAULT_QURAN_SEQUENTIAL_RULE;
+  const fromDaily = effectiveRule.dailyRotation?.[day]?.[grade];
+  if (fromDaily && fromDaily.length === 2) return fromDaily;
+  const fromDefaultDaily = DEFAULT_QURAN_DAILY_ROTATION[day]?.[grade];
+  if (fromDefaultDaily && !effectiveRule.dailyRotation) return fromDefaultDaily;
+  return effectiveRule.gradePeriods?.[grade] || [1, 2];
+}
+
+export function formatQuranGradeRotationSummary(
+  rule: QuranSequentialRuleConfig | undefined,
+  grade: GradeLevelKey,
+): string {
+  const effectiveRule = rule || DEFAULT_QURAN_SEQUENTIAL_RULE;
+  const dayShortNames: Record<number, string> = {
+    1: 'Sen',
+    2: 'Sel',
+    3: 'Rab',
+    4: 'Kam',
+    5: 'Jum',
+    6: 'Sab',
+  };
+  return effectiveRule.days
+    .map((d) => {
+      const [s, e] = getQuranGradePeriodsForDay(effectiveRule, d, grade);
+      return `${dayShortNames[d] || `H${d}`} JP ${s}–${e}`;
+    })
+    .join(' · ');
+}
 
 export interface UnplacedAssignmentDetail {
   assignment: Assignment;
@@ -183,6 +237,32 @@ export function detectClassGradeLevel(className: string): '10' | '11' | '12' {
     return '11';
   }
   return '10';
+}
+
+export interface QuranClassTeacherBinding {
+  classId: string;
+  teacherId: string;
+  subjectId?: string;
+  gender: Gender;
+}
+
+/**
+ * Memisahkan apakah sebuah nama kelas merupakan Kelas / Kelompok Al-Qur'an (misal: "10-08 PUTRA", "10-01 PUTRI", "HALAQAH ...")
+ * atau Kelas Akademik / Rombel (misal: "10 ABU BAKAR AS-SHIDDIQ", "10 ALI BIN ABI THALIB", "11 FATIMAH AZ-ZAHRA").
+ */
+export function isQuranClassName(
+  className: string,
+  knownQuranSet?: Set<string> | null,
+  knownAcademicSet?: Set<string> | null,
+): boolean {
+  const upper = (className || '').trim().toUpperCase();
+  if (!upper) return false;
+  if (knownQuranSet?.has(upper) && !knownAcademicSet?.has(upper)) return true;
+  if (knownAcademicSet?.has(upper) && !knownQuranSet?.has(upper)) return false;
+  // Pattern kode kelompok Al-Qur'an seperti "10-03 PUTRA", "10-08 PUTRA", "11-01 PUTRI", "12-01 PUTRI" atau kata kunci Halaqah/Kelompok/Tahfidz
+  if (/^(10|11|12|X|XI|XII)\s*-\s*\d{1,3}\b/i.test(upper)) return true;
+  if (/\b(HALAQAH|KELOMPOK|TAHFIDZ|TAHSIN|QUR'?AN)\b/i.test(upper)) return true;
+  return false;
 }
 
 export const DEFAULT_DAY_LIMITS: DayPeriodLimitMap = {
@@ -431,83 +511,89 @@ export function normalizeAndSplitAssignments(
 
 /**
  * Layer 3: Logika Slot Terkunci & Jam Khusus (Time Blocking)
- * Builds the locked KBM Al-Qur'an slots for Senin, Selasa, Rabu sequentially by Grade Level:
- * - Tingkat 10 (Kelas 10 / X): Jam ke-1 & 2
- * - Tingkat 11 (Kelas 11 / XI): Jam ke-3 & 4
- * - Tingkat 12 (Kelas 12 / XII): Jam ke-5 & 6
+ * Builds the locked KBM Al-Qur'an (Halaqah) slots for Senin–Kamis with rotating periods per Grade Level:
+ * - Senin: Kelas 10 (Jam 1–2), Kelas 11 (Jam 3–4), Kelas 12 (Jam 5–6)
+ * - Selasa: Kelas 11 (Jam 1–2), Kelas 12 (Jam 3–4), Kelas 10 (Jam 5–6)
+ * - Rabu: Kelas 12 (Jam 1–2), Kelas 10 (Jam 3–4), Kelas 11 (Jam 5–6)
+ * - Kamis: Kelas 10 (Jam 1–2), Kelas 11 (Jam 3–4), Kelas 12 (Jam 5–6)
  *
- * Places fixed slots both for each Academic Class (Rombel) AND for any Al-Qur'an assignments/teachers.
+ * STRICT SEPARATION:
+ * - Hanya membuat jadwal KBM Al-Qur'an pada **Kelompok Halaqah (`halaqah_id`)** beserta **Guru/Pembimbing Al-Qur'an** pengampunya.
+ * - Tidak pernah mencampur atau menaruh guru fiktif ("TIM AL-QUR'AN") ke dalam Rombel Reguler (`class_id`).
  */
 export function buildFixedQuranSequentialSlots(params: {
   rule: QuranSequentialRuleConfig;
-  allClasses: string[];
+  allClasses?: string[];
+  academicClasses?: string[];
+  quranClasses?: string[];
+  quranClassTeacherBindings?: QuranClassTeacherBinding[];
   assignments: Assignment[];
   existingSlots?: ScheduleSlot[];
   scopeGender?: Gender | 'Semua';
 }): ScheduleSlot[] {
-  const { rule, allClasses, assignments, existingSlots = [], scopeGender = 'Semua' } = params;
+  const {
+    rule,
+    academicClasses = [],
+    quranClasses = [],
+    quranClassTeacherBindings = [],
+    assignments,
+    existingSlots = [],
+    scopeGender = 'Semua',
+  } = params;
   if (!rule.enabled) return [];
 
   const fixedSlots: ScheduleSlot[] = [];
-  const seenKey = new Set<string>(); // "classId|day|period"
+  const seenKey = new Set<string>(); // "classId|teacherId|day|period"
 
-  // Map any existing Al-Qur'an assignment or slot by classId so we use the assigned Pengampu Al-Qur'an if present
-  const quranTeacherByClass = new Map<string, { teacherId: string; subjectId: string; gender: Gender }>();
+  const knownAcademicSet = new Set(academicClasses.map((c) => c.trim().toUpperCase()).filter(Boolean));
+  const knownQuranSet = new Set(quranClasses.map((c) => c.trim().toUpperCase()).filter(Boolean));
+
+  // Map each Kelas/Kelompok Al-Qur'an to its Guru Al-Qur'an (can be multiple bindings if needed, keyed by classId|teacherId)
+  const quranBindings = new Map<string, { classId: string; teacherId: string; subjectId: string; gender: Gender }>();
+
+  const addBinding = (classIdRaw: string, teacherIdRaw: string, subjectIdRaw: string, gender: Gender) => {
+    const cKey = (classIdRaw || '').trim().toUpperCase();
+    const tKey = (teacherIdRaw || '').trim().toUpperCase();
+    if (!cKey || !tKey || tKey.startsWith('TIM AL-QUR') || tKey.startsWith('TIM QUR')) return;
+    // Never bind an Academic Rombel as an Al-Qur'an group unless it is genuinely an Al-Qur'an class
+    if (knownAcademicSet.has(cKey) && !knownQuranSet.has(cKey) && !isQuranClassName(cKey)) return;
+    const key = `${cKey}|${tKey}`;
+    if (!quranBindings.has(key)) {
+      quranBindings.set(key, {
+        classId: cKey,
+        teacherId: tKey,
+        subjectId: (subjectIdRaw || '').trim().toUpperCase() || "HALAQAH AL-QUR'AN",
+        gender,
+      });
+    }
+  };
+
+  for (const b of quranClassTeacherBindings) {
+    addBinding(b.classId, b.teacherId, b.subjectId || "HALAQAH AL-QUR'AN", b.gender);
+  }
 
   for (const a of assignments) {
     if (a.kategori === 'Al-Quran' || /QUR|TAHFIDZ|TAHSIN|HALAQAH/i.test(a.subjectId)) {
-      const cKey = a.classId.trim().toUpperCase();
-      if (!quranTeacherByClass.has(cKey)) {
-        quranTeacherByClass.set(cKey, {
-          teacherId: a.teacherId.trim().toUpperCase(),
-          subjectId: a.subjectId.trim().toUpperCase() || "KBM AL-QUR'AN",
-          gender: a.gender,
-        });
-      }
+      addBinding(a.classId, a.teacherId, a.subjectId, a.gender);
     }
   }
 
   for (const s of existingSlots) {
     if (s.kategori === 'Al-Quran' || /QUR|TAHFIDZ|TAHSIN|HALAQAH/i.test(s.subjectId)) {
-      const cKey = s.classId.trim().toUpperCase();
-      if (!quranTeacherByClass.has(cKey)) {
-        quranTeacherByClass.set(cKey, {
-          teacherId: s.teacherId.trim().toUpperCase(),
-          subjectId: s.subjectId.trim().toUpperCase() || "KBM AL-QUR'AN",
-          gender: s.gender,
-        });
-      }
+      addBinding(s.classId, s.teacherId, s.subjectId, s.gender);
     }
   }
 
-  // Lock every Academic Class on Senin, Selasa, Rabu at its grade's sequential periods (10 -> 1-2, 11 -> 3-4, 12 -> 5-6)
-  const targetClasses = new Set<string>();
-  allClasses.forEach((c) => {
-    const upper = c.trim().toUpperCase();
-    if (upper) targetClasses.add(upper);
-  });
-  assignments.forEach((a) => {
-    const upper = a.classId.trim().toUpperCase();
-    if (upper) targetClasses.add(upper);
-  });
-
-  for (const cls of Array.from(targetClasses)) {
-    const inferredGender: Gender = /\b(PUTRI|AKHWAT|BANAT)\b/i.test(cls)
-      ? 'Putri'
-      : scopeGender === 'Putri'
-      ? 'Putri'
-      : 'Putra';
-    if (scopeGender !== 'Semua' && inferredGender !== scopeGender) continue;
+  for (const binding of quranBindings.values()) {
+    const { classId: cls, teacherId: teacherName, subjectId: subjectName, gender } = binding;
+    if (scopeGender !== 'Semua' && gender !== scopeGender) continue;
 
     const grade = detectClassGradeLevel(cls);
-    const [pStart, pEnd] = rule.gradePeriods[grade] || [1, 2];
-    const mappedQuran = quranTeacherByClass.get(cls);
-    const teacherName = mappedQuran?.teacherId || `TIM AL-QUR'AN TINGKAT ${grade}`;
-    const subjectName = mappedQuran?.subjectId || `KBM AL-QUR'AN (TINGKAT ${grade})`;
 
     for (const day of rule.days) {
+      const [pStart, pEnd] = getQuranGradePeriodsForDay(rule, day, grade);
       for (let p = pStart; p <= pEnd; p++) {
-        const key = `${cls}|${day}|${p}`;
+        const key = `${cls}|${teacherName}|${day}|${p}`;
         if (seenKey.has(key)) continue;
         seenKey.add(key);
         fixedSlots.push({
@@ -516,9 +602,9 @@ export function buildFixedQuranSequentialSlots(params: {
           classId: cls,
           teacherId: teacherName,
           subjectId: subjectName,
-          gender: mappedQuran?.gender || inferredGender,
+          gender,
           kategori: 'Al-Quran',
-          assignmentId: `FIXED_QURAN_${cls}_D${day}`,
+          assignmentId: `FIXED_QURAN_${cls}_${teacherName}_D${day}`,
           isFixedQuran: true,
         });
       }
@@ -551,6 +637,9 @@ export function generateTimetable(
     quranSequentialRule?: QuranSequentialRuleConfig;
     globalBlockedSlots?: GlobalBlockedSlot[];
     allClasses?: string[];
+    academicClasses?: string[];
+    quranClasses?: string[];
+    quranClassTeacherBindings?: QuranClassTeacherBinding[];
     knownTeachers?: string[];
     knownSubjects?: string[];
     scopeGender?: Gender | 'Semua';
@@ -580,7 +669,9 @@ export function generateTimetable(
   });
 
   const validRawAssignments = rawAssignments.filter(
-    (a) => Boolean(a.classId?.trim() && a.teacherId?.trim() && a.subjectId?.trim()),
+    (a) =>
+      Boolean(a.classId?.trim() && a.teacherId?.trim() && a.subjectId?.trim()) &&
+      !a.teacherId.trim().toUpperCase().startsWith('TIM AL-QUR'),
   );
 
   // Separate Al-Qur'an assignments if fixed rule is active so we don't duplicate them on random days
@@ -619,26 +710,56 @@ export function generateTimetable(
     unavailableMap.set(key, existing);
   });
 
-  // Pre-seed Fixed KBM Al-Qur'an Sequential Slots (Senin, Selasa, Rabu: Kelas 10 JP 1-2, Kelas 11 JP 3-4, Kelas 12 JP 5-6)
+  // Pre-seed Fixed KBM Al-Qur'an Sequential Slots strictly for Guru Al-Qur'an & Kelas Al-Qur'an
+  // (Senin, Selasa, Rabu: Kelas 10 JP 1-2, Kelas 11 JP 3-4, Kelas 12 JP 5-6)
   const fixedQuranSlots = quranRule.enabled
     ? buildFixedQuranSequentialSlots({
         rule: quranRule,
-        allClasses: options?.allClasses || Array.from(new Set(validRawAssignments.map((a) => a.classId))),
+        allClasses: options?.allClasses,
+        academicClasses: options?.academicClasses,
+        quranClasses: options?.quranClasses,
+        quranClassTeacherBindings: options?.quranClassTeacherBindings,
         assignments: validRawAssignments,
         scopeGender: options?.scopeGender || 'Semua',
       })
     : [];
 
+  // Determine all Academic Classes whose Senin-Rabu Al-Qur'an grade periods must be locked from Academic KBM
+  const academicClassSet = new Set<string>(
+    (options?.academicClasses || []).map((c) => c.trim().toUpperCase()).filter(Boolean),
+  );
+  if (academicClassSet.size === 0) {
+    for (const a of validRawAssignments) {
+      if (a.kategori === 'Akademik' && !isQuranClassName(a.classId)) {
+        academicClassSet.add(a.classId.trim().toUpperCase());
+      }
+    }
+  }
+
   const seedFixedSlots = () => {
+    // 1. Place actual Al-Qur'an slots on Kelas/Kelompok Al-Qur'an with their Guru Al-Qur'an
     for (const fs of fixedQuranSlots) {
       const cKey = fs.classId.trim().toUpperCase();
       const tKey = fs.teacherId.trim().toUpperCase();
       classBusy.add(`${cKey}-${fs.day}-${fs.period}`);
       lockedSlotKeys.add(`${cKey}-${fs.day}-${fs.period}`);
-      if (!tKey.startsWith('TIM AL-QUR')) {
-        teacherBusy.add(`${tKey}-${fs.day}-${fs.period}`);
-      }
+      teacherBusy.add(`${tKey}-${fs.day}-${fs.period}`);
       schedule.push({ ...fs });
+    }
+
+    // 2. Lock the corresponding rotating grade-level Al-Qur'an periods on Rombel Reguler (class_id)
+    // so the KBM Reguler generator never places regular subjects in those locked slots (Senin–Kamis)
+    if (quranRule.enabled) {
+      for (const acadCls of academicClassSet) {
+        const grade = detectClassGradeLevel(acadCls);
+        for (const day of quranRule.days) {
+          const [pStart, pEnd] = getQuranGradePeriodsForDay(quranRule, day, grade);
+          for (let p = pStart; p <= pEnd; p++) {
+            classBusy.add(`${acadCls}-${day}-${p}`);
+            lockedSlotKeys.add(`${acadCls}-${day}-${p}`);
+          }
+        }
+      }
     }
   };
 
@@ -1062,6 +1183,8 @@ export function extractAssignmentsFromSchedules(
     if (filter?.gender && filter.gender !== 'Semua' && sc.gender !== filter.gender) return false;
     const kat = sc.kategori === 'Al-Quran' ? 'Al-Quran' : 'Akademik';
     if (filter?.kategori && filter.kategori !== 'Semua' && kat !== filter.kategori) return false;
+    const gUpper = (sc.guru || '').trim().toUpperCase();
+    if (!gUpper || gUpper.startsWith('TIM AL-QUR') || gUpper.startsWith('TIM QUR')) return false;
     return Boolean(sc.guru && sc.kelas && sc.mapel);
   });
 
@@ -1112,17 +1235,19 @@ export function expandScheduleItemsToSlots(
     if (filter?.gender && filter.gender !== 'Semua' && sc.gender !== filter.gender) continue;
     const kat: 'Akademik' | 'Al-Quran' = sc.kategori === 'Al-Quran' ? 'Al-Quran' : 'Akademik';
     if (filter?.kategori && filter.kategori !== 'Semua' && kat !== filter.kategori) continue;
+    const gUpper = (sc.guru || '').trim().toUpperCase();
+    if (!gUpper || gUpper.startsWith('TIM AL-QUR') || gUpper.startsWith('TIM QUR')) continue;
 
     const dayNum = DAY_NAME_TO_NUMBER[(sc.hari || '').trim().toUpperCase()];
     if (!dayNum) continue;
     const periods = parseJpRangeToPeriods(sc.jamKe);
-    const isFixedQ = kat === 'Al-Quran' && (dayNum === 1 || dayNum === 2 || dayNum === 3);
+    const isFixedQ = kat === 'Al-Quran' && dayNum >= 1 && dayNum <= 4;
     for (const p of periods) {
       slots.push({
         day: dayNum,
         period: p,
         classId: sc.kelas.trim().toUpperCase(),
-        teacherId: sc.guru.trim().toUpperCase(),
+        teacherId: gUpper,
         subjectId: sc.mapel.trim().toUpperCase(),
         gender: sc.gender === 'Putri' ? 'Putri' : 'Putra',
         kategori: kat,
@@ -1240,6 +1365,8 @@ export function buildClassPivotMatrix(
 ): string[][] {
   const target = classId.trim().toUpperCase();
   const classSlots = slots.filter((s) => s.classId.trim().toUpperCase() === target);
+  const isQuranCls = isQuranClassName(target) || classSlots.some((s) => s.kategori === 'Al-Quran');
+  const grade = detectClassGradeLevel(target);
   const rows: string[][] = [];
 
   for (let p = 1; p <= maxPeriod; p++) {
@@ -1247,7 +1374,12 @@ export function buildClassPivotMatrix(
     for (const d of EXPORT_DAYS) {
       const matched = classSlots.filter((s) => s.day === d && s.period === p);
       if (matched.length === 0) {
-        row.push('-');
+        const [qStart, qEnd] = getQuranGradePeriodsForDay(DEFAULT_QURAN_SEQUENTIAL_RULE, d, grade);
+        if (!isQuranCls && DEFAULT_QURAN_SEQUENTIAL_RULE.days.includes(d) && p >= qStart && p <= qEnd) {
+          row.push(`KBM Al-Qur'an / Halaqah\n(Kelas ${grade} · Jam ${qStart}-${qEnd})`);
+        } else {
+          row.push('-');
+        }
       } else {
         row.push(matched.map((m) => `${m.subjectId}\n(${m.teacherId})`).join('\n---\n'));
       }

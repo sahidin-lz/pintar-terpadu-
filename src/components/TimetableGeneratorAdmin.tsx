@@ -41,6 +41,7 @@ import { emitDataMutated, getLocalMirrorSnapshot } from '../utils/sessionPersist
 import {
   DAY_NUMBER_TO_NAME,
   DEFAULT_DAY_LIMITS,
+  DEFAULT_QURAN_DAILY_ROTATION,
   DEFAULT_QURAN_SEQUENTIAL_RULE,
   PERIOD_TIMES,
   SUBJECT_COLORS,
@@ -54,12 +55,17 @@ import {
   downloadTimetablePdfPerKelas,
   expandScheduleItemsToSlots,
   extractAssignmentsFromSchedules,
+  formatQuranGradeRotationSummary,
   generateTimetable,
+  getQuranGradePeriodsForDay,
   getSubjectColorStyle,
+  isQuranClassName,
   validateTimetablePreflight,
   type Assignment,
   type DayPeriodLimitMap,
   type GlobalBlockedSlot,
+  type GradeLevelKey,
+  type QuranClassTeacherBinding,
   type QuranSequentialRuleConfig,
   type ScheduleSlot,
   type TeacherConstraint,
@@ -71,6 +77,7 @@ interface TimetableGeneratorAdminProps {
   schedules?: ScheduleItem[];
   teachers: TeacherPublic[];
   kelasList: string[];
+  kelompokList?: string[];
   onPublished: () => void;
   notify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -80,6 +87,8 @@ interface MasterClassItem {
   name: string;
   level: 'Kelas 10' | 'Kelas 11' | 'Kelas 12';
   gender: Gender;
+  kategori: 'Akademik' | 'Al-Quran';
+  pengampuList: string[];
 }
 
 interface MasterSubjectItem {
@@ -96,6 +105,10 @@ interface MasterTeacherItem {
   name: string;
   gender: Gender | 'Semua';
   peran: string;
+  isAcademic: boolean;
+  isQuran: boolean;
+  academicClasses: string[];
+  quranClasses: string[];
 }
 
 interface GenerateLogInfo {
@@ -130,6 +143,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
   schedules: propSchedules,
   teachers,
   kelasList,
+  kelompokList = [],
   onPublished,
   notify,
 }) => {
@@ -175,7 +189,10 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
   const [mode, setMode] = useState<'admin' | 'teacher'>(isAdminUser ? 'admin' : 'teacher');
   const [adminTab, setAdminTab] = useState<'master' | 'assignments' | 'generator' | 'view'>('generator');
   const [masterSubTab, setMasterSubTab] = useState<'teachers' | 'classes' | 'subjects'>('teachers');
+  const [masterTeacherKategoriFilter, setMasterTeacherKategoriFilter] = useState<'Akademik' | 'Al-Quran' | 'Semua'>('Akademik');
+  const [masterClassKategoriFilter, setMasterClassKategoriFilter] = useState<'Akademik' | 'Al-Quran'>('Akademik');
   const [viewSubTab, setViewSubTab] = useState<'class' | 'teacher'>('class');
+  const [viewKategori, setViewKategori] = useState<'Akademik' | 'Al-Quran'>('Akademik');
 
   // Scope Wilayah
   const [scopeGender, setScopeGender] = useState<Gender | 'Semua'>(() => {
@@ -241,6 +258,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
   const [inpClassName, setInpClassName] = useState('');
   const [inpClassLevel, setInpClassLevel] = useState<'Kelas 10' | 'Kelas 11' | 'Kelas 12'>('Kelas 10');
   const [inpClassGender, setInpClassGender] = useState<Gender>('Putra');
+  const [inpClassKategori, setInpClassKategori] = useState<'Akademik' | 'Al-Quran'>('Akademik');
 
   const [inpSubjCode, setInpSubjCode] = useState('');
   const [inpSubjName, setInpSubjName] = useState('');
@@ -264,6 +282,9 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
   const [swapSourceCell, setSwapSourceCell] = useState<{ classId: string; day: number; period: number } | null>(null);
 
   // Teacher Portal State
+  const [portalKategori, setPortalKategori] = useState<'Akademik' | 'Al-Quran'>(() =>
+    currentUser?.peran === 'Pengampu Al-Quran' ? 'Al-Quran' : 'Akademik',
+  );
   const [portalTeacherName, setPortalTeacherName] = useState<string>('');
 
   // Sync assignments & slots when liveSchedules or scopeGender changes initially
@@ -281,36 +302,232 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
     setPublishedSlots(expanded);
   }, [liveSchedules, scopeGender]);
 
-  // Build Unified Master Teachers List
+  // Known Class Sets for Strict Separation of Kelas Akademik vs Kelas/Kelompok Al-Qur'an
+  const { knownAcademicClassSet, knownQuranClassSet } = useMemo(() => {
+    const acadSet = new Set<string>();
+    const quranSet = new Set<string>();
+
+    kelasList.forEach((k) => {
+      const up = (k || '').trim().toUpperCase();
+      if (up && !isQuranClassName(up)) acadSet.add(up);
+    });
+    kelompokList.forEach((k) => {
+      const up = (k || '').trim().toUpperCase();
+      if (up && !acadSet.has(up)) quranSet.add(up);
+    });
+    teachers.forEach((t) => {
+      if (t.waliKelasOf) {
+        t.waliKelasOf
+          .split(/[;,]/)
+          .map((x) => x.trim().toUpperCase())
+          .filter(Boolean)
+          .forEach((up) => {
+            if (!isQuranClassName(up)) acadSet.add(up);
+          });
+      }
+      (t.kelompokQuranBinaan || []).forEach((klp) => {
+        const up = (klp || '').trim().toUpperCase();
+        if (up && !acadSet.has(up)) quranSet.add(up);
+      });
+    });
+
+    return { knownAcademicClassSet: acadSet, knownQuranClassSet: quranSet };
+  }, [kelasList, kelompokList, teachers]);
+
+  // Build Unified Master Classes List (Strictly tagged with kategori: 'Akademik' | 'Al-Quran')
+  const masterClasses = useMemo<MasterClassItem[]>(() => {
+    const map = new Map<string, MasterClassItem>();
+
+    const classifyCls = (upper: string, explicitKat?: 'Akademik' | 'Al-Quran'): 'Akademik' | 'Al-Quran' => {
+      if (knownAcademicClassSet.has(upper) && !knownQuranClassSet.has(upper)) return 'Akademik';
+      if (knownQuranClassSet.has(upper) && !knownAcademicClassSet.has(upper)) return 'Al-Quran';
+      if (isQuranClassName(upper, knownQuranClassSet, knownAcademicClassSet)) return 'Al-Quran';
+      if (explicitKat) return explicitKat;
+      return 'Akademik';
+    };
+
+    const addCls = (
+      rawName: string,
+      explicitGender?: Gender,
+      explicitLevel?: 'Kelas 10' | 'Kelas 11' | 'Kelas 12',
+      explicitKat?: 'Akademik' | 'Al-Quran',
+      pengampuName?: string,
+    ) => {
+      const upper = (rawName || '').trim().toUpperCase();
+      if (!upper || upper === '-' || removedClassNames.has(upper)) return;
+      const gender: Gender =
+        explicitGender || (/\b(PUTRI|AKHWAT|BANAT|KHADIJAH|AISYAH|FATIMAH|HAFSHAH|RUQAYYAH)\b/i.test(upper) ? 'Putri' : 'Putra');
+      if (scopeGender !== 'Semua' && gender !== scopeGender) return;
+      const grade = detectClassGradeLevel(upper);
+      const level: 'Kelas 10' | 'Kelas 11' | 'Kelas 12' =
+        explicitLevel || (grade === '12' ? 'Kelas 12' : grade === '11' ? 'Kelas 11' : 'Kelas 10');
+      const kategori = classifyCls(upper, explicitKat);
+      const cleanPengampu = (pengampuName || '').trim().toUpperCase();
+      const validPengampu =
+        cleanPengampu && !cleanPengampu.startsWith('TIM AL-QUR') && !cleanPengampu.startsWith('TIM QUR')
+          ? cleanPengampu
+          : '';
+
+      const existing = map.get(upper);
+      if (!existing) {
+        map.set(upper, {
+          id: `CLS_${kategori}_${upper}`,
+          name: upper,
+          level,
+          gender,
+          kategori,
+          pengampuList: validPengampu ? [validPengampu] : [],
+        });
+      } else if (validPengampu && !existing.pengampuList.includes(validPengampu)) {
+        existing.pengampuList.push(validPengampu);
+      }
+    };
+
+    // 1. Kelas Akademik (Rombel)
+    kelasList.forEach((k) => addCls(k, undefined, undefined, 'Akademik'));
+    // 2. Kelas / Kelompok Al-Qur'an (Halaqah)
+    kelompokList.forEach((k) => addCls(k, undefined, undefined, 'Al-Quran'));
+    teachers.forEach((t) => {
+      if (t.peran === 'Admin Super') return;
+      const tGender: Gender | undefined = t.genderScope === 'Putri' ? 'Putri' : t.genderScope === 'Putra' ? 'Putra' : undefined;
+      if (t.waliKelasOf) {
+        t.waliKelasOf
+          .split(/[;,]/)
+          .map((x) => x.trim())
+          .filter(Boolean)
+          .forEach((k) => addCls(k, tGender, undefined, 'Akademik', t.nama));
+      }
+      (t.kelompokQuranBinaan || []).forEach((klp) => {
+        if (!knownAcademicClassSet.has(klp.trim().toUpperCase())) {
+          addCls(klp, tGender, undefined, 'Al-Quran', t.nama);
+        }
+      });
+    });
+
+    assignments.forEach((a) => addCls(a.classId, a.gender, undefined, a.kategori, a.teacherId));
+    activeSlots.forEach((s) => addCls(s.classId, s.gender, undefined, s.kategori, s.teacherId));
+    customClasses.forEach((cc) => addCls(cc.name, cc.gender, cc.level, cc.kategori));
+
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'id', { numeric: true }));
+  }, [
+    kelasList,
+    kelompokList,
+    teachers,
+    assignments,
+    activeSlots,
+    customClasses,
+    removedClassNames,
+    scopeGender,
+    knownAcademicClassSet,
+    knownQuranClassSet,
+  ]);
+
+  const masterAcademicClasses = useMemo(
+    () => masterClasses.filter((c) => c.kategori === 'Akademik'),
+    [masterClasses],
+  );
+
+  const masterQuranClasses = useMemo(
+    () => masterClasses.filter((c) => c.kategori === 'Al-Quran'),
+    [masterClasses],
+  );
+
+  // Build Unified Master Teachers List (Strictly tracking Guru Akademik vs Guru Al-Qur'an & their respective classes)
   const masterTeachers = useMemo<MasterTeacherItem[]>(() => {
     const map = new Map<string, MasterTeacherItem>();
+    const acadClsNameSet = new Set(masterAcademicClasses.map((c) => c.name));
+    const quranClsNameSet = new Set(masterQuranClasses.map((c) => c.name));
+
+    const ensureTeacher = (
+      upperName: string,
+      defaults: {
+        id: string;
+        code: string;
+        gender: Gender | 'Semua';
+        peran: string;
+        isAcademic: boolean;
+        isQuran: boolean;
+      },
+    ): MasterTeacherItem => {
+      const existing = map.get(upperName);
+      if (existing) {
+        if (defaults.isAcademic) existing.isAcademic = true;
+        if (defaults.isQuran) existing.isQuran = true;
+        return existing;
+      }
+      const created: MasterTeacherItem = {
+        ...defaults,
+        name: upperName,
+        academicClasses: [],
+        quranClasses: [],
+      };
+      map.set(upperName, created);
+      return created;
+    };
 
     teachers.forEach((t, idx) => {
       if (t.peran === 'Admin Super') return;
       const upperName = t.nama.trim().toUpperCase();
-      if (!upperName || removedTeacherNames.has(upperName)) return;
+      if (!upperName || upperName.startsWith('TIM AL-QUR') || removedTeacherNames.has(upperName)) return;
       if (scopeGender !== 'Semua' && t.genderScope !== 'Semua' && t.genderScope !== scopeGender) return;
-      map.set(upperName, {
+
+      const allRoles = new Set([t.peran, ...(t.peranTambahan || [])]);
+      const hasQuranBinaan = (t.kelompokQuranBinaan || []).some(
+        (klp) => klp && klp !== '-' && !acadClsNameSet.has(klp.trim().toUpperCase()),
+      );
+      const isQuranRole = allRoles.has('Pengampu Al-Quran') || hasQuranBinaan;
+      const isAcademicRole =
+        allRoles.has('Guru') ||
+        allRoles.has('Wali Kelas') ||
+        allRoles.has('Guru Wali') ||
+        (!isQuranRole && !allRoles.has('Musyrif') && !allRoles.has('Musyrifah') && !allRoles.has('Wali Asrama'));
+
+      const rec = ensureTeacher(upperName, {
         id: t.id || `T_${idx + 1}`,
         code: `GR${String(idx + 1).padStart(2, '0')}`,
-        name: upperName,
         gender: t.genderScope || 'Putra',
         peran: [t.peran, ...(t.peranTambahan || [])].join(' · '),
+        isAcademic: isAcademicRole,
+        isQuran: isQuranRole,
+      });
+
+      if (t.waliKelasOf) {
+        t.waliKelasOf
+          .split(/[;,]/)
+          .map((x) => x.trim().toUpperCase())
+          .filter(Boolean)
+          .forEach((cls) => {
+            if (!quranClsNameSet.has(cls) && !rec.academicClasses.includes(cls)) {
+              rec.academicClasses.push(cls);
+            }
+          });
+      }
+      (t.kelompokQuranBinaan || []).forEach((klp) => {
+        const upKlp = (klp || '').trim().toUpperCase();
+        if (upKlp && upKlp !== '-' && !acadClsNameSet.has(upKlp) && !rec.quranClasses.includes(upKlp)) {
+          rec.quranClasses.push(upKlp);
+        }
       });
     });
 
     assignments.forEach((a) => {
       const upperName = a.teacherId.trim().toUpperCase();
-      if (!upperName || removedTeacherNames.has(upperName)) return;
+      if (!upperName || upperName.startsWith('TIM AL-QUR') || removedTeacherNames.has(upperName)) return;
       if (scopeGender !== 'Semua' && a.gender !== scopeGender) return;
-      if (!map.has(upperName)) {
-        map.set(upperName, {
-          id: `T_ASG_${map.size + 1}`,
-          code: `GR${String(map.size + 1).padStart(2, '0')}`,
-          name: upperName,
-          gender: a.gender,
-          peran: a.kategori === 'Al-Quran' ? 'Pengampu Al-Quran' : 'Guru',
-        });
+      const isQ = a.kategori === 'Al-Quran' || quranClsNameSet.has(a.classId.trim().toUpperCase());
+      const rec = ensureTeacher(upperName, {
+        id: `T_ASG_${map.size + 1}`,
+        code: `GR${String(map.size + 1).padStart(2, '0')}`,
+        gender: a.gender,
+        peran: isQ ? 'Pengampu Al-Quran' : 'Guru',
+        isAcademic: !isQ,
+        isQuran: isQ,
+      });
+      const cUp = a.classId.trim().toUpperCase();
+      if (isQ) {
+        if (!acadClsNameSet.has(cUp) && !rec.quranClasses.includes(cUp)) rec.quranClasses.push(cUp);
+      } else {
+        if (!quranClsNameSet.has(cUp) && !rec.academicClasses.includes(cUp)) rec.academicClasses.push(cUp);
       }
     });
 
@@ -318,42 +535,76 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
       const upperName = ct.name.trim().toUpperCase();
       if (!upperName || removedTeacherNames.has(upperName)) return;
       if (scopeGender !== 'Semua' && ct.gender !== 'Semua' && ct.gender !== scopeGender) return;
-      map.set(upperName, { ...ct, name: upperName });
+      const rec = ensureTeacher(upperName, {
+        id: ct.id,
+        code: ct.code,
+        gender: ct.gender,
+        peran: ct.peran,
+        isAcademic: ct.isAcademic,
+        isQuran: ct.isQuran,
+      });
+      ct.academicClasses.forEach((c) => {
+        if (!rec.academicClasses.includes(c)) rec.academicClasses.push(c);
+      });
+      ct.quranClasses.forEach((c) => {
+        if (!rec.quranClasses.includes(c)) rec.quranClasses.push(c);
+      });
     });
 
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [teachers, assignments, customTeachers, removedTeacherNames, scopeGender]);
+    return Array.from(map.values())
+      .map((t) => ({
+        ...t,
+        academicClasses: t.academicClasses.sort((a, b) => a.localeCompare(b, 'id', { numeric: true })),
+        quranClasses: t.quranClasses.sort((a, b) => a.localeCompare(b, 'id', { numeric: true })),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [teachers, assignments, customTeachers, removedTeacherNames, scopeGender, masterAcademicClasses, masterQuranClasses]);
 
-  // Build Unified Master Classes List
-  const masterClasses = useMemo<MasterClassItem[]>(() => {
-    const map = new Map<string, MasterClassItem>();
+  const masterAcademicTeachers = useMemo(
+    () => masterTeachers.filter((t) => t.isAcademic),
+    [masterTeachers],
+  );
 
-    const addCls = (rawName: string, explicitGender?: Gender, explicitLevel?: 'Kelas 10' | 'Kelas 11' | 'Kelas 12') => {
-      const upper = (rawName || '').trim().toUpperCase();
-      if (!upper || removedClassNames.has(upper)) return;
-      const gender: Gender =
-        explicitGender || (/\b(PUTRI|AKHWAT|BANAT)\b/i.test(upper) ? 'Putri' : 'Putra');
-      if (scopeGender !== 'Semua' && gender !== scopeGender) return;
-      const grade = detectClassGradeLevel(upper);
-      const level: 'Kelas 10' | 'Kelas 11' | 'Kelas 12' =
-        explicitLevel || (grade === '12' ? 'Kelas 12' : grade === '11' ? 'Kelas 11' : 'Kelas 10');
-      if (!map.has(upper)) {
-        map.set(upper, {
-          id: `CLS_${upper}`,
-          name: upper,
-          level,
-          gender,
-        });
-      }
+  const masterQuranTeachers = useMemo(
+    () => masterTeachers.filter((t) => t.isQuran),
+    [masterTeachers],
+  );
+
+  // Authoritative bindings between Guru Al-Qur'an and their Kelas/Kelompok Al-Qur'an
+  const quranClassTeacherBindings = useMemo<QuranClassTeacherBinding[]>(() => {
+    const list: QuranClassTeacherBinding[] = [];
+    const seen = new Set<string>();
+    const addBind = (classId: string, teacherId: string, gender: Gender) => {
+      const cUp = classId.trim().toUpperCase();
+      const tUp = teacherId.trim().toUpperCase();
+      if (!cUp || !tUp || tUp.startsWith('TIM AL-QUR')) return;
+      const key = `${cUp}|${tUp}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      list.push({
+        classId: cUp,
+        teacherId: tUp,
+        subjectId: "HALAQAH AL-QUR'AN",
+        gender,
+      });
     };
 
-    kelasList.forEach((k) => addCls(k));
-    assignments.forEach((a) => addCls(a.classId, a.gender));
-    activeSlots.forEach((s) => addCls(s.classId, s.gender));
-    customClasses.forEach((cc) => addCls(cc.name, cc.gender, cc.level));
+    masterQuranTeachers.forEach((t) => {
+      t.quranClasses.forEach((klp) => {
+        const clsObj = masterQuranClasses.find((c) => c.name === klp);
+        const g: Gender =
+          clsObj?.gender ||
+          (t.gender === 'Putri' || /\b(PUTRI|AKHWAT)\b/i.test(klp) ? 'Putri' : 'Putra');
+        addBind(klp, t.name, g);
+      });
+    });
 
-    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'id', { numeric: true }));
-  }, [kelasList, assignments, activeSlots, customClasses, removedClassNames, scopeGender]);
+    masterQuranClasses.forEach((c) => {
+      c.pengampuList.forEach((pName) => addBind(c.name, pName, c.gender));
+    });
+
+    return list;
+  }, [masterQuranTeachers, masterQuranClasses]);
 
   // Build Unified Master Subjects List
   const masterSubjects = useMemo<MasterSubjectItem[]>(() => {
@@ -379,8 +630,11 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
       });
     };
 
-    // Always include KBM Al-Qur'an
+    // Always include core Al-Qur'an subjects
+    addSubj("HALAQAH AL-QUR'AN", 'Al-Quran', 'HLQ', 'emerald');
     addSubj("KBM AL-QUR'AN", 'Al-Quran', 'QUR', 'emerald');
+    addSubj("TAHFIDZ AL-QUR'AN", 'Al-Quran', 'THF', 'teal');
+    addSubj("TAHSIN AL-QUR'AN", 'Al-Quran', 'THS', 'emerald');
     teachers.forEach((t) => {
       const maybeMapel = (t as TeacherPublic & { mapel?: string }).mapel;
       if (maybeMapel) addSubj(maybeMapel, t.peran === 'Pengampu Al-Quran' ? 'Al-Quran' : 'Akademik');
@@ -392,30 +646,63 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
   }, [teachers, assignments, activeSlots, customSubjects, removedSubjectNames]);
 
-  // Initialize default selections
+  // Keep selections in sync when switching between Akademik and Al-Quran
+  const activeAsgTeacherPool = asgKategori === 'Al-Quran' ? masterQuranTeachers : masterAcademicTeachers;
+  const activeAsgClassPool = asgKategori === 'Al-Quran' ? masterQuranClasses : masterAcademicClasses;
+  const activeAsgSubjectPool = useMemo(
+    () => masterSubjects.filter((s) => s.kategori === asgKategori),
+    [masterSubjects, asgKategori],
+  );
+
   useEffect(() => {
-    if (!asgTeacherName && masterTeachers.length > 0) {
-      setAsgTeacherName(masterTeachers[0].name);
+    if (activeAsgTeacherPool.length > 0 && !activeAsgTeacherPool.some((t) => t.name === asgTeacherName)) {
+      const nextTeacher = activeAsgTeacherPool[0];
+      setAsgTeacherName(nextTeacher.name);
+      const boundClasses = asgKategori === 'Al-Quran' ? nextTeacher.quranClasses : nextTeacher.academicClasses;
+      if (boundClasses.length > 0) {
+        setAsgSelectedClasses(boundClasses);
+      }
     }
-    if (!portalTeacherName && masterTeachers.length > 0) {
+  }, [activeAsgTeacherPool, asgTeacherName, asgKategori]);
+
+  useEffect(() => {
+    const portalPool = portalKategori === 'Al-Quran' ? masterQuranTeachers : masterAcademicTeachers;
+    if (portalPool.length > 0 && !portalPool.some((t) => t.name === portalTeacherName)) {
       const myUpper = currentUser?.nama?.trim().toUpperCase();
-      const found = myUpper ? masterTeachers.find((t) => t.name === myUpper) : null;
-      setPortalTeacherName(found ? found.name : masterTeachers[0].name);
+      const found = myUpper ? portalPool.find((t) => t.name === myUpper) : null;
+      setPortalTeacherName(found ? found.name : portalPool[0].name);
     }
-  }, [masterTeachers, asgTeacherName, portalTeacherName, currentUser?.nama]);
+  }, [portalKategori, masterAcademicTeachers, masterQuranTeachers, portalTeacherName, currentUser?.nama]);
 
   useEffect(() => {
-    if (!asgSubjectName && masterSubjects.length > 0) {
-      const firstMatch = masterSubjects.find((s) => s.kategori === asgKategori) || masterSubjects[0];
-      if (firstMatch) setAsgSubjectName(firstMatch.name);
+    if (activeAsgSubjectPool.length > 0 && !activeAsgSubjectPool.some((s) => s.name === asgSubjectName)) {
+      setAsgSubjectName(activeAsgSubjectPool[0].name);
     }
-  }, [masterSubjects, asgSubjectName, asgKategori]);
+  }, [activeAsgSubjectPool, asgSubjectName]);
 
   useEffect(() => {
-    if (asgSelectedClasses.length === 0 && masterClasses.length > 0) {
-      setAsgSelectedClasses([masterClasses[0].name]);
+    const validClassNames = new Set(activeAsgClassPool.map((c) => c.name));
+    const filteredSelection = asgSelectedClasses.filter((c) => validClassNames.has(c));
+    if (filteredSelection.length !== asgSelectedClasses.length) {
+      if (filteredSelection.length > 0) {
+        setAsgSelectedClasses(filteredSelection);
+      } else {
+        const selectedT = activeAsgTeacherPool.find((t) => t.name === asgTeacherName);
+        const bound =
+          asgKategori === 'Al-Quran' ? selectedT?.quranClasses || [] : selectedT?.academicClasses || [];
+        const validBound = bound.filter((c) => validClassNames.has(c));
+        if (validBound.length > 0) {
+          setAsgSelectedClasses(validBound);
+        } else if (activeAsgClassPool.length > 0) {
+          setAsgSelectedClasses([activeAsgClassPool[0].name]);
+        } else {
+          setAsgSelectedClasses([]);
+        }
+      }
+    } else if (asgSelectedClasses.length === 0 && activeAsgClassPool.length > 0) {
+      setAsgSelectedClasses([activeAsgClassPool[0].name]);
     }
-  }, [masterClasses, asgSelectedClasses.length]);
+  }, [activeAsgClassPool, asgSelectedClasses, activeAsgTeacherPool, asgTeacherName, asgKategori]);
 
   // Subject Color lookup helper
   const getColorForSubject = (subjectName: string) => {
@@ -424,9 +711,17 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
     return getSubjectColorStyle(upper, found?.color);
   };
 
-  // Teacher & Class JP Summaries
-  const { teacherJPMap, classJPMap, totalRequestedJP } = useMemo(() => {
+  // Teacher & Class JP Summaries (Separated by Akademik vs Al-Qur'an)
+  const {
+    teacherJPMap,
+    teacherAcademicJPMap,
+    teacherQuranJPMap,
+    classJPMap,
+    totalRequestedJP,
+  } = useMemo(() => {
     const tMap: Record<string, number> = {};
+    const tAcadMap: Record<string, number> = {};
+    const tQuranMap: Record<string, number> = {};
     const cMap: Record<string, number> = {};
     let total = 0;
 
@@ -434,27 +729,46 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
       const jp = a.duration * (a.freq || 1);
       const tKey = a.teacherId.trim().toUpperCase();
       const cKey = a.classId.trim().toUpperCase();
+      const isQ = a.kategori === 'Al-Quran' || /QUR|TAHFIDZ|TAHSIN|HALAQAH/i.test(a.subjectId);
       tMap[tKey] = (tMap[tKey] || 0) + jp;
+      if (isQ) {
+        tQuranMap[tKey] = (tQuranMap[tKey] || 0) + jp;
+      } else {
+        tAcadMap[tKey] = (tAcadMap[tKey] || 0) + jp;
+      }
       cMap[cKey] = (cMap[cKey] || 0) + jp;
       total += jp;
     });
 
-    // If Fixed Sequential Al-Qur'an Rule is enabled, add 6 JP (3 days x 2 JP) for any class that doesn't already have an explicit Al-Qur'an assignment
+    // If Fixed Sequential Al-Qur'an Rule is enabled, add 6 JP (3 days x 2 JP) for Academic Classes (reserved slot) and bound Al-Qur'an Classes
     if (quranRule.enabled) {
-      masterClasses.forEach((cls) => {
-        const hasExplicitQuran = assignments.some(
+      const fixedJp = quranRule.days.length * 2;
+      masterAcademicClasses.forEach((cls) => {
+        cMap[cls.name] = (cMap[cls.name] || 0) + fixedJp;
+      });
+      quranClassTeacherBindings.forEach((b) => {
+        const hasExplicit = assignments.some(
           (a) =>
-            a.classId.trim().toUpperCase() === cls.name &&
-            (a.kategori === 'Al-Quran' || /QUR|TAHFIDZ|TAHSIN|HALAQAH/i.test(a.subjectId)),
+            a.classId.trim().toUpperCase() === b.classId &&
+            a.teacherId.trim().toUpperCase() === b.teacherId &&
+            a.kategori === 'Al-Quran',
         );
-        if (!hasExplicitQuran) {
-          cMap[cls.name] = (cMap[cls.name] || 0) + quranRule.days.length * 2;
+        if (!hasExplicit) {
+          cMap[b.classId] = Math.max(cMap[b.classId] || 0, fixedJp);
+          tQuranMap[b.teacherId] = (tQuranMap[b.teacherId] || 0) + fixedJp;
+          tMap[b.teacherId] = (tMap[b.teacherId] || 0) + fixedJp;
         }
       });
     }
 
-    return { teacherJPMap: tMap, classJPMap: cMap, totalRequestedJP: total };
-  }, [assignments, quranRule.enabled, quranRule.days.length, masterClasses]);
+    return {
+      teacherJPMap: tMap,
+      teacherAcademicJPMap: tAcadMap,
+      teacherQuranJPMap: tQuranMap,
+      classJPMap: cMap,
+      totalRequestedJP: total,
+    };
+  }, [assignments, quranRule.enabled, quranRule.days.length, masterAcademicClasses, quranClassTeacherBindings]);
 
   const maxWeeklySlotsPerClass = useMemo(() => {
     const rawTotal = activeDays.reduce((sum, d) => sum + (dayLimits[d] || periodsPerDay), 0);
@@ -543,6 +857,10 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
         name,
         gender: inpTeacherGender,
         peran: inpTeacherRole,
+        isAcademic: inpTeacherRole === 'Guru',
+        isQuran: inpTeacherRole === 'Pengampu Al-Quran',
+        academicClasses: [],
+        quranClasses: [],
       },
     ]);
 
@@ -566,8 +884,12 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
 
     setInpTeacherName('');
     setInpTeacherCode('');
+    setAsgKategori(inpTeacherRole === 'Pengampu Al-Quran' ? 'Al-Quran' : 'Akademik');
     setAsgTeacherName(name);
-    notify(`Guru ${name} (${code}) berhasil ditambahkan ke daftar guru.`, 'success');
+    notify(
+      `Guru ${name} (${code}) [${inpTeacherRole === 'Pengampu Al-Quran' ? "Guru Al-Qur'an" : 'Guru Akademik'}] berhasil ditambahkan.`,
+      'success',
+    );
   };
 
   const handleDeleteTeacher = (teacherName: string) => {
@@ -595,10 +917,15 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
         name,
         level: inpClassLevel,
         gender: inpClassGender,
+        kategori: inpClassKategori,
+        pengampuList: [],
       },
     ]);
     setInpClassName('');
-    notify(`Kelas ${name} (${inpClassLevel} · ${inpClassGender}) berhasil ditambahkan.`, 'success');
+    notify(
+      `${inpClassKategori === 'Al-Quran' ? "Kelas/Kelompok Al-Qur'an" : 'Kelas Akademik'} ${name} (${inpClassLevel} · ${inpClassGender}) berhasil ditambahkan.`,
+      'success',
+    );
   };
 
   const handleDeleteClass = (className: string) => {
@@ -704,11 +1031,11 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
 
   const selectClassesByGrade = (grade: '10' | '11' | '12' | 'ALL') => {
     if (grade === 'ALL') {
-      setAsgSelectedClasses(masterClasses.map((c) => c.name));
+      setAsgSelectedClasses(activeAsgClassPool.map((c) => c.name));
       return;
     }
     const targetLevel = grade === '12' ? 'Kelas 12' : grade === '11' ? 'Kelas 11' : 'Kelas 10';
-    const matching = masterClasses.filter((c) => c.level === targetLevel).map((c) => c.name);
+    const matching = activeAsgClassPool.filter((c) => c.level === targetLevel).map((c) => c.name);
     setAsgSelectedClasses(matching);
   };
 
@@ -771,9 +1098,11 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
 
     setAssignments((prev) => [...newItems, ...prev]);
     notify(
-      `Berhasil menambahkan tugas ${finalSubj} (${tch}) untuk ${newItems.length} kelas (${
-        newItems[0].duration
-      } JP × ${newItems[0].freq || 1} = ${newItems[0].duration * (newItems[0].freq || 1)} JP/kelas).`,
+      `Berhasil menambahkan tugas ${finalSubj} (${tch}) untuk ${newItems.length} ${
+        isQuran ? "Kelas/Kelompok Al-Qur'an" : 'Kelas Akademik'
+      } (${newItems[0].duration} JP × ${newItems[0].freq || 1} = ${
+        newItems[0].duration * (newItems[0].freq || 1)
+      } JP/kelas).`,
       'success',
     );
   };
@@ -782,6 +1111,9 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
     const fixedSlots = buildFixedQuranSequentialSlots({
       rule: { ...quranRule, enabled: true },
       allClasses: masterClasses.map((c) => c.name),
+      academicClasses: masterAcademicClasses.map((c) => c.name),
+      quranClasses: masterQuranClasses.map((c) => c.name),
+      quranClassTeacherBindings,
       assignments,
       existingSlots: activeSlots,
       scopeGender,
@@ -789,20 +1121,32 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
 
     setQuranRule((prev) => ({ ...prev, enabled: true }));
 
-    // Merge fixed Al-Qur'an slots into activeSlots without touching non-clashing academic slots
+    // Merge fixed Al-Qur'an slots into activeSlots and remove any Academic slot occupying the locked Senin–Kamis rotating Al-Qur'an periods
     const fixedKeySet = new Set(
       fixedSlots.map((fs) => `${fs.classId.toUpperCase()}|${fs.day}|${fs.period}`),
     );
+    const knownQuranSet = new Set(masterQuranClasses.map((c) => c.name));
+    const knownAcademicSet = new Set(masterAcademicClasses.map((c) => c.name));
+
     const remainingSlots = activeSlots.filter((s) => {
-      // Remove old Senin-Rabu Al-Qur'an slots or any slot occupying the locked sequential Al-Qur'an period
       if (s.kategori === 'Al-Quran' && quranRule.days.includes(s.day)) return false;
-      return !fixedKeySet.has(`${s.classId.toUpperCase()}|${s.day}|${s.period}`);
+      if (fixedKeySet.has(`${s.classId.toUpperCase()}|${s.day}|${s.period}`)) return false;
+      // Clear any Academic slot occupying the grade's reserved rotating Al-Qur'an window on Senin–Kamis
+      if (
+        !isQuranClassName(s.classId, knownQuranSet, knownAcademicSet) &&
+        quranRule.days.includes(s.day)
+      ) {
+        const grade = detectClassGradeLevel(s.classId);
+        const [pStart, pEnd] = getQuranGradePeriodsForDay(quranRule, s.day, grade);
+        if (s.period >= pStart && s.period <= pEnd) return false;
+      }
+      return true;
     });
 
     setActiveSlots([...fixedSlots, ...remainingSlots]);
     setTimetableStatus('draft');
     notify(
-      `Jadwal Tetap KBM Al-Qur'an (Senin, Selasa, Rabu: Kelas 10 JP ${quranRule.gradePeriods['10'][0]}-${quranRule.gradePeriods['10'][1]}, Kelas 11 JP ${quranRule.gradePeriods['11'][0]}-${quranRule.gradePeriods['11'][1]}, Kelas 12 JP ${quranRule.gradePeriods['12'][0]}-${quranRule.gradePeriods['12'][1]}) berhasil dikunci (${fixedSlots.length} JP)!`,
+      `Jadwal Paten & Rotasi KBM Al-Qur'an (Senin–Kamis · 2 JP/hari berputar per Angkatan 10, 11, 12) berhasil dikunci pada Kelompok Halaqah (${fixedSlots.length} JP)!`,
       'success',
     );
   };
@@ -834,6 +1178,9 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
       quranSequentialRule: quranRule,
       globalBlockedSlots,
       allClasses: masterClasses.map((c) => c.name),
+      academicClasses: masterAcademicClasses.map((c) => c.name),
+      quranClasses: masterQuranClasses.map((c) => c.name),
+      quranClassTeacherBindings,
       knownTeachers: masterTeachers.map((t) => t.name),
       knownSubjects: masterSubjects.map((s) => s.name),
       scopeGender,
@@ -856,12 +1203,12 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
         maxBacktrackLimit: res.stats.maxBacktrackLimit,
         swapsApplied: res.stats.swapsApplied,
         timestamp: new Date().toLocaleString('id-ID'),
-        message: `Berhasil menempatkan 100% (${res.stats.totalJpPlaced} JP total · ${res.stats.fixedQuranSlotsCount} JP KBM Al-Qur'an Tetap Senin–Rabu + ${
+        message: `Berhasil menempatkan 100% (${res.stats.totalJpPlaced} JP total · ${res.stats.fixedQuranSlotsCount} JP KBM Al-Qur'an Rotasi Paten Senin–Kamis pada Kelompok Halaqah + ${
           res.stats.totalJpPlaced - res.stats.fixedQuranSlotsCount
-        } JP KBM Akademik) tanpa bentrok dalam ${elapsed} ms (${res.stats.backtrackSteps.toLocaleString('id-ID')} langkah backtrack · ${res.stats.swapsApplied} optimasi local search).`,
+        } JP KBM Reguler pada Rombel Reguler) tanpa bentrok dalam ${elapsed} ms (${res.stats.backtrackSteps.toLocaleString('id-ID')} langkah backtrack · ${res.stats.swapsApplied} optimasi local search).`,
       });
       notify(
-        'Jadwal Draft otomatis berhasil dibuat 100% tanpa bentrok! (Portal Guru tetap aman hingga Anda menekan Publish)',
+        'Jadwal Draft otomatis berhasil dibuat 100% tanpa bentrok (Slot KBM Al-Qur\'an Senin–Kamis terkunci & KBM Reguler tersusun rapi)!',
         'success',
       );
     } else {
@@ -957,6 +1304,25 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
   // Interactive cell click-to-swap in Class Matrix
   const handleMatrixCellSwap = (classId: string, day: number, period: number) => {
     const cleanClass = classId.trim().toUpperCase();
+    const knownQuranSet = new Set(masterQuranClasses.map((c) => c.name));
+    const knownAcademicSet = new Set(masterAcademicClasses.map((c) => c.name));
+    const isAcademicCls = !isQuranClassName(cleanClass, knownQuranSet, knownAcademicSet);
+    const grade = detectClassGradeLevel(cleanClass);
+    const [qStart, qEnd] = getQuranGradePeriodsForDay(quranRule, day, grade);
+    if (
+      isAcademicCls &&
+      quranRule.enabled &&
+      quranRule.days.includes(day) &&
+      period >= qStart &&
+      period <= qEnd
+    ) {
+      notify(
+        `Slot ${DAY_NUMBER_TO_NAME[day]} JP ${qStart}–${qEnd} terkunci paten untuk KBM Al-Qur'an / Halaqah (Kelas ${grade}).`,
+        'error',
+      );
+      return;
+    }
+
     if (!swapSourceCell || swapSourceCell.classId !== cleanClass) {
       setSwapSourceCell({ classId: cleanClass, day, period });
       return;
@@ -1018,10 +1384,16 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
     targetName: string,
     sourceSlots: ScheduleSlot[] = activeSlots,
     readOnly = false,
+    kategoriFilter?: 'Akademik' | 'Al-Quran',
   ) => {
     const cleanTarget = (targetName || '').trim().toUpperCase();
     const maxP = Math.max(periodsPerDay, ...activeDays.map((d) => dayLimits[d] || periodsPerDay));
     const canSwap = type === 'class' && !readOnly;
+    const knownQuranSet = new Set(masterQuranClasses.map((c) => c.name));
+    const knownAcademicSet = new Set(masterAcademicClasses.map((c) => c.name));
+    const isTargetAcademicClass =
+      type === 'class' && !isQuranClassName(cleanTarget, knownQuranSet, knownAcademicSet);
+    const targetGrade = type === 'class' ? detectClassGradeLevel(cleanTarget) : '10';
 
     return (
       <div className="overflow-x-auto rounded-xl border border-slate-200">
@@ -1072,6 +1444,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                       (s) =>
                         s.day === d &&
                         s.period === p &&
+                        (!kategoriFilter || s.kategori === kategoriFilter) &&
                         (type === 'class'
                           ? s.classId.trim().toUpperCase() === cleanTarget
                           : s.teacherId.trim().toUpperCase() === cleanTarget),
@@ -1092,6 +1465,38 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                           <div className="px-2 py-1.5 rounded-lg border border-slate-300 bg-slate-200/70 text-[10px] font-bold text-slate-700 flex items-center justify-center gap-1">
                             <Lock className="w-3 h-3 text-slate-600 shrink-0" />
                             <span>{globalBlocked.label}</span>
+                          </div>
+                        </td>
+                      );
+                    }
+
+                    // Show locked rotating Al-Qur'an window on Jadwal Per Kelas (Rombel Reguler) on Senin–Kamis
+                    const [reservedQStart, reservedQEnd] = getQuranGradePeriodsForDay(
+                      quranRule,
+                      d,
+                      targetGrade,
+                    );
+                    if (
+                      !slot &&
+                      isTargetAcademicClass &&
+                      quranRule.enabled &&
+                      quranRule.days.includes(d) &&
+                      p >= reservedQStart &&
+                      p <= reservedQEnd
+                    ) {
+                      return (
+                        <td
+                          key={`${d}-${p}`}
+                          className="p-1.5 border border-slate-200 bg-emerald-50/60 text-center align-middle"
+                        >
+                          <div className="px-2 py-1.5 rounded-lg border border-emerald-300 bg-emerald-100/80 text-[10px] font-bold text-emerald-950 shadow-2xs">
+                            <div className="flex items-center justify-center gap-1">
+                              <Lock className="w-3 h-3 text-emerald-700 shrink-0" />
+                              <span>KBM Al-Qur&apos;an / Halaqah</span>
+                            </div>
+                            <div className="text-[9px] font-semibold text-emerald-800 mt-0.5">
+                              Angkatan Kelas {targetGrade} (Jam {reservedQStart}–{reservedQEnd}) · Slot Paten
+                            </div>
                           </div>
                         </td>
                       );
@@ -1194,20 +1599,33 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
     );
   };
 
-  // Filtered Lists for Master & Assignments
+  // Filtered Lists for Master & Assignments (Separated by Akademik vs Al-Qur'an)
   const filteredMasterTeachers = useMemo(() => {
+    const basePool =
+      masterTeacherKategoriFilter === 'Akademik'
+        ? masterAcademicTeachers
+        : masterTeacherKategoriFilter === 'Al-Quran'
+        ? masterQuranTeachers
+        : masterTeachers;
     const q = teacherSearchQ.trim().toLowerCase();
-    if (!q) return masterTeachers;
-    return masterTeachers.filter(
+    if (!q) return basePool;
+    return basePool.filter(
       (t) =>
         t.name.toLowerCase().includes(q) ||
         t.code.toLowerCase().includes(q) ||
-        t.peran.toLowerCase().includes(q),
+        t.peran.toLowerCase().includes(q) ||
+        t.academicClasses.some((c) => c.toLowerCase().includes(q)) ||
+        t.quranClasses.some((c) => c.toLowerCase().includes(q)),
     );
-  }, [masterTeachers, teacherSearchQ]);
+  }, [masterTeachers, masterAcademicTeachers, masterQuranTeachers, masterTeacherKategoriFilter, teacherSearchQ]);
+
+  const filteredMasterClasses = useMemo(() => {
+    return masterClassKategoriFilter === 'Al-Quran' ? masterQuranClasses : masterAcademicClasses;
+  }, [masterClassKategoriFilter, masterAcademicClasses, masterQuranClasses]);
 
   const filteredAssignments = useMemo(() => {
     return assignments.filter((a) => {
+      if (a.kategori !== asgKategori) return false;
       if (asgFilterTeacher !== 'ALL' && a.teacherId.trim().toUpperCase() !== asgFilterTeacher) {
         return false;
       }
@@ -1219,7 +1637,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
         a.subjectId.toLowerCase().includes(q)
       );
     });
-  }, [assignments, asgFilterTeacher, asgSearchQuery]);
+  }, [assignments, asgKategori, asgFilterTeacher, asgSearchQuery]);
 
   // ============================================================================
   // Render
@@ -1364,7 +1782,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                 SmartTimetable — SIM PINTAR
               </h2>
               <p className="text-xs text-slate-500">
-                Penjadwalan Otomatis (CSP MRV), Jadwal Tetap Al-Qur&apos;an Senin–Rabu &amp; Portal Guru
+                Penjadwalan Otomatis (CSP MRV), Rotasi Paten Al-Qur&apos;an Senin–Kamis &amp; Portal Guru
               </p>
             </div>
           </div>
@@ -1491,7 +1909,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                       : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
-                  Data Guru ({masterTeachers.length})
+                  Data Guru (Akademik: {masterAcademicTeachers.length} · Al-Qur&apos;an: {masterQuranTeachers.length})
                 </button>
                 <button
                   type="button"
@@ -1502,7 +1920,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                       : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
-                  Data Kelas ({masterClasses.length})
+                  Data Kelas (Rombel Akademik: {masterAcademicClasses.length} · Kelas Al-Qur&apos;an: {masterQuranClasses.length})
                 </button>
                 <button
                   type="button"
@@ -1523,7 +1941,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                   <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs h-fit">
                     <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
                       <UserPlus className="w-4 h-4 text-indigo-600" />
-                      <span>Tambah Guru</span>
+                      <span>Tambah Guru (Akademik / Al-Qur&apos;an)</span>
                     </h3>
                     <form onSubmit={handleAddTeacher} className="space-y-3">
                       <div>
@@ -1568,7 +1986,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-slate-600 mb-1">
-                            Peran KBM
+                            Kategori Guru
                           </label>
                           <select
                             value={inpTeacherRole}
@@ -1576,7 +1994,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                             className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                           >
                             <option value="Guru">Guru Akademik</option>
-                            <option value="Pengampu Al-Quran">Pengampu Al-Qur&apos;an</option>
+                            <option value="Pengampu Al-Quran">Guru Al-Qur&apos;an</option>
                           </select>
                         </div>
                       </div>
@@ -1589,15 +2007,15 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                     </form>
                   </div>
 
-                  {/* Right: Daftar Semua Guru & Jam Tidak Bersedia */}
+                  {/* Right: Daftar Guru Terpisah (Guru Akademik vs Guru Al-Qur'an) & Kelasnya */}
                   <div className="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                       <div>
                         <h3 className="font-bold text-slate-900">
-                          Daftar Semua Guru &amp; Jam Tidak Bersedia ({filteredMasterTeachers.length})
+                          Daftar Guru &amp; Kelas yang Diampu ({filteredMasterTeachers.length})
                         </h3>
                         <p className="text-xs text-slate-500">
-                          Klik <b>+ Kasih Tugas KBM</b> untuk langsung memberikan kelas, mapel, dan jumlah jam ke guru tersebut.
+                          Guru Akademik terikat dengan <b>Kelas Akademik (Rombel)</b>, sedangkan Guru Al-Qur&apos;an terikat dengan <b>Kelas / Kelompok Al-Qur&apos;an</b>.
                         </p>
                       </div>
                       <div className="relative min-w-[220px]">
@@ -1606,10 +2024,47 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                           type="text"
                           value={teacherSearchQ}
                           onChange={(e) => setTeacherSearchQ(e.target.value)}
-                          placeholder="Cari nama guru..."
+                          placeholder="Cari nama guru atau kelas..."
                           className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:border-indigo-500 outline-none"
                         />
                       </div>
+                    </div>
+
+                    {/* Filter Tabs: Guru Akademik vs Guru Al-Qur'an */}
+                    <div className="flex flex-wrap items-center gap-2 mb-4 p-1.5 rounded-xl bg-slate-100 border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setMasterTeacherKategoriFilter('Akademik')}
+                        className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition ${
+                          masterTeacherKategoriFilter === 'Akademik'
+                            ? 'bg-indigo-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Guru Akademik ({masterAcademicTeachers.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMasterTeacherKategoriFilter('Al-Quran')}
+                        className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition ${
+                          masterTeacherKategoriFilter === 'Al-Quran'
+                            ? 'bg-emerald-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Guru Al-Qur&apos;an ({masterQuranTeachers.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMasterTeacherKategoriFilter('Semua')}
+                        className={`py-1.5 px-3 rounded-lg text-xs font-bold transition ${
+                          masterTeacherKategoriFilter === 'Semua'
+                            ? 'bg-slate-800 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Semua ({masterTeachers.length})
+                      </button>
                     </div>
 
                     <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
@@ -1617,7 +2072,8 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                         <thead className="sticky top-0 bg-white z-10">
                           <tr className="border-b border-slate-200 text-xs text-slate-500">
                             <th className="py-2.5 px-3">Kode</th>
-                            <th className="py-2.5 px-3">Nama Guru</th>
+                            <th className="py-2.5 px-3">Nama Guru &amp; Kategori</th>
+                            <th className="py-2.5 px-3">Kelas yang Diampu</th>
                             <th className="py-2.5 px-3">Beban KBM</th>
                             <th className="py-2.5 px-3">Batasan Jam</th>
                             <th className="py-2.5 px-3 text-right">Aksi</th>
@@ -1626,7 +2082,24 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                         <tbody className="divide-y divide-slate-100 text-sm">
                           {filteredMasterTeachers.map((t) => {
                             const unavailCount = getTeacherUnavailableSet(t.name).size;
-                            const totalJp = teacherJPMap[t.name] || 0;
+                            const acadJp = teacherAcademicJPMap[t.name] || 0;
+                            const quranJp = teacherQuranJPMap[t.name] || 0;
+                            const isShowingQuran =
+                              masterTeacherKategoriFilter === 'Al-Quran' ||
+                              (masterTeacherKategoriFilter === 'Semua' && t.isQuran && !t.isAcademic);
+                            const displayedClasses =
+                              masterTeacherKategoriFilter === 'Akademik'
+                                ? t.academicClasses
+                                : masterTeacherKategoriFilter === 'Al-Quran'
+                                ? t.quranClasses
+                                : [...t.academicClasses, ...t.quranClasses];
+                            const displayedJp =
+                              masterTeacherKategoriFilter === 'Akademik'
+                                ? acadJp
+                                : masterTeacherKategoriFilter === 'Al-Quran'
+                                ? quranJp
+                                : acadJp + quranJp;
+
                             return (
                               <tr key={t.name} className="hover:bg-slate-50">
                                 <td className="py-3 px-3 font-semibold text-indigo-600 text-xs">
@@ -1634,13 +2107,54 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                                 </td>
                                 <td className="py-3 px-3">
                                   <div className="font-semibold text-slate-800">{t.name}</div>
-                                  <div className="text-[11px] text-slate-500">
-                                    {t.peran} · Wilayah {t.gender}
+                                  <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                                    {t.isAcademic && (
+                                      <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold border border-indigo-200">
+                                        Guru Akademik
+                                      </span>
+                                    )}
+                                    {t.isQuran && (
+                                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200">
+                                        Guru Al-Qur&apos;an
+                                      </span>
+                                    )}
+                                    <span className="text-[11px] text-slate-500">· {t.gender}</span>
                                   </div>
                                 </td>
                                 <td className="py-3 px-3">
-                                  <span className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">
-                                    {totalJp} JP
+                                  {displayedClasses.length > 0 ? (
+                                    <div className="flex flex-wrap gap-1 max-w-[230px]">
+                                      {displayedClasses.map((clsName) => {
+                                        const isQCls = t.quranClasses.includes(clsName);
+                                        return (
+                                          <span
+                                            key={clsName}
+                                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                              isQCls
+                                                ? 'bg-emerald-100 text-emerald-800'
+                                                : 'bg-slate-100 text-slate-700'
+                                            }`}
+                                          >
+                                            {clsName}
+                                          </span>
+                                        );
+                                      })}
+                                    </div>
+                                  ) : (
+                                    <span className="text-[11px] text-slate-400 italic">
+                                      Belum ada kelas terikat
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-3 px-3">
+                                  <span
+                                    className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                                      isShowingQuran
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : 'bg-indigo-50 text-indigo-700'
+                                    }`}
+                                  >
+                                    {displayedJp} JP
                                   </span>
                                 </td>
                                 <td className="py-3 px-3">
@@ -1662,13 +2176,31 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                                     <button
                                       type="button"
                                       onClick={() => {
+                                        const targetKat: 'Akademik' | 'Al-Quran' = isShowingQuran
+                                          ? 'Al-Quran'
+                                          : 'Akademik';
+                                        setAsgKategori(targetKat);
                                         setAsgTeacherName(t.name);
                                         setAsgFilterTeacher(t.name);
+                                        if (targetKat === 'Al-Quran') {
+                                          setAsgSubjectName("KBM AL-QUR'AN");
+                                          setAsgDuration(2);
+                                          setAsgFreq(3);
+                                          if (t.quranClasses.length > 0) {
+                                            setAsgSelectedClasses(t.quranClasses);
+                                          }
+                                        } else if (t.academicClasses.length > 0) {
+                                          setAsgSelectedClasses(t.academicClasses);
+                                        }
                                         setAdminTab('assignments');
                                       }}
-                                      className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+                                      className={`px-2.5 py-1 rounded-lg text-white text-xs font-semibold transition ${
+                                        isShowingQuran
+                                          ? 'bg-emerald-600 hover:bg-emerald-700'
+                                          : 'bg-indigo-600 hover:bg-indigo-700'
+                                      }`}
                                     >
-                                      + Kasih Tugas KBM
+                                      {isShowingQuran ? "+ Tugas Al-Qur'an" : '+ Tugas Akademik'}
                                     </button>
                                     <button
                                       type="button"
@@ -1692,23 +2224,64 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
 
               {masterSubTab === 'classes' && (
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Left: Tambah Kelas */}
+                  {/* Left: Tambah Kelas (Akademik vs Al-Qur'an) */}
                   <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs h-fit">
                     <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
                       <PlusCircle className="w-4 h-4 text-indigo-600" />
-                      <span>Tambah Kelas</span>
+                      <span>Tambah Kelas (Akademik / Al-Qur&apos;an)</span>
                     </h3>
                     <form onSubmit={handleAddClass} className="space-y-3">
                       <div>
                         <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          Nama Kelas
+                          Kategori Kelas
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInpClassKategori('Akademik');
+                              setMasterClassKategoriFilter('Akademik');
+                            }}
+                            className={`py-1.5 rounded-lg text-xs font-bold transition ${
+                              inpClassKategori === 'Akademik'
+                                ? 'bg-indigo-600 text-white shadow-2xs'
+                                : 'text-slate-600'
+                            }`}
+                          >
+                            Kelas Akademik
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInpClassKategori('Al-Quran');
+                              setMasterClassKategoriFilter('Al-Quran');
+                            }}
+                            className={`py-1.5 rounded-lg text-xs font-bold transition ${
+                              inpClassKategori === 'Al-Quran'
+                                ? 'bg-emerald-600 text-white shadow-2xs'
+                                : 'text-slate-600'
+                            }`}
+                          >
+                            Kelas Al-Qur&apos;an
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                          {inpClassKategori === 'Al-Quran'
+                            ? "Nama Kelas / Kelompok Al-Qur'an"
+                            : 'Nama Kelas Akademik (Rombel)'}
                         </label>
                         <input
                           type="text"
                           required
                           value={inpClassName}
                           onChange={(e) => setInpClassName(e.target.value)}
-                          placeholder="Contoh: 10 ABU BAKAR / X-C"
+                          placeholder={
+                            inpClassKategori === 'Al-Quran'
+                              ? 'Contoh: 10-08 PUTRA / 10-01 PUTRI'
+                              : 'Contoh: 10 ABU BAKAR AS-SHIDDIQ'
+                          }
                           className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                         />
                       </div>
@@ -1745,38 +2318,98 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                       </div>
                       <button
                         type="submit"
-                        className="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition"
+                        className={`w-full py-2.5 rounded-xl text-white text-sm font-semibold transition ${
+                          inpClassKategori === 'Al-Quran'
+                            ? 'bg-emerald-600 hover:bg-emerald-700'
+                            : 'bg-indigo-600 hover:bg-indigo-700'
+                        }`}
                       >
-                        Simpan Kelas
+                        Simpan {inpClassKategori === 'Al-Quran' ? "Kelas Al-Qur'an" : 'Kelas Akademik'}
                       </button>
                     </form>
                   </div>
 
-                  {/* Right: Daftar Kelas */}
+                  {/* Right: Daftar Kelas Terpisah (Rombel Akademik vs Kelompok Al-Qur'an) */}
                   <div className="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                    <h3 className="font-bold text-slate-900 mb-1">
-                      Daftar Rombongan Belajar (Kelas) &amp; Slot Tetap Al-Qur&apos;an Senin–Rabu
-                    </h3>
-                    <p className="text-xs text-slate-500 mb-4">
-                      Setiap tingkat memiliki slot tetap KBM Al-Qur&apos;an pada hari <b>Senin, Selasa, dan Rabu</b> secara berurutan: Kelas 10 (JP 1–2), Kelas 11 (JP 3–4), Kelas 12 (JP 5–6).
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                      <div>
+                        <h3 className="font-bold text-slate-900">
+                          Daftar Rombel Reguler (class_id) vs Kelompok Halaqah Al-Qur&apos;an (halaqah_id)
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          Setiap siswa memiliki dua relasi grup sekaligus: <b>Rombel Reguler (class_id)</b> untuk KBM Reguler dan <b>Kelompok Halaqah (halaqah_id)</b> lintas kelas satu angkatan untuk KBM Al-Qur&apos;an dengan jadwal rotasi paten <b>Senin s.d. Kamis (2 JP/hari)</b>.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Switcher: Kelas Akademik vs Kelas Al-Qur'an */}
+                    <div className="flex flex-wrap items-center gap-2 mb-4 p-1.5 rounded-xl bg-slate-100 border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setMasterClassKategoriFilter('Akademik')}
+                        className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition ${
+                          masterClassKategoriFilter === 'Akademik'
+                            ? 'bg-indigo-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Rombel KBM Reguler / class_id ({masterAcademicClasses.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMasterClassKategoriFilter('Al-Quran')}
+                        className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition ${
+                          masterClassKategoriFilter === 'Al-Quran'
+                            ? 'bg-emerald-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Kelompok Halaqah Al-Qur&apos;an / halaqah_id ({masterQuranClasses.length})
+                      </button>
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 max-h-[500px] overflow-y-auto">
-                      {masterClasses.map((c) => {
+                      {filteredMasterClasses.map((c) => {
                         const grade = detectClassGradeLevel(c.name);
-                        const [qStart, qEnd] = quranRule.gradePeriods[grade] || [1, 2];
+                        const rotationSummary = formatQuranGradeRotationSummary(quranRule, grade);
+                        const isQ = c.kategori === 'Al-Quran';
                         return (
                           <div
                             key={c.name}
-                            className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2"
+                            className={`p-3.5 rounded-xl border flex items-start justify-between gap-2 ${
+                              isQ
+                                ? 'border-emerald-200 bg-emerald-50/40'
+                                : 'border-slate-200 bg-slate-50'
+                            }`}
                           >
                             <div className="min-w-0">
-                              <div className="font-bold text-slate-900 text-sm truncate">{c.name}</div>
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                                    isQ
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-indigo-600 text-white'
+                                  }`}
+                                >
+                                  {isQ ? 'Kelompok Halaqah (halaqah_id)' : 'Rombel Reguler (class_id)'}
+                                </span>
+                              </div>
+                              <div className="font-bold text-slate-900 text-sm truncate mt-1">
+                                {c.name}
+                              </div>
                               <div className="text-xs text-slate-500">
                                 {c.level} · {c.gender}
                               </div>
-                              <div className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                                <Lock className="w-2.5 h-2.5" />
-                                Qur&apos;an Sen–Rab: JP {qStart}–{qEnd}
+                              {isQ && c.pengampuList.length > 0 && (
+                                <div className="mt-1 text-[11px] font-semibold text-emerald-800 truncate">
+                                  Pembimbing: {c.pengampuList.join(', ')}
+                                </div>
+                              )}
+                              <div className="mt-1.5 inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                <Lock className="w-2.5 h-2.5 shrink-0" />
+                                <span className="truncate" title={rotationSummary}>
+                                  {isQ ? `Rotasi: ${rotationSummary}` : `Terkunci Halaqah: ${rotationSummary}`}
+                                </span>
                               </div>
                             </div>
                             <button
@@ -1912,423 +2545,533 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
           )}
 
           {/* ---------------------------------------------------------------- */}
-          {/* TAB 2: PEMBAGIAN TUGAS (Daftar Guru, Tambah Kelas, Mapel, Jam)   */}
+          {/* TAB 2: PEMBAGIAN TUGAS (TERPISAH GURU AKADEMIK VS GURU AL-QUR'AN) */}
           {/* ---------------------------------------------------------------- */}
           {adminTab === 'assignments' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Left Form: Tambah Beban Mengajar (Multi-Kelas & Mapel & Jumlah Jam KBM) */}
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs h-fit space-y-5">
+            <div className="space-y-5">
+              {/* Top Category Switcher Banner: KBM Akademik vs KBM Al-Qur'an */}
+              <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="font-bold text-slate-900 mb-1 flex items-center gap-2">
-                    <Plus className="w-4 h-4 text-indigo-600" />
-                    <span>Tambah Beban Mengajar (KBM)</span>
-                  </h3>
+                  <div className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                    Mode Pembagian Tugas Guru &amp; Kelas Terpisah
+                  </div>
                   <p className="text-xs text-slate-500">
-                    Pilih nama guru dari daftar, pilih mata pelajaran &amp; kelas (bisa banyak kelas sekaligus), lalu tentukan jumlah jam KBM.
+                    Pilih kategori di sebelah kanan untuk memisahkan <b>Guru Akademik + Kelas Akademik (Rombel)</b> dengan <b>Guru Al-Qur&apos;an + Kelas/Kelompok Al-Qur&apos;an</b>.
                   </p>
                 </div>
+                <div className="flex items-center gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAsgKategori('Akademik');
+                      setAsgFilterTeacher('ALL');
+                    }}
+                    className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
+                      asgKategori === 'Akademik'
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Guru &amp; Kelas Akademik ({masterAcademicTeachers.length} Guru · {masterAcademicClasses.length} Kelas)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAsgKategori('Al-Quran');
+                      setAsgFilterTeacher('ALL');
+                      setAsgSubjectName("KBM AL-QUR'AN");
+                      setAsgDuration(2);
+                      setAsgFreq(3);
+                    }}
+                    className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
+                      asgKategori === 'Al-Quran'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Guru &amp; Kelas Al-Qur&apos;an ({masterQuranTeachers.length} Guru · {masterQuranClasses.length} Kelompok)
+                  </button>
+                </div>
+              </div>
 
-                <form onSubmit={handleAddAssignment} className="space-y-3.5">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* Left Form: Tambah Beban Mengajar (Multi-Kelas & Mapel & Jumlah Jam KBM) */}
+                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs h-fit space-y-5">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      1. Pilih Nama Guru ({masterTeachers.length} Guru)
-                    </label>
-                    <select
-                      value={asgTeacherName}
-                      onChange={(e) => setAsgTeacherName(e.target.value)}
-                      required
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium"
-                    >
-                      {masterTeachers.map((t) => (
-                        <option key={t.name} value={t.name}>
-                          {t.name} ({t.code} · {teacherJPMap[t.name] || 0} JP)
-                        </option>
-                      ))}
-                    </select>
+                    <h3 className="font-bold text-slate-900 mb-1 flex items-center gap-2">
+                      <Plus className="w-4 h-4 text-indigo-600" />
+                      <span>
+                        {asgKategori === 'Al-Quran'
+                          ? "Tambah Tugas Guru Al-Qur'an"
+                          : 'Tambah Tugas Guru Akademik'}
+                      </span>
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      {asgKategori === 'Al-Quran'
+                        ? "Pilih Guru Al-Qur'an dan Kelompok Halaqah (halaqah_id) binaannya (otomatis mengikuti rotasi paten Senin–Kamis sesuai angkatan)."
+                        : 'Pilih Guru Akademik, Mata Pelajaran Reguler, dan Rombel Reguler (class_id) tujuan.'}
+                    </p>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      2. Kategori KBM
-                    </label>
-                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
-                      <button
-                        type="button"
-                        onClick={() => setAsgKategori('Akademik')}
-                        className={`py-1.5 rounded-lg text-xs font-semibold transition ${
-                          asgKategori === 'Akademik'
-                            ? 'bg-white text-indigo-700 shadow-2xs'
-                            : 'text-slate-600'
-                        }`}
-                      >
-                        KBM Akademik
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAsgKategori('Al-Quran');
-                          setAsgSubjectName("KBM AL-QUR'AN");
-                          setAsgDuration(2);
-                          setAsgFreq(3);
-                        }}
-                        className={`py-1.5 rounded-lg text-xs font-semibold transition ${
-                          asgKategori === 'Al-Quran'
-                            ? 'bg-emerald-600 text-white shadow-2xs'
-                            : 'text-slate-600'
-                        }`}
-                      >
-                        KBM Al-Qur&apos;an (Sen–Rab)
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      3. Mata Pelajaran (Pilih atau Ketik Mapel Baru)
-                    </label>
-                    <select
-                      value={asgSubjectName}
-                      onChange={(e) => setAsgSubjectName(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm mb-2"
-                    >
-                      {masterSubjects.map((s) => (
-                        <option key={s.name} value={s.name}>
-                          {s.name} ({s.code})
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="text"
-                      value={asgCustomSubject}
-                      onChange={(e) => setAsgCustomSubject(e.target.value)}
-                      placeholder="Atau ketik nama mapel baru di sini..."
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:bg-white focus:border-indigo-500 outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-semibold text-slate-600">
-                        4. Pilih Kelas ({asgSelectedClasses.length} dipilih)
+                  <form onSubmit={handleAddAssignment} className="space-y-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        1. Pilih {asgKategori === 'Al-Quran' ? "Guru Al-Qur'an" : 'Guru Akademik'} ({activeAsgTeacherPool.length} Guru)
                       </label>
-                      {asgSelectedClasses.length > 0 && (
+                      <select
+                        value={asgTeacherName}
+                        onChange={(e) => {
+                          const nextName = e.target.value;
+                          setAsgTeacherName(nextName);
+                          const found = activeAsgTeacherPool.find((t) => t.name === nextName);
+                          const bound =
+                            asgKategori === 'Al-Quran'
+                              ? found?.quranClasses || []
+                              : found?.academicClasses || [];
+                          if (bound.length > 0) {
+                            setAsgSelectedClasses(bound);
+                          }
+                        }}
+                        required
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium"
+                      >
+                        {activeAsgTeacherPool.map((t) => {
+                          const jp =
+                            asgKategori === 'Al-Quran'
+                              ? teacherQuranJPMap[t.name] || 0
+                              : teacherAcademicJPMap[t.name] || 0;
+                          return (
+                            <option key={t.name} value={t.name}>
+                              {t.name} ({t.code} · {jp} JP)
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">
+                        2. Mata Pelajaran {asgKategori === 'Al-Quran' ? "Al-Qur'an" : 'Akademik'}
+                      </label>
+                      <select
+                        value={asgSubjectName}
+                        onChange={(e) => setAsgSubjectName(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm mb-2"
+                      >
+                        {activeAsgSubjectPool.map((s) => (
+                          <option key={s.name} value={s.name}>
+                            {s.name} ({s.code})
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={asgCustomSubject}
+                        onChange={(e) => setAsgCustomSubject(e.target.value)}
+                        placeholder="Atau ketik nama mapel baru di sini..."
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:bg-white focus:border-indigo-500 outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-slate-600">
+                          3. Pilih {asgKategori === 'Al-Quran' ? "Kelas/Kelompok Al-Qur'an" : 'Kelas Akademik'} ({asgSelectedClasses.length} dipilih)
+                        </label>
+                        {asgSelectedClasses.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setAsgSelectedClasses([])}
+                            className="text-[11px] font-semibold text-rose-600 hover:underline"
+                          >
+                            Reset Pilihan
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Quick select buttons by Teacher's Bound Classes or Grade Level */}
+                      <div className="flex flex-wrap gap-1 mb-2">
+                        {(() => {
+                          const currentT = activeAsgTeacherPool.find((t) => t.name === asgTeacherName);
+                          const bound =
+                            asgKategori === 'Al-Quran'
+                              ? currentT?.quranClasses || []
+                              : currentT?.academicClasses || [];
+                          if (bound.length === 0) return null;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setAsgSelectedClasses(bound)}
+                              className="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 hover:bg-emerald-200 text-[11px] font-bold"
+                            >
+                              Kelas Binaan Guru Ini ({bound.length})
+                            </button>
+                          );
+                        })()}
                         <button
                           type="button"
-                          onClick={() => setAsgSelectedClasses([])}
-                          className="text-[11px] font-semibold text-rose-600 hover:underline"
+                          onClick={() => selectClassesByGrade('10')}
+                          className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-[11px] font-semibold text-slate-700"
                         >
-                          Reset Pilihan
+                          Semua Kls 10
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => selectClassesByGrade('11')}
+                          className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-[11px] font-semibold text-slate-700"
+                        >
+                          Semua Kls 11
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => selectClassesByGrade('12')}
+                          className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-[11px] font-semibold text-slate-700"
+                        >
+                          Semua Kls 12
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => selectClassesByGrade('ALL')}
+                          className="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-bold"
+                        >
+                          Pilih Semua ({activeAsgClassPool.length})
+                        </button>
+                      </div>
+
+                      <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 p-2 space-y-1 bg-slate-50/60">
+                        {activeAsgClassPool.map((c) => {
+                          const checked = asgSelectedClasses.includes(c.name);
+                          return (
+                            <label
+                              key={c.name}
+                              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition ${
+                                checked
+                                  ? asgKategori === 'Al-Quran'
+                                    ? 'bg-emerald-600 text-white font-semibold'
+                                    : 'bg-indigo-600 text-white font-semibold'
+                                  : 'hover:bg-white text-slate-700'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 truncate">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleAsgClassSelection(c.name)}
+                                  className="rounded border-slate-300"
+                                />
+                                <span className="truncate">{c.name}</span>
+                              </span>
+                              <span
+                                className={`text-[10px] shrink-0 ${
+                                  checked ? 'text-white/90' : 'text-slate-400'
+                                }`}
+                              >
+                                {c.level}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                          4. JP / Pertemuan
+                        </label>
+                        <select
+                          value={asgDuration}
+                          onChange={(e) => setAsgDuration(Number(e.target.value))}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                        >
+                          <option value={1}>1 JP</option>
+                          <option value={2}>2 JP (Blok)</option>
+                          <option value={3}>3 JP (Blok)</option>
+                          <option value={4}>4 JP (2+2)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                          Frekuensi / Minggu
+                        </label>
+                        <select
+                          value={asgFreq}
+                          onChange={(e) => setAsgFreq(Number(e.target.value))}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                        >
+                          <option value={1}>1x Seminggu</option>
+                          <option value={2}>2x Seminggu</option>
+                          <option value={3}>3x Seminggu</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl bg-indigo-50/80 border border-indigo-200 px-3 py-2 text-xs text-indigo-900 flex items-center justify-between">
+                      <span>Total Jam KBM:</span>
+                      <span className="font-bold">
+                        {asgDuration * asgFreq} JP / Kelas ({asgSelectedClasses.length * asgDuration * asgFreq} JP Total)
+                      </span>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className={`w-full py-2.5 rounded-xl text-white text-sm font-semibold transition ${
+                        asgKategori === 'Al-Quran'
+                          ? 'bg-emerald-600 hover:bg-emerald-700'
+                          : 'bg-indigo-600 hover:bg-indigo-700'
+                      }`}
+                    >
+                      Tambahkan Tugas ke {asgSelectedClasses.length || 1}{' '}
+                      {asgKategori === 'Al-Quran' ? "Kelas Al-Qur'an" : 'Kelas Akademik'}
+                    </button>
+                  </form>
+
+                  {/* Ringkasan JP Per Kelas Sesuai Kategori Aktif */}
+                  <div className="pt-5 border-t border-slate-200">
+                    <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">
+                      Ringkasan Beban {asgKategori === 'Al-Quran' ? "Kelas Al-Qur'an" : 'Kelas Akademik'} (Maks {maxWeeklySlotsPerClass} JP)
+                    </h4>
+                    <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+                      {activeAsgClassPool.map((c) => {
+                        const jp = classJPMap[c.name] || 0;
+                        const pct = Math.min(100, Math.round((jp / Math.max(1, maxWeeklySlotsPerClass)) * 100));
+                        const over = jp > maxWeeklySlotsPerClass;
+                        return (
+                          <div key={c.name}>
+                            <div className="flex justify-between text-xs font-medium mb-1">
+                              <span className="truncate">{c.name}</span>
+                              <span className={over ? 'text-rose-600 font-bold' : 'text-slate-600'}>
+                                {jp} / {maxWeeklySlotsPerClass} JP
+                              </span>
+                            </div>
+                            <div className="w-full bg-slate-100 rounded-full h-1.5">
+                              <div
+                                className={`h-1.5 rounded-full ${
+                                  over
+                                    ? 'bg-rose-500'
+                                    : asgKategori === 'Al-Quran'
+                                    ? 'bg-emerald-500'
+                                    : 'bg-indigo-500'
+                                }`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column: Daftar Guru Kategori Aktif (Clickable Chips), Aturan Tetap KBM Al-Qur'an, & Tabel Tugas */}
+                <div className="lg:col-span-2 space-y-6">
+                  {/* Banner Aturan Jadwal Paten & Rotasi KBM Al-Qur'an (Senin–Kamis) */}
+                  <div className="bg-emerald-50/90 border border-emerald-200 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2 text-xs font-bold text-emerald-900 uppercase tracking-wide">
+                        <Lock className="w-4 h-4 text-emerald-700" />
+                        <span>Aturan Jadwal Paten &amp; Rotasi KBM Al-Qur&apos;an (Senin s.d. Kamis · 2 JP/Hari)</span>
+                      </div>
+                      <p className="text-xs text-emerald-800 leading-relaxed">
+                        KBM Al-Qur&apos;an (Halaqah) berjalan serentak per Angkatan pada <b>Kelompok Halaqah (halaqah_id)</b> dan otomatis mengunci seluruh <b>Rombel Reguler (class_id)</b> angkatan terkait:
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[11px] text-emerald-900 pt-0.5">
+                        <div className="bg-white/80 border border-emerald-200 rounded-lg px-2.5 py-1">
+                          <b>Kelas 10:</b> {formatQuranGradeRotationSummary(quranRule, '10')}
+                        </div>
+                        <div className="bg-white/80 border border-emerald-200 rounded-lg px-2.5 py-1">
+                          <b>Kelas 11:</b> {formatQuranGradeRotationSummary(quranRule, '11')}
+                        </div>
+                        <div className="bg-white/80 border border-emerald-200 rounded-lg px-2.5 py-1">
+                          <b>Kelas 12:</b> {formatQuranGradeRotationSummary(quranRule, '12')}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleApplySequentialQuranScheduleNow}
+                      className="px-4 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 whitespace-nowrap shrink-0 shadow-xs"
+                    >
+                      Terapkan Rotasi Al-Qur&apos;an (Senin–Kamis)
+                    </button>
+                  </div>
+
+                  {/* Daftar Nama Guru Sesuai Kategori & Ringkasan Total JP Per Guru */}
+                  <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                      <div>
+                        <h3 className="font-bold text-slate-900">
+                          Daftar {asgKategori === 'Al-Quran' ? "Guru Al-Qur'an & Kelompoknya" : 'Guru Akademik & Kelasnya'} ({activeAsgTeacherPool.length} Guru)
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          Klik nama guru di bawah ini untuk memilih guru beserta kelas binaannya pada form sebelah kiri.
+                        </p>
+                      </div>
+                      {asgFilterTeacher !== 'ALL' && (
+                        <button
+                          type="button"
+                          onClick={() => setAsgFilterTeacher('ALL')}
+                          className="text-xs font-semibold text-indigo-600 hover:underline"
+                        >
+                          Tampilkan Semua Guru {asgKategori}
                         </button>
                       )}
                     </div>
-
-                    {/* Quick select buttons by Grade Level */}
-                    <div className="flex flex-wrap gap-1 mb-2">
-                      <button
-                        type="button"
-                        onClick={() => selectClassesByGrade('10')}
-                        className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-[11px] font-semibold text-slate-700"
-                      >
-                        Semua Kls 10
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => selectClassesByGrade('11')}
-                        className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-[11px] font-semibold text-slate-700"
-                      >
-                        Semua Kls 11
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => selectClassesByGrade('12')}
-                        className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-[11px] font-semibold text-slate-700"
-                      >
-                        Semua Kls 12
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => selectClassesByGrade('ALL')}
-                        className="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-bold"
-                      >
-                        Pilih Semua Kelas
-                      </button>
-                    </div>
-
-                    <div className="max-h-36 overflow-y-auto rounded-xl border border-slate-200 p-2 space-y-1 bg-slate-50/60">
-                      {masterClasses.map((c) => {
-                        const checked = asgSelectedClasses.includes(c.name);
+                    <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto p-0.5">
+                      {activeAsgTeacherPool.map((t) => {
+                        const jp =
+                          asgKategori === 'Al-Quran'
+                            ? teacherQuranJPMap[t.name] || 0
+                            : teacherAcademicJPMap[t.name] || 0;
+                        const boundClasses =
+                          asgKategori === 'Al-Quran' ? t.quranClasses : t.academicClasses;
+                        const selected = asgTeacherName === t.name || asgFilterTeacher === t.name;
                         return (
-                          <label
-                            key={c.name}
-                            className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition ${
-                              checked
-                                ? 'bg-indigo-600 text-white font-semibold'
-                                : 'hover:bg-white text-slate-700'
+                          <button
+                            key={t.name}
+                            type="button"
+                            onClick={() => {
+                              setAsgTeacherName(t.name);
+                              if (boundClasses.length > 0) {
+                                setAsgSelectedClasses(boundClasses);
+                              }
+                              setAsgFilterTeacher((prev) => (prev === t.name ? 'ALL' : t.name));
+                            }}
+                            className={`px-3 py-1.5 rounded-xl border text-xs flex items-center gap-2 transition ${
+                              selected
+                                ? asgKategori === 'Al-Quran'
+                                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                                  : 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white hover:border-indigo-300'
                             }`}
                           >
-                            <span className="flex items-center gap-2 truncate">
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleAsgClassSelection(c.name)}
-                                className="rounded border-slate-300"
-                              />
-                              <span className="truncate">{c.name}</span>
-                            </span>
+                            <span className="font-semibold">{t.name}</span>
+                            {boundClasses.length > 0 && (
+                              <span
+                                className={`text-[10px] px-1.5 py-0.5 rounded ${
+                                  selected ? 'bg-black/20 text-white' : 'bg-slate-200/80 text-slate-700'
+                                }`}
+                              >
+                                {boundClasses.slice(0, 2).join(', ')}
+                                {boundClasses.length > 2 ? ` +${boundClasses.length - 2}` : ''}
+                              </span>
+                            )}
                             <span
-                              className={`text-[10px] shrink-0 ${
-                                checked ? 'text-indigo-100' : 'text-slate-400'
+                              className={`px-2 py-0.5 rounded-md font-bold ${
+                                selected
+                                  ? 'bg-white/20 text-white'
+                                  : jp > 0
+                                  ? asgKategori === 'Al-Quran'
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : 'bg-indigo-100 text-indigo-700'
+                                  : 'bg-slate-200 text-slate-600'
                               }`}
                             >
-                              {c.level}
+                              {jp} JP
                             </span>
-                          </label>
+                          </button>
                         );
                       })}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        5. JP / Pertemuan
-                      </label>
-                      <select
-                        value={asgDuration}
-                        onChange={(e) => setAsgDuration(Number(e.target.value))}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                      >
-                        <option value={1}>1 JP</option>
-                        <option value={2}>2 JP (Blok)</option>
-                        <option value={3}>3 JP (Blok)</option>
-                        <option value={4}>4 JP (2+2)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        Frekuensi / Minggu
-                      </label>
-                      <select
-                        value={asgFreq}
-                        onChange={(e) => setAsgFreq(Number(e.target.value))}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
-                      >
-                        <option value={1}>1x Seminggu</option>
-                        <option value={2}>2x Seminggu</option>
-                        <option value={3}>3x Seminggu</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl bg-indigo-50/80 border border-indigo-200 px-3 py-2 text-xs text-indigo-900 flex items-center justify-between">
-                    <span>Total Jam KBM:</span>
-                    <span className="font-bold">
-                      {asgDuration * asgFreq} JP / Kelas ({asgSelectedClasses.length * asgDuration * asgFreq} JP Total)
-                    </span>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition"
-                  >
-                    Tambahkan Tugas ke {asgSelectedClasses.length || 1} Kelas
-                  </button>
-                </form>
-
-                {/* Ringkasan JP Per Kelas */}
-                <div className="pt-5 border-t border-slate-200">
-                  <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">
-                    Ringkasan Beban Per Kelas (Maks {maxWeeklySlotsPerClass} JP)
-                  </h4>
-                  <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
-                    {masterClasses.map((c) => {
-                      const jp = classJPMap[c.name] || 0;
-                      const pct = Math.min(100, Math.round((jp / Math.max(1, maxWeeklySlotsPerClass)) * 100));
-                      const over = jp > maxWeeklySlotsPerClass;
-                      return (
-                        <div key={c.name}>
-                          <div className="flex justify-between text-xs font-medium mb-1">
-                            <span className="truncate">{c.name}</span>
-                            <span className={over ? 'text-rose-600 font-bold' : 'text-slate-600'}>
-                              {jp} / {maxWeeklySlotsPerClass} JP
-                            </span>
-                          </div>
-                          <div className="w-full bg-slate-100 rounded-full h-1.5">
-                            <div
-                              className={`h-1.5 rounded-full ${over ? 'bg-rose-500' : 'bg-indigo-500'}`}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Column: Daftar Semua Guru (Clickable Chips), Aturan Tetap KBM Al-Qur'an, & Tabel Tugas */}
-              <div className="lg:col-span-2 space-y-6">
-                {/* Banner Aturan Tetap KBM Al-Qur'an Senin, Selasa, Rabu Berurutan Per Tingkat */}
-                <div className="bg-emerald-50/90 border border-emerald-200 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-xs font-bold text-emerald-900 uppercase tracking-wide">
-                      <Lock className="w-4 h-4 text-emerald-700" />
-                      <span>Jadwal Tetap KBM Al-Qur&apos;an (Senin, Selasa, Rabu Berurutan Per Tingkat)</span>
-                    </div>
-                    <p className="text-xs text-emerald-800 leading-relaxed">
-                      Hari <b>Senin, Selasa, dan Rabu</b> otomatis dikunci berurutan per tingkat:{' '}
-                      <b>Tingkat Kelas 10 = Jam {quranRule.gradePeriods['10'][0]} &amp; {quranRule.gradePeriods['10'][1]}</b> ·{' '}
-                      <b>Tingkat Kelas 11 = Jam {quranRule.gradePeriods['11'][0]} &amp; {quranRule.gradePeriods['11'][1]}</b> ·{' '}
-                      <b>Tingkat Kelas 12 = Jam {quranRule.gradePeriods['12'][0]} &amp; {quranRule.gradePeriods['12'][1]}</b>.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleApplySequentialQuranScheduleNow}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 whitespace-nowrap shrink-0 shadow-xs"
-                  >
-                    Terapkan Jadwal Tetap Al-Qur&apos;an
-                  </button>
-                </div>
-
-                {/* Daftar Semua Nama Guru & Ringkasan Total JP Per Guru (Klik untuk Pilih & Kasih Tugas) */}
-                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <div>
-                      <h3 className="font-bold text-slate-900">
-                        Daftar Nama Guru &amp; Ringkasan Total JP ({masterTeachers.length} Guru)
-                      </h3>
-                      <p className="text-xs text-slate-500">
-                        Klik nama guru di bawah ini untuk memilih guru tersebut pada form sebelah kiri &amp; melihat rincian kelas/mapelnya.
-                      </p>
-                    </div>
-                    {asgFilterTeacher !== 'ALL' && (
-                      <button
-                        type="button"
-                        onClick={() => setAsgFilterTeacher('ALL')}
-                        className="text-xs font-semibold text-indigo-600 hover:underline"
-                      >
-                        Tampilkan Semua Guru ({assignments.length} Tugas)
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto p-0.5">
-                    {masterTeachers.map((t) => {
-                      const jp = teacherJPMap[t.name] || 0;
-                      const selected = asgTeacherName === t.name || asgFilterTeacher === t.name;
-                      return (
-                        <button
-                          key={t.name}
-                          type="button"
-                          onClick={() => {
-                            setAsgTeacherName(t.name);
-                            setAsgFilterTeacher((prev) => (prev === t.name ? 'ALL' : t.name));
-                          }}
-                          className={`px-3 py-1.5 rounded-xl border text-xs flex items-center gap-2 transition ${
-                            selected
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white hover:border-indigo-300'
-                          }`}
-                        >
-                          <span className="font-semibold">{t.name}</span>
-                          <span
-                            className={`px-2 py-0.5 rounded-md font-bold ${
-                              selected
-                                ? 'bg-white/20 text-white'
-                                : jp > 0
-                                ? 'bg-indigo-100 text-indigo-700'
-                                : 'bg-slate-200 text-slate-600'
-                            }`}
-                          >
-                            {jp} JP
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Daftar Pembagian Tugas Table */}
-                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                    <h3 className="font-bold text-slate-900">
-                      Daftar Pembagian Tugas ({filteredAssignments.length} Item)
-                    </h3>
-                    <div className="relative min-w-[220px]">
-                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                      <input
-                        type="text"
-                        value={asgSearchQuery}
-                        onChange={(e) => setAsgSearchQuery(e.target.value)}
-                        placeholder="Cari kelas, mapel, atau guru..."
-                        className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs focus:border-indigo-500 outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="overflow-x-auto max-h-[460px] overflow-y-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead className="sticky top-0 bg-white z-10">
-                        <tr className="border-b border-slate-200 text-xs text-slate-500">
-                          <th className="py-2 px-3">Kelas</th>
-                          <th className="py-2 px-3">Mata Pelajaran</th>
-                          <th className="py-2 px-3">Guru Pengampu</th>
-                          <th className="py-2 px-3">Pola JP</th>
-                          <th className="py-2 px-3 text-right">Hapus</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-sm">
-                        {filteredAssignments.length === 0 ? (
-                          <tr>
-                            <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
-                              Belum ada tugas mengajar untuk filter ini. Pilih guru di atas atau tambahkan tugas di sebelah kiri.
-                            </td>
-                          </tr>
-                        ) : (
-                          filteredAssignments.map((a) => {
-                            const col = getColorForSubject(a.subjectId);
-                            const freq = a.freq || 1;
-                            const grade = detectClassGradeLevel(a.classId);
-                            const isQuran =
-                              a.kategori === 'Al-Quran' || /QUR|TAHFIDZ|TAHSIN|HALAQAH/i.test(a.subjectId);
-                            const [qStart, qEnd] = quranRule.gradePeriods[grade] || [1, 2];
-                            return (
-                              <tr key={a.id} className="hover:bg-slate-50">
-                                <td className="py-2.5 px-3">
-                                  <div className="font-bold text-slate-800">{a.classId}</div>
-                                  <div className="text-[10px] text-slate-400">Tingkat {grade}</div>
-                                </td>
-                                <td className="py-2.5 px-3">
-                                  <span className={`px-2 py-0.5 rounded-md text-xs font-semibold ${col.badge}`}>
-                                    {a.subjectId}
-                                  </span>
-                                  {isQuran && quranRule.enabled && (
-                                    <div className="text-[10px] font-semibold text-emerald-700 mt-0.5">
-                                      Tetap Sen–Rab: JP {qStart}–{qEnd}
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="py-2.5 px-3 text-slate-700 font-medium">{a.teacherId}</td>
-                                <td className="py-2.5 px-3 text-xs font-medium text-slate-600">
-                                  {a.duration} JP × {freq} = <b>{a.duration * freq} JP</b>
-                                </td>
-                                <td className="py-2.5 px-3 text-right">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setAssignments((prev) => prev.filter((item) => item.id !== a.id))
-                                    }
-                                    className="p-1 text-slate-400 hover:text-rose-600"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })
+                  {/* Daftar Pembagian Tugas Table */}
+                  <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                      <div>
+                        <h3 className="font-bold text-slate-900">
+                          Daftar Tugas {asgKategori === 'Al-Quran' ? "Guru Al-Qur'an (Kelas Al-Qur'an)" : 'Guru Akademik (Kelas Akademik)'} ({filteredAssignments.length} Item)
+                        </h3>
+                        {asgKategori === 'Al-Quran' && quranClassTeacherBindings.length > 0 && (
+                          <p className="text-xs text-emerald-700">
+                            Termasuk {quranClassTeacherBindings.length} relasi Kelompok Halaqah (halaqah_id) &amp; Guru Pembimbing yang otomatis dikunci mengikuti rotasi Senin–Kamis.
+                          </p>
                         )}
-                      </tbody>
-                    </table>
+                      </div>
+                      <div className="relative min-w-[220px]">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                        <input
+                          type="text"
+                          value={asgSearchQuery}
+                          onChange={(e) => setAsgSearchQuery(e.target.value)}
+                          placeholder="Cari kelas, mapel, atau guru..."
+                          className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs focus:border-indigo-500 outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto max-h-[460px] overflow-y-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead className="sticky top-0 bg-white z-10">
+                          <tr className="border-b border-slate-200 text-xs text-slate-500">
+                            <th className="py-2 px-3">
+                              {asgKategori === 'Al-Quran' ? 'Kelompok Halaqah (halaqah_id)' : 'Rombel Reguler (class_id)'}
+                            </th>
+                            <th className="py-2 px-3">Mata Pelajaran</th>
+                            <th className="py-2 px-3">
+                              {asgKategori === 'Al-Quran' ? "Guru Al-Qur'an" : 'Guru Akademik'}
+                            </th>
+                            <th className="py-2 px-3">Pola JP</th>
+                            <th className="py-2 px-3 text-right">Hapus</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 text-sm">
+                          {filteredAssignments.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
+                                {asgKategori === 'Al-Quran'
+                                  ? "Relasi Guru Al-Qur'an & Kelompok Halaqah otomatis dijadwalkan mengikuti rotasi Senin–Kamis saat klik Terapkan Rotasi Al-Qur'an atau Generate Jadwal. Anda juga dapat menambah tugas tambahan di sebelah kiri."
+                                  : 'Belum ada tugas mengajar Guru Akademik untuk filter ini. Pilih guru di atas atau tambahkan tugas di sebelah kiri.'}
+                              </td>
+                            </tr>
+                          ) : (
+                            filteredAssignments.map((a) => {
+                              const col = getColorForSubject(a.subjectId);
+                              const freq = a.freq || 1;
+                              const grade = detectClassGradeLevel(a.classId);
+                              const isQuran =
+                                a.kategori === 'Al-Quran' || /QUR|TAHFIDZ|TAHSIN|HALAQAH/i.test(a.subjectId);
+                              const rotationSummary = formatQuranGradeRotationSummary(quranRule, grade);
+                              return (
+                                <tr key={a.id} className="hover:bg-slate-50">
+                                  <td className="py-2.5 px-3">
+                                    <div className="font-bold text-slate-800">{a.classId}</div>
+                                    <div className="text-[10px] text-slate-400">
+                                      Tingkat {grade} · {isQuran ? 'Kelompok Halaqah (halaqah_id)' : 'Rombel Reguler (class_id)'}
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 px-3">
+                                    <span className={`px-2 py-0.5 rounded-md text-xs font-semibold ${col.badge}`}>
+                                      {a.subjectId}
+                                    </span>
+                                    {isQuran && quranRule.enabled && (
+                                      <div className="text-[10px] font-semibold text-emerald-700 mt-0.5">
+                                        Rotasi Sen–Kam: {rotationSummary}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-slate-700 font-medium">{a.teacherId}</td>
+                                  <td className="py-2.5 px-3 text-xs font-medium text-slate-600">
+                                    {a.duration} JP × {freq} = <b>{a.duration * freq} JP</b>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setAssignments((prev) => prev.filter((item) => item.id !== a.id))
+                                      }
+                                      className="p-1 text-slate-400 hover:text-rose-600"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2436,66 +3179,134 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                     </select>
                   </div>
 
-                  {/* Aturan Jadwal Tetap KBM Al-Qur'an Senin, Selasa, Rabu */}
+                  {/* Aturan Jadwal Paten & Rotasi KBM Al-Qur'an (Senin–Kamis) */}
                   <div className="pt-3 border-t border-slate-200 space-y-3">
-                    <label className="flex items-start gap-2.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={quranRule.enabled}
-                        onChange={(e) =>
-                          setQuranRule((prev) => ({ ...prev, enabled: e.target.checked }))
-                        }
-                        className="mt-0.5 rounded border-slate-300 text-emerald-600"
-                      />
-                      <div>
-                        <div className="text-xs font-bold text-slate-900">
-                          Kunci Jadwal Tetap KBM Al-Qur&apos;an (Senin, Selasa, Rabu)
+                    <div className="flex items-start justify-between gap-2">
+                      <label className="flex items-start gap-2.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={quranRule.enabled}
+                          onChange={(e) =>
+                            setQuranRule((prev) => ({ ...prev, enabled: e.target.checked }))
+                          }
+                          className="mt-0.5 rounded border-slate-300 text-emerald-600"
+                        />
+                        <div>
+                          <div className="text-xs font-bold text-slate-900">
+                            Kunci Jadwal Paten &amp; Rotasi Al-Qur&apos;an (Senin–Kamis)
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            2 JP/hari serentak per Angkatan (Kelas 10, 11, 12) berputar di blok Jam 1–2, 3–4, dan 5–6.
+                          </div>
                         </div>
-                        <div className="text-[11px] text-slate-500">
-                          Berurutan setiap tingkat di Jam 1–2, Jam 3–4, dan Jam 5–6.
-                        </div>
-                      </div>
-                    </label>
+                      </label>
+                      {quranRule.enabled && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQuranRule({
+                              ...DEFAULT_QURAN_SEQUENTIAL_RULE,
+                              dailyRotation: {
+                                1: { ...DEFAULT_QURAN_DAILY_ROTATION[1] },
+                                2: { ...DEFAULT_QURAN_DAILY_ROTATION[2] },
+                                3: { ...DEFAULT_QURAN_DAILY_ROTATION[3] },
+                                4: { ...DEFAULT_QURAN_DAILY_ROTATION[4] },
+                              },
+                            })
+                          }
+                          className="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 underline shrink-0"
+                        >
+                          Reset Default
+                        </button>
+                      )}
+                    </div>
 
                     {quranRule.enabled && (
-                      <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 p-3 space-y-2">
-                        {(
-                          [
-                            { grade: '10', label: 'Tingkat Kelas 10 (X)' },
-                            { grade: '11', label: 'Tingkat Kelas 11 (XI)' },
-                            { grade: '12', label: 'Tingkat Kelas 12 (XII)' },
-                          ] as const
-                        ).map((row) => {
-                          const currentPair = quranRule.gradePeriods[row.grade].join('-');
-                          return (
-                            <div
-                              key={row.grade}
-                              className="flex items-center justify-between gap-2 text-xs"
-                            >
-                              <span className="font-semibold text-emerald-950">{row.label}</span>
-                              <select
-                                value={currentPair}
-                                onChange={(e) => {
-                                  const [s, end] = e.target.value.split('-').map(Number);
-                                  setQuranRule((prev) => ({
-                                    ...prev,
-                                    gradePeriods: {
-                                      ...prev.gradePeriods,
-                                      [row.grade]: [s, end] as [number, number],
-                                    },
-                                  }));
-                                }}
-                                className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-emerald-900"
-                              >
-                                <option value="1-2">Jam ke-1 &amp; 2</option>
-                                <option value="3-4">Jam ke-3 &amp; 4</option>
-                                <option value="5-6">Jam ke-5 &amp; 6</option>
-                              </select>
-                            </div>
-                          );
-                        })}
-                        <div className="text-[10px] text-emerald-800 pt-1">
-                          Hari: <b>Senin, Selasa, Rabu</b> (Otomatis terkunci sebelum menyusun mapel Akademik).
+                      <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 p-3 space-y-2.5">
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-[11px] border-collapse">
+                            <thead>
+                              <tr className="border-b border-emerald-200 text-emerald-950 font-bold">
+                                <th className="py-1 pr-2 text-left">Hari</th>
+                                <th className="py-1 px-1 text-center">Kelas 10</th>
+                                <th className="py-1 px-1 text-center">Kelas 11</th>
+                                <th className="py-1 pl-1 text-center">Kelas 12</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-emerald-100">
+                              {(
+                                [
+                                  { day: 1, label: 'Senin' },
+                                  { day: 2, label: 'Selasa' },
+                                  { day: 3, label: 'Rabu' },
+                                  { day: 4, label: 'Kamis' },
+                                ] as const
+                              ).map((dRow) => (
+                                <tr key={dRow.day}>
+                                  <td className="py-1.5 pr-2 font-bold text-emerald-950">
+                                    {dRow.label}
+                                  </td>
+                                  {(['10', '11', '12'] as GradeLevelKey[]).map((gKey) => {
+                                    const pair = getQuranGradePeriodsForDay(
+                                      quranRule,
+                                      dRow.day,
+                                      gKey,
+                                    ).join('-');
+                                    return (
+                                      <td key={gKey} className="py-1 px-0.5 text-center">
+                                        <select
+                                          value={pair}
+                                          onChange={(e) => {
+                                            const [s, end] = e.target.value.split('-').map(Number);
+                                            setQuranRule((prev) => {
+                                              const prevDaily = prev.dailyRotation || {
+                                                1: { ...DEFAULT_QURAN_DAILY_ROTATION[1] },
+                                                2: { ...DEFAULT_QURAN_DAILY_ROTATION[2] },
+                                                3: { ...DEFAULT_QURAN_DAILY_ROTATION[3] },
+                                                4: { ...DEFAULT_QURAN_DAILY_ROTATION[4] },
+                                              };
+                                              const prevDayMap = prevDaily[dRow.day] || {
+                                                '10': [1, 2],
+                                                '11': [3, 4],
+                                                '12': [5, 6],
+                                              };
+                                              const nextDaily = {
+                                                ...prevDaily,
+                                                [dRow.day]: {
+                                                  ...prevDayMap,
+                                                  [gKey]: [s, end] as [number, number],
+                                                },
+                                              };
+                                              return {
+                                                ...prev,
+                                                days: [1, 2, 3, 4],
+                                                gradePeriods:
+                                                  dRow.day === 1
+                                                    ? {
+                                                        ...prev.gradePeriods,
+                                                        [gKey]: [s, end] as [number, number],
+                                                      }
+                                                    : prev.gradePeriods,
+                                                dailyRotation: nextDaily,
+                                              };
+                                            });
+                                          }}
+                                          className="w-full rounded-md border border-emerald-300 bg-white px-1.5 py-1 text-[10px] font-bold text-emerald-900"
+                                        >
+                                          <option value="1-2">Jam 1–2</option>
+                                          <option value="3-4">Jam 3–4</option>
+                                          <option value="5-6">Jam 5–6</option>
+                                        </select>
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        <div className="text-[10px] text-emerald-800 pt-0.5 leading-relaxed">
+                          Hari: <b>Senin s.d. Kamis</b> · Seluruh Rombel Reguler (X, XI, XII) otomatis terkunci pada jam Al-Qur&apos;an angkatannya sebelum generator menyusun KBM Reguler.
                         </div>
                       </div>
                     )}
@@ -2546,7 +3357,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                       <span>Mesin Generator Otomatis (Heuristic Backtracking - MRV + 7 Lapisan Logika)</span>
                     </h3>
                     <p className="text-sm text-slate-600 mt-1 leading-relaxed">
-                      Algoritma menyusun jadwal secara otomatis dengan <b>7 lapisan validasi</b>: Pre-Flight Check kapasitas kelas &amp; guru, pemecahan blok JP &amp; anti-mapel ganda sehari, kunci jadwal tetap <b>KBM Al-Qur&apos;an Senin–Rabu berurutan per tingkat</b> (Kelas 10 JP 1–2, Kelas 11 JP 3–4, Kelas 12 JP 5–6), safeguard anti-hang <b>50.000 iterasi</b> dengan variasi acak, serta isolasi state <b>Draft Admin vs Published Portal Guru</b>.
+                      Algoritma menyusun jadwal secara otomatis dengan <b>7 lapisan validasi</b>: Pre-Flight Check kapasitas kelas &amp; guru, pemecahan blok JP &amp; anti-mapel ganda sehari, kunci jadwal rotasi paten <b>KBM Al-Qur&apos;an Senin–Kamis per angkatan</b> (2 JP/hari berputar di Jam 1–2, 3–4, 5–6), safeguard anti-hang <b>50.000 iterasi</b> dengan variasi acak, serta isolasi state <b>Draft Admin vs Published Portal Guru</b>.
                     </p>
 
                     {/* Layer 1: Pre-Flight Check Summary Badges */}
@@ -2793,7 +3604,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
           )}
 
           {/* ---------------------------------------------------------------- */}
-          {/* TAB 4: LIHAT & DOWNLOAD                                          */}
+          {/* TAB 4: LIHAT & DOWNLOAD (TERPISAH AKADEMIK VS AL-QUR'AN)         */}
           {/* ---------------------------------------------------------------- */}
           {adminTab === 'view' && (
             <div className="space-y-6">
@@ -2815,211 +3626,305 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                   </button>
                 </div>
               ) : (
-                <>
-                  {/* Toolbar */}
-                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setViewSubTab('class')}
-                        className={`px-4 py-2 rounded-xl text-sm font-semibold transition ${
-                          viewSubTab === 'class'
-                            ? 'bg-indigo-600 text-white'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        Jadwal Per Kelas ({masterClasses.length})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewSubTab('teacher')}
-                        className={`px-4 py-2 rounded-xl text-sm font-semibold transition ${
-                          viewSubTab === 'teacher'
-                            ? 'bg-indigo-600 text-white'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        Jadwal Per Guru ({masterTeachers.length})
-                      </button>
-                    </div>
+                (() => {
+                  const viewClassPool =
+                    viewKategori === 'Al-Quran' ? masterQuranClasses : masterAcademicClasses;
+                  const viewTeacherPool =
+                    viewKategori === 'Al-Quran' ? masterQuranTeachers : masterAcademicTeachers;
+                  const viewSlotsForExport = activeSlots.filter((s) => s.kategori === viewKategori);
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      {viewSubTab === 'class' ? (
-                        <select
-                          value={selectedClassFilter}
-                          onChange={(e) => setSelectedClassFilter(e.target.value)}
-                          className="px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white"
-                        >
-                          <option value="all">Tampilkan Semua Kelas ({masterClasses.length})</option>
-                          {masterClasses.map((c) => (
-                            <option key={c.name} value={c.name}>
-                              Kelas {c.name} ({c.level})
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <select
-                          value={selectedTeacherFilter}
-                          onChange={(e) => setSelectedTeacherFilter(e.target.value)}
-                          className="px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white"
-                        >
-                          <option value="all">Tampilkan Semua Guru ({masterTeachers.length})</option>
-                          {masterTeachers.map((t) => (
-                            <option key={t.name} value={t.name}>
-                              {t.name} ({t.code})
-                            </option>
-                          ))}
-                        </select>
-                      )}
+                  return (
+                    <>
+                      {/* Top Category Switcher: Jadwal Akademik vs Jadwal Al-Qur'an */}
+                      <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <div className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                            Kategori Jadwal Terpisah (Guru &amp; Kelas)
+                          </div>
+                          <p className="text-xs text-slate-500">
+                            Pilih kategori di sebelah kanan untuk melihat dan mengunduh <b>Jadwal Guru &amp; Kelas Akademik</b> atau <b>Jadwal Guru &amp; Kelas/Kelompok Al-Qur&apos;an</b> secara terpisah.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setViewKategori('Akademik');
+                              setSelectedClassFilter('all');
+                              setSelectedTeacherFilter('all');
+                            }}
+                            className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
+                              viewKategori === 'Akademik'
+                                ? 'bg-indigo-600 text-white shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            KBM Akademik ({masterAcademicClasses.length} Kelas · {masterAcademicTeachers.length} Guru)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setViewKategori('Al-Quran');
+                              setSelectedClassFilter('all');
+                              setSelectedTeacherFilter('all');
+                            }}
+                            className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
+                              viewKategori === 'Al-Quran'
+                                ? 'bg-emerald-600 text-white shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            KBM Al-Qur&apos;an ({masterQuranClasses.length} Kelas · {masterQuranTeachers.length} Guru)
+                          </button>
+                        </div>
+                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (viewSubTab === 'class') {
-                            const targetClasses =
-                              selectedClassFilter === 'all'
-                                ? masterClasses.map((c) => c.name)
-                                : [selectedClassFilter];
-                            downloadTimetablePdfPerKelas(activeSlots, targetClasses, periodsPerDay);
-                          } else {
-                            const targetTeachers =
-                              selectedTeacherFilter === 'all'
-                                ? masterTeachers.map((t) => t.name)
-                                : [selectedTeacherFilter];
-                            downloadTimetablePdfPerGuru(activeSlots, targetTeachers, periodsPerDay);
-                          }
-                          notify('File PDF Jadwal (A4 Landscape) berhasil diunduh.', 'success');
-                        }}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 transition"
-                      >
-                        <FileText className="w-4 h-4" />
-                        <span>
-                          {(viewSubTab === 'class' ? selectedClassFilter : selectedTeacherFilter) === 'all'
-                            ? 'PDF Batch (Semua)'
-                            : 'Download PDF'}
-                        </span>
-                      </button>
+                      {/* Toolbar */}
+                      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setViewSubTab('class')}
+                            className={`px-4 py-2 rounded-xl text-sm font-semibold transition ${
+                              viewSubTab === 'class'
+                                ? viewKategori === 'Al-Quran'
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-indigo-600 text-white'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            }`}
+                          >
+                            {viewKategori === 'Al-Quran'
+                              ? `Jadwal Per Kelas Al-Qur'an (${viewClassPool.length})`
+                              : `Jadwal Per Kelas Akademik (${viewClassPool.length})`}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setViewSubTab('teacher')}
+                            className={`px-4 py-2 rounded-xl text-sm font-semibold transition ${
+                              viewSubTab === 'teacher'
+                                ? viewKategori === 'Al-Quran'
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-indigo-600 text-white'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            }`}
+                          >
+                            {viewKategori === 'Al-Quran'
+                              ? `Jadwal Per Guru Al-Qur'an (${viewTeacherPool.length})`
+                              : `Jadwal Per Guru Akademik (${viewTeacherPool.length})`}
+                          </button>
+                        </div>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (viewSubTab === 'class') {
-                            const targetClasses =
-                              selectedClassFilter === 'all'
-                                ? masterClasses.map((c) => c.name)
-                                : [selectedClassFilter];
-                            downloadTimetableExcelPerKelas(activeSlots, targetClasses, periodsPerDay);
-                          } else {
-                            const targetTeachers =
-                              selectedTeacherFilter === 'all'
-                                ? masterTeachers.map((t) => t.name)
-                                : [selectedTeacherFilter];
-                            downloadTimetableExcelPerGuru(activeSlots, targetTeachers, periodsPerDay);
-                          }
-                          notify('File Excel (.xlsx) Multi-Sheet berhasil diunduh.', 'success');
-                        }}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition"
-                      >
-                        <FileSpreadsheet className="w-4 h-4" />
-                        <span>Excel (.xlsx)</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Timetable Cards List */}
-                  <div className="space-y-6">
-                    {viewSubTab === 'class'
-                      ? (selectedClassFilter === 'all'
-                          ? masterClasses
-                          : masterClasses.filter((c) => c.name === selectedClassFilter)
-                        ).map((cls) => {
-                          const grade = detectClassGradeLevel(cls.name);
-                          const [qStart, qEnd] = quranRule.gradePeriods[grade] || [1, 2];
-                          return (
-                            <div
-                              key={cls.name}
-                              className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs"
+                        <div className="flex flex-wrap items-center gap-2">
+                          {viewSubTab === 'class' ? (
+                            <select
+                              value={selectedClassFilter}
+                              onChange={(e) => setSelectedClassFilter(e.target.value)}
+                              className="px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white"
                             >
-                              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                                <div>
-                                  <div className="flex items-center gap-2">
-                                    <h3 className="text-base font-bold text-slate-900">
-                                      Jadwal Pelajaran Kelas {cls.name}
-                                    </h3>
-                                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
-                                      KBM Al-Qur&apos;an Sen–Rab: JP {qStart}–{qEnd}
-                                    </span>
-                                  </div>
-                                  <p className="text-xs text-slate-500">
-                                    {cls.level} · Wilayah {cls.gender} · Klik 2 sel pada tabel untuk menukar posisi jam pelajaran
-                                  </p>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    downloadTimetablePdfPerKelas(activeSlots, [cls.name], periodsPerDay);
-                                    notify(`PDF Jadwal Kelas ${cls.name} berhasil diunduh.`, 'success');
-                                  }}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-700 text-xs font-semibold transition"
-                                >
-                                  <Download className="w-3.5 h-3.5" />
-                                  <span>Unduh PDF Satuan</span>
-                                </button>
-                              </div>
-                              {renderTimetableGrid('class', cls.name)}
-                            </div>
-                          );
-                        })
-                      : (selectedTeacherFilter === 'all'
-                          ? masterTeachers
-                          : masterTeachers.filter((t) => t.name === selectedTeacherFilter)
-                        ).map((tch) => {
-                          const tSlots = activeSlots.filter(
-                            (s) => s.teacherId.trim().toUpperCase() === tch.name,
-                          );
-                          const tClasses = Array.from(new Set(tSlots.map((s) => s.classId)));
-                          const tSubjects = Array.from(new Set(tSlots.map((s) => s.subjectId)));
-                          return (
-                            <div
-                              key={tch.name}
-                              className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs"
+                              <option value="all">
+                                Tampilkan Semua {viewKategori === 'Al-Quran' ? "Kelas Al-Qur'an" : 'Kelas Akademik'} ({viewClassPool.length})
+                              </option>
+                              {viewClassPool.map((c) => (
+                                <option key={c.name} value={c.name}>
+                                  {c.name} ({c.level})
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <select
+                              value={selectedTeacherFilter}
+                              onChange={(e) => setSelectedTeacherFilter(e.target.value)}
+                              className="px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white"
                             >
-                              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                                <div>
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className="text-base font-bold text-slate-900">
-                                      Jadwal Mengajar: {tch.name} ({tch.code})
-                                    </h3>
-                                    <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800">
-                                      Total: {tSlots.length} JP / Minggu
-                                    </span>
-                                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
-                                      {tClasses.length} Kelas
-                                    </span>
-                                  </div>
-                                  <p className="text-xs text-slate-500 mt-0.5">
-                                    {tch.peran} · Wilayah {tch.gender}
-                                    {tSubjects.length > 0 ? ` · Mapel: ${tSubjects.join(', ')}` : ''}
-                                  </p>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    downloadTimetablePdfPerGuru(activeSlots, [tch.name], periodsPerDay);
-                                    notify(`PDF Jadwal Guru ${tch.name} berhasil diunduh.`, 'success');
-                                  }}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-700 text-xs font-semibold transition"
+                              <option value="all">
+                                Tampilkan Semua {viewKategori === 'Al-Quran' ? "Guru Al-Qur'an" : 'Guru Akademik'} ({viewTeacherPool.length})
+                              </option>
+                              {viewTeacherPool.map((t) => (
+                                <option key={t.name} value={t.name}>
+                                  {t.name} ({t.code})
+                                </option>
+                              ))}
+                            </select>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (viewSubTab === 'class') {
+                                const targetClasses =
+                                  selectedClassFilter === 'all'
+                                    ? viewClassPool.map((c) => c.name)
+                                    : [selectedClassFilter];
+                                downloadTimetablePdfPerKelas(viewSlotsForExport, targetClasses, periodsPerDay);
+                              } else {
+                                const targetTeachers =
+                                  selectedTeacherFilter === 'all'
+                                    ? viewTeacherPool.map((t) => t.name)
+                                    : [selectedTeacherFilter];
+                                downloadTimetablePdfPerGuru(viewSlotsForExport, targetTeachers, periodsPerDay);
+                              }
+                              notify(`File PDF Jadwal ${viewKategori} (A4 Landscape) berhasil diunduh.`, 'success');
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 transition"
+                          >
+                            <FileText className="w-4 h-4" />
+                            <span>
+                              {(viewSubTab === 'class' ? selectedClassFilter : selectedTeacherFilter) === 'all'
+                                ? 'PDF Batch (Semua)'
+                                : 'Download PDF'}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (viewSubTab === 'class') {
+                                const targetClasses =
+                                  selectedClassFilter === 'all'
+                                    ? viewClassPool.map((c) => c.name)
+                                    : [selectedClassFilter];
+                                downloadTimetableExcelPerKelas(viewSlotsForExport, targetClasses, periodsPerDay);
+                              } else {
+                                const targetTeachers =
+                                  selectedTeacherFilter === 'all'
+                                    ? viewTeacherPool.map((t) => t.name)
+                                    : [selectedTeacherFilter];
+                                downloadTimetableExcelPerGuru(viewSlotsForExport, targetTeachers, periodsPerDay);
+                              }
+                              notify(`File Excel (.xlsx) Jadwal ${viewKategori} berhasil diunduh.`, 'success');
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition"
+                          >
+                            <FileSpreadsheet className="w-4 h-4" />
+                            <span>Excel (.xlsx)</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Timetable Cards List */}
+                      <div className="space-y-6">
+                        {viewSubTab === 'class'
+                          ? (selectedClassFilter === 'all'
+                              ? viewClassPool
+                              : viewClassPool.filter((c) => c.name === selectedClassFilter)
+                            ).map((cls) => {
+                              const grade = detectClassGradeLevel(cls.name);
+                              const rotationSummary = formatQuranGradeRotationSummary(quranRule, grade);
+                              const isQ = cls.kategori === 'Al-Quran';
+                              return (
+                                <div
+                                  key={cls.name}
+                                  className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs"
                                 >
-                                  <Download className="w-3.5 h-3.5" />
-                                  <span>Unduh PDF Satuan</span>
-                                </button>
-                              </div>
-                              {renderTimetableGrid('teacher', tch.name, activeSlots, true)}
-                            </div>
-                          );
-                        })}
-                  </div>
-                </>
+                                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                    <div>
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span
+                                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                            isQ
+                                              ? 'bg-emerald-600 text-white'
+                                              : 'bg-indigo-600 text-white'
+                                          }`}
+                                        >
+                                          {isQ ? 'Kelompok Halaqah (halaqah_id)' : 'Rombel Reguler (class_id)'}
+                                        </span>
+                                        <h3 className="text-base font-bold text-slate-900">
+                                          Jadwal {isQ ? "KBM Al-Qur'an / Halaqah" : 'KBM Reguler'} — {cls.name}
+                                        </h3>
+                                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
+                                          {isQ
+                                            ? `Rotasi Paten: ${rotationSummary}`
+                                            : `KBM Al-Qur'an / Halaqah Terkunci: ${rotationSummary}`}
+                                        </span>
+                                      </div>
+                                      <p className="text-xs text-slate-500 mt-0.5">
+                                        {cls.level} · Wilayah {cls.gender}
+                                        {isQ && cls.pengampuList.length > 0
+                                          ? ` · Guru/Pembimbing Al-Qur'an: ${cls.pengampuList.join(', ')}`
+                                          : ' · Klik 2 sel pada tabel untuk menukar posisi jam pelajaran'}
+                                      </p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        downloadTimetablePdfPerKelas(viewSlotsForExport, [cls.name], periodsPerDay);
+                                        notify(`PDF Jadwal Kelas ${cls.name} berhasil diunduh.`, 'success');
+                                      }}
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-700 text-xs font-semibold transition"
+                                    >
+                                      <Download className="w-3.5 h-3.5" />
+                                      <span>Unduh PDF Satuan</span>
+                                    </button>
+                                  </div>
+                                  {renderTimetableGrid('class', cls.name, activeSlots, false, viewKategori)}
+                                </div>
+                              );
+                            })
+                          : (selectedTeacherFilter === 'all'
+                              ? viewTeacherPool
+                              : viewTeacherPool.filter((t) => t.name === selectedTeacherFilter)
+                            ).map((tch) => {
+                              const tSlots = activeSlots.filter(
+                                (s) =>
+                                  s.teacherId.trim().toUpperCase() === tch.name &&
+                                  s.kategori === viewKategori,
+                              );
+                              const tClasses = Array.from(new Set(tSlots.map((s) => s.classId)));
+                              const tSubjects = Array.from(new Set(tSlots.map((s) => s.subjectId)));
+                              return (
+                                <div
+                                  key={tch.name}
+                                  className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                    <div>
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span
+                                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                            viewKategori === 'Al-Quran'
+                                              ? 'bg-emerald-600 text-white'
+                                              : 'bg-indigo-600 text-white'
+                                          }`}
+                                        >
+                                          {viewKategori === 'Al-Quran' ? "Guru Al-Qur'an" : 'Guru Akademik'}
+                                        </span>
+                                        <h3 className="text-base font-bold text-slate-900">
+                                          Jadwal Mengajar: {tch.name} ({tch.code})
+                                        </h3>
+                                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800">
+                                          Total: {tSlots.length} JP / Minggu
+                                        </span>
+                                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                                          {tClasses.length}{' '}
+                                          {viewKategori === 'Al-Quran' ? "Kelas Al-Qur'an" : 'Kelas Akademik'}
+                                        </span>
+                                      </div>
+                                      <p className="text-xs text-slate-500 mt-0.5">
+                                        Wilayah {tch.gender}
+                                        {tClasses.length > 0 ? ` · Kelas: ${tClasses.join(', ')}` : ''}
+                                        {tSubjects.length > 0 ? ` · Mapel: ${tSubjects.join(', ')}` : ''}
+                                      </p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        downloadTimetablePdfPerGuru(viewSlotsForExport, [tch.name], periodsPerDay);
+                                        notify(`PDF Jadwal Guru ${tch.name} berhasil diunduh.`, 'success');
+                                      }}
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-700 text-xs font-semibold transition"
+                                    >
+                                      <Download className="w-3.5 h-3.5" />
+                                      <span>Unduh PDF Satuan</span>
+                                    </button>
+                                  </div>
+                                  {renderTimetableGrid('teacher', tch.name, activeSlots, true, viewKategori)}
+                                </div>
+                              );
+                            })}
+                      </div>
+                    </>
+                  );
+                })()
               )}
             </div>
           )}
@@ -3030,8 +3935,12 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
         /* ==================================================================== */
         <div className="space-y-6">
           {(() => {
+            const portalPool =
+              portalKategori === 'Al-Quran' ? masterQuranTeachers : masterAcademicTeachers;
             const selectedTeacher =
-              masterTeachers.find((t) => t.name === portalTeacherName) || masterTeachers[0];
+              portalPool.find((t) => t.name === portalTeacherName) ||
+              portalPool[0] ||
+              masterTeachers[0];
             if (!selectedTeacher) {
               return (
                 <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center text-slate-500">
@@ -3040,8 +3949,10 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
               );
             }
 
-            // Layer 5: Portal Guru strictly reads from publishedSlots (official published state)
-            const portalSourceSlots = publishedSlots.length > 0 ? publishedSlots : activeSlots;
+            // Layer 5: Portal Guru strictly reads from publishedSlots (official published state) and filters by portalKategori
+            const portalSourceSlots = (publishedSlots.length > 0 ? publishedSlots : activeSlots).filter(
+              (s) => s.kategori === portalKategori,
+            );
             const mySlots = portalSourceSlots.filter(
               (s) => s.teacherId.trim().toUpperCase() === selectedTeacher.name,
             );
@@ -3072,36 +3983,67 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                   </div>
                 )}
 
-                {/* Indigo-900 Welcome & Teacher Selector Bar */}
-                <div className="bg-indigo-900 text-white p-6 rounded-2xl shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+                {/* Welcome & Category + Teacher Selector Bar */}
+                <div
+                  className={`${
+                    portalKategori === 'Al-Quran' ? 'bg-emerald-900' : 'bg-indigo-900'
+                  } text-white p-6 rounded-2xl shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors`}
+                >
                   <div className="flex items-center gap-4">
                     <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
-                      <GraduationCap className="w-7 h-7 text-indigo-200" />
+                      <GraduationCap className="w-7 h-7 text-white/90" />
                     </div>
                     <div>
-                      <div className="text-xs font-semibold text-indigo-300 uppercase tracking-wider">
-                        Portal Guru (Read-Only Otomatis — Single Source of Truth)
+                      <div className="text-xs font-semibold text-white/80 uppercase tracking-wider">
+                        Portal {portalKategori === 'Al-Quran' ? "Guru Al-Qur'an (Kelas / Kelompok Al-Qur'an)" : 'Guru Akademik (Kelas Akademik / Rombel)'}
                       </div>
                       <h2 className="text-xl font-bold mt-0.5">
                         Selamat Datang, {selectedTeacher.name}
                       </h2>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 bg-white/10 p-2 rounded-xl border border-white/15">
-                    <span className="text-xs text-indigo-200 pl-2 whitespace-nowrap">
-                      Pilih Guru:
-                    </span>
-                    <select
-                      value={selectedTeacher.name}
-                      onChange={(e) => setPortalTeacherName(e.target.value)}
-                      className="bg-white text-slate-900 text-sm font-semibold px-3 py-1.5 rounded-lg outline-none max-w-[260px]"
-                    >
-                      {masterTeachers.map((t) => (
-                        <option key={t.name} value={t.name}>
-                          {t.name} ({t.code})
-                        </option>
-                      ))}
-                    </select>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center bg-black/20 p-1 rounded-xl border border-white/15">
+                      <button
+                        type="button"
+                        onClick={() => setPortalKategori('Akademik')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                          portalKategori === 'Akademik'
+                            ? 'bg-white text-indigo-950'
+                            : 'text-white/80 hover:text-white'
+                        }`}
+                      >
+                        Guru Akademik ({masterAcademicTeachers.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPortalKategori('Al-Quran')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                          portalKategori === 'Al-Quran'
+                            ? 'bg-white text-emerald-950'
+                            : 'text-white/80 hover:text-white'
+                        }`}
+                      >
+                        Guru Al-Qur&apos;an ({masterQuranTeachers.length})
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2 bg-white/10 p-2 rounded-xl border border-white/15">
+                      <span className="text-xs text-white/80 pl-2 whitespace-nowrap">
+                        Pilih Guru:
+                      </span>
+                      <select
+                        value={selectedTeacher.name}
+                        onChange={(e) => setPortalTeacherName(e.target.value)}
+                        className="bg-white text-slate-900 text-sm font-semibold px-3 py-1.5 rounded-lg outline-none max-w-[260px]"
+                      >
+                        {portalPool.map((t) => (
+                          <option key={t.name} value={t.name}>
+                            {t.name} ({t.code})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                 </div>
 
@@ -3113,7 +4055,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                     </div>
                     <div>
                       <div className="text-xs font-semibold text-slate-500">
-                        Total Beban Mengajar
+                        Total Beban Mengajar ({portalKategori})
                       </div>
                       <div className="text-2xl font-extrabold text-slate-900">
                         {mySlots.length} JP / Minggu
@@ -3127,11 +4069,18 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                     </div>
                     <div>
                       <div className="text-xs font-semibold text-slate-500">
-                        Jumlah Kelas Diampu
+                        {portalKategori === 'Al-Quran'
+                          ? "Kelompok Al-Qur'an Diampu"
+                          : 'Kelas Akademik Diampu'}
                       </div>
                       <div className="text-2xl font-extrabold text-slate-900">
                         {uniqueClasses.size} Kelas
                       </div>
+                      {uniqueClasses.size > 0 && (
+                        <div className="text-[11px] font-semibold text-slate-500 truncate max-w-[200px]">
+                          {Array.from(uniqueClasses).join(', ')}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -3156,7 +4105,9 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                     <div>
                       <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                         <Calendar className="w-5 h-5 text-indigo-600" />
-                        <span>Jadwal Mengajar Pribadi — {selectedTeacher.name}</span>
+                        <span>
+                          Jadwal Mengajar Pribadi ({portalKategori === 'Al-Quran' ? "Guru Al-Qur'an" : 'Guru Akademik'}) — {selectedTeacher.name}
+                        </span>
                       </h3>
                       <p className="text-xs text-slate-500 mt-0.5">
                         Tersinkronisasi otomatis dari jadwal Published SIM PINTAR (Read-Only).
@@ -3174,7 +4125,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                       <span>Download PDF Jadwal Saya</span>
                     </button>
                   </div>
-                  {renderTimetableGrid('teacher', selectedTeacher.name, portalSourceSlots, true)}
+                  {renderTimetableGrid('teacher', selectedTeacher.name, portalSourceSlots, true, portalKategori)}
                 </div>
               </>
             );

@@ -878,7 +878,13 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
               <div>
                 <h3 className="text-base font-bold text-slate-900">
                   {selectedTarget
-                    ? `${jenis === 'Asrama' ? 'Kamar' : jenis === 'Al-Quran' ? 'Kode Kelas Al-Qur’an' : 'Kelas'} ${grupAktif}`
+                    ? `${
+                        jenis === 'Asrama'
+                          ? 'Kamar'
+                          : jenis === 'Al-Quran'
+                          ? 'Kelompok Halaqah (halaqah_id)'
+                          : 'Rombel Reguler (class_id)'
+                      } ${grupAktif}`
                     : `Daftar Santri · Wilayah ${gender}`}
                 </h3>
                 <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-600">
@@ -927,6 +933,32 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
                 )}
               </div>
             </div>
+
+            {/* Dual-Entity Info Banner (class_id vs halaqah_id & Rotasi Paten Al-Qur'an Senin-Kamis) */}
+            {jenis === 'Al-Quran' && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-[11px] text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-bold">Mode KBM Al-Qur&apos;an (Halaqah Lintas Rombel):</span>{' '}
+                  Daftar siswa dimuat berdasarkan <b>halaqah_id ({grupAktif || 'Kelompok Halaqah'})</b> dan tetap menyimpan referensi <b>class_id (Rombel Reguler)</b> tiap siswa untuk pantauan <b>Wali Kelas</b>.
+                </div>
+                <div className="font-semibold text-emerald-800 bg-white/90 border border-emerald-200 rounded px-2 py-0.5 shrink-0">
+                  {hari === 'SENIN'
+                    ? 'Rotasi Senin: Kls 10 (Jam 1–2) · Kls 11 (Jam 3–4) · Kls 12 (Jam 5–6)'
+                    : hari === 'SELASA'
+                    ? 'Rotasi Selasa: Kls 11 (Jam 1–2) · Kls 12 (Jam 3–4) · Kls 10 (Jam 5–6)'
+                    : hari === 'RABU'
+                    ? 'Rotasi Rabu: Kls 12 (Jam 1–2) · Kls 10 (Jam 3–4) · Kls 11 (Jam 5–6)'
+                    : hari === 'KAMIS'
+                    ? 'Rotasi Kamis: Kls 10 (Jam 1–2) · Kls 11 (Jam 3–4) · Kls 12 (Jam 5–6)'
+                    : `Hari ${hari}: Jadwal Paten Al-Qur'an aktif Senin s.d. Kamis`}
+                </div>
+              </div>
+            )}
+            {jenis === 'Belajar' && selectedTarget && (
+              <div className="rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-1.5 text-[11px] text-sky-900">
+                <span className="font-bold">Mode KBM Reguler:</span> Daftar siswa dimuat berdasarkan <b>class_id (Rombel Reguler: {grupAktif})</b> sesuai jadwal generator.
+              </div>
+            )}
 
             {siswaList.length > 0 && (
               <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden flex">
@@ -995,8 +1027,32 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
                             <span className="truncate text-sm font-semibold text-slate-900">{s.nama}</span>
                           </div>
                           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500">
-                            <span className="font-semibold text-slate-700">{s.kelasAsli}</span>
-                            {jenis !== 'Belajar' && s.kelas && s.kelas !== '-' && (
+                            {jenis === 'Al-Quran' ? (
+                              <>
+                                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                                  Halaqah: {s.halaqahId || s.kelompokQuran || s.kelasAsli}
+                                </span>
+                                {s.kelas && s.kelas !== '-' && (
+                                  <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                                    Rombel (class_id): {s.classId || s.kelas}
+                                  </span>
+                                )}
+                              </>
+                            ) : jenis === 'Belajar' ? (
+                              <>
+                                <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                                  Rombel: {s.classId || s.kelas || s.kelasAsli}
+                                </span>
+                                {s.kelompokQuran && s.kelompokQuran !== '-' && (
+                                  <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                    Halaqah: {s.halaqahId || s.kelompokQuran}
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <span className="font-semibold text-slate-700">{s.kelasAsli}</span>
+                            )}
+                            {jenis === 'Asrama' && s.kelas && s.kelas !== '-' && (
                               <>
                                 <span aria-hidden="true">·</span>
                                 <span>Kls: {s.kelas}</span>
@@ -1017,7 +1073,7 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
                             {s.waliKelas && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span>WK: {s.waliKelas}</span>
+                                <span className="font-medium text-slate-700">WK: {s.waliKelas}</span>
                               </>
                             )}
                             {s.guruWali && (

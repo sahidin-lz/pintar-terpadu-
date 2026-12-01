@@ -522,14 +522,34 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
     }
   };
 
+  const [filterKategoriJadwal, setFilterKategoriJadwal] = useState<'Akademik' | 'Al-Quran'>('Akademik');
+
   const classSuggestions = formKategori === 'Al-Quran' ? kelompokList : kelasList;
 
+  const teacherSuggestions = useMemo(() => {
+    return teachers.filter((t) => {
+      if (/^TIM\s+(AL[-\s]?QUR|QUR)/i.test(t.nama)) return false;
+      const roles = new Set([t.peran, ...(t.peranTambahan || [])]);
+      const hasQuranGroups = (t.kelompokQuranBinaan || []).length > 0;
+      const isQ = roles.has('Pengampu Al-Quran') || hasQuranGroups;
+      const isA = roles.has('Guru') || roles.has('Wali Kelas') || (!isQ && t.peran !== 'Musyrif');
+      return formKategori === 'Al-Quran' ? isQ : isA;
+    });
+  }, [teachers, formKategori]);
+
   const visibleSchedules = useMemo(
-    () => (filterWilayah === 'Semua' ? schedules : schedules.filter((s) => s.gender === filterWilayah)),
-    [schedules, filterWilayah],
+    () =>
+      schedules.filter((s) => {
+        if (/^TIM\s+(AL[-\s]?QUR|QUR)/i.test(s.guru)) return false;
+        if (filterWilayah !== 'Semua' && s.gender !== filterWilayah) return false;
+        const itemKat =
+          s.kategori || (/QUR|TAHFIDZ|TAHSIN|HALAQAH/i.test(s.mapel) ? 'Al-Quran' : 'Akademik');
+        return itemKat === filterKategoriJadwal;
+      }),
+    [schedules, filterWilayah, filterKategoriJadwal],
   );
 
-  // Matrix columns & slots for selectedDayMatrix
+  // Matrix columns & slots for selectedDayMatrix (strictly separated by Akademik vs Al-Qur'an)
   const dayMaxJp = getMaxJpForDay(selectedDayMatrix);
   const daySchedules = useMemo(
     () => visibleSchedules.filter((s) => s.hari.toUpperCase() === selectedDayMatrix),
@@ -538,10 +558,11 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
 
   const matrixClasses = useMemo(() => {
     const map = new Map<string, Gender>();
+    const baseClassPool = filterKategoriJadwal === 'Al-Quran' ? kelompokList : kelasList;
     for (const s of daySchedules) {
       map.set(s.kelas, s.gender);
     }
-    for (const k of kelasList) {
+    for (const k of baseClassPool) {
       const g = inferClassGender(k);
       if (filterWilayah === 'Semua' || g === filterWilayah) {
         if (!map.has(k)) map.set(k, g);
@@ -550,7 +571,7 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
     return Array.from(map.entries())
       .sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0], 'id', { numeric: true }))
       .map(([kelas, gender]) => ({ kelas, gender }));
-  }, [daySchedules, kelasList, filterWilayah]);
+  }, [daySchedules, kelasList, kelompokList, filterWilayah, filterKategoriJadwal]);
 
   const visibleRooms =
     filterWilayah === 'Semua' ? rooms : rooms.filter((r) => r.gender === filterWilayah);
@@ -683,6 +704,7 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                   setFormMinimized(false);
                   setEditingId(null);
                   setFormKategori('Akademik');
+                  setFilterKategoriJadwal('Akademik');
                   if (currentUser?.nama) setFormGuru(currentUser.nama);
                 }}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap shrink-0"
@@ -696,6 +718,7 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                   setFormMinimized(false);
                   setEditingId(null);
                   setFormKategori('Al-Quran');
+                  setFilterKategoriJadwal('Al-Quran');
                   setFormMapel("HALAQAH AL-QUR'AN");
                   if (currentUser?.nama) setFormGuru(currentUser.nama);
                 }}
@@ -790,7 +813,9 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Guru / Pengampu *</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {formKategori === 'Al-Quran' ? "Nama Guru Al-Qur'an *" : 'Nama Guru Akademik *'}
+                </label>
                 <input
                   type="text"
                   list="guru-datalist"
@@ -800,7 +825,7 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                   className="h-9 w-full rounded-lg border border-slate-300 px-3 text-xs font-medium focus:border-teal-600 focus:outline-none"
                 />
                 <datalist id="guru-datalist">
-                  {teachers.map((t) => (
+                  {teacherSuggestions.map((t) => (
                     <option key={t.id} value={t.nama} />
                   ))}
                 </datalist>
@@ -811,11 +836,16 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Kategori</label>
                   <select
                     value={formKategori}
-                    onChange={(e) => setFormKategori(e.target.value as 'Akademik' | 'Al-Quran')}
+                    onChange={(e) => {
+                      const nextKat = e.target.value as 'Akademik' | 'Al-Quran';
+                      setFormKategori(nextKat);
+                      setFilterKategoriJadwal(nextKat);
+                      setFormKelas('');
+                    }}
                     className="h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold"
                   >
-                    <option value="Akademik">Akademik</option>
-                    <option value="Al-Quran">Al-Qur&apos;an</option>
+                    <option value="Akademik">Akademik (Kelas Rombel)</option>
+                    <option value="Al-Quran">Al-Qur&apos;an (Kelompok)</option>
                   </select>
                 </div>
                 <div>
@@ -891,7 +921,9 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {formKategori === 'Al-Quran' ? "Di mana Kelompok Al-Qur'an *" : 'Di mana Nama Kelas *'}
+                  {formKategori === 'Al-Quran'
+                    ? "Kelas / Kelompok Al-Qur'an *"
+                    : 'Nama Kelas Akademik (Rombel) *'}
                 </label>
                 <input
                   type="text"
@@ -1005,10 +1037,12 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900">
-                    Peta Jadwal Pembelajaran ({visibleSchedules.length} slot aktif)
+                    Peta Jadwal {filterKategoriJadwal === 'Al-Quran' ? "Guru & Kelas Al-Qur'an" : 'Guru & Kelas Akademik'} ({visibleSchedules.length} slot aktif)
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Tampilan jelas Mapel, Kelas, Guru &amp; Jam Ke- untuk memudahkan pergantian kelas atau JP di pertengahan.
+                    {filterKategoriJadwal === 'Al-Quran'
+                      ? "Menampilkan khusus Guru Al-Qur'an dan Kelas/Kelompok Al-Qur'an (terpisah dari Kelas Akademik)."
+                      : 'Menampilkan khusus Guru Akademik dan Kelas Akademik / Rombel (terpisah dari Kelompok Al-Qur\'an).'}
                   </p>
                 </div>
 
@@ -1037,19 +1071,53 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                <div className="inline-flex flex-wrap rounded-md bg-slate-100 p-0.5 text-xs">
-                  {(['Semua', 'Putra', 'Putri'] as const).map((w) => (
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Category Switcher: Guru & Kelas Akademik vs Guru & Kelas Al-Qur'an */}
+                  <div className="inline-flex rounded-md bg-slate-100 p-0.5 text-xs">
                     <button
-                      key={w}
                       type="button"
-                      onClick={() => setFilterWilayah(w)}
-                      className={`rounded px-2.5 py-1 font-semibold ${
-                        filterWilayah === w ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                      onClick={() => {
+                        setFilterKategoriJadwal('Akademik');
+                        setFormKategori('Akademik');
+                      }}
+                      className={`rounded px-2.5 py-1 font-bold ${
+                        filterKategoriJadwal === 'Akademik'
+                          ? 'bg-teal-700 text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      {w === 'Semua' ? 'Semua Wilayah' : `Wilayah ${w}`}
+                      Guru &amp; Kelas Akademik
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFilterKategoriJadwal('Al-Quran');
+                        setFormKategori('Al-Quran');
+                      }}
+                      className={`rounded px-2.5 py-1 font-bold ${
+                        filterKategoriJadwal === 'Al-Quran'
+                          ? 'bg-amber-600 text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Guru &amp; Kelas Al-Qur&apos;an
+                    </button>
+                  </div>
+
+                  <div className="inline-flex flex-wrap rounded-md bg-slate-100 p-0.5 text-xs">
+                    {(['Semua', 'Putra', 'Putri'] as const).map((w) => (
+                      <button
+                        key={w}
+                        type="button"
+                        onClick={() => setFilterWilayah(w)}
+                        className={`rounded px-2.5 py-1 font-semibold ${
+                          filterWilayah === w ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                        }`}
+                      >
+                        {w === 'Semua' ? 'Semua Wilayah' : `Wilayah ${w}`}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">

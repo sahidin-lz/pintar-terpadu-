@@ -1284,6 +1284,7 @@ export default function App() {
                 currentUser={unlockedTeacher}
                 teachers={bootstrap?.teachers || []}
                 kelasList={bootstrap?.options.akademik.kelas || []}
+                kelompokList={bootstrap?.options.alquran.kelompok || []}
                 onPublished={loadBootstrap}
                 notify={notify}
               />
