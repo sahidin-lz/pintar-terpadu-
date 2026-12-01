@@ -52,7 +52,11 @@ import {
   saveSubTab,
 } from '../utils/sessionPersistence';
 
-const IMPORT_TABS: readonly AdminTab[] = ['excel_upload', 'pegawai_amanah', 'kelola'];
+const IMPORT_TABS: readonly AdminTab[] = [
+  'excel_upload',
+  'pegawai_amanah',
+  'kelola',
+];
 
 interface ImportSimModuleProps {
   currentUser: TeacherPublic | null;
@@ -300,15 +304,43 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
   const isLocalSuperAdminMatch = (identifier: string, pin: string): boolean => {
     const normId = identifier.trim().toLowerCase();
     const normPin = pin.trim();
+    const rikaIds = ['admin.rika', 'admin rika', 'rika (admin super)', 'rika'];
+    if (rikaIds.includes(normId) && normPin === '070816') {
+      return true;
+    }
     const validIds = ['sahidin30@gmail.com', 'sahidin30', 'sahidin', 'admin', 'admin super', 'sa'];
     const validPins = ['121320', '123456', '1234', 'admin123'];
     return validIds.includes(normId) && validPins.includes(normPin);
   };
 
-  const getFallbackSuperAdminAccount = (): TeacherPublic => {
+  const getFallbackSuperAdminAccount = (identifier?: string): TeacherPublic => {
+    const normId = (identifier || '').trim().toLowerCase();
+    const isRika = normId === 'admin.rika' || normId === 'admin rika' || normId === 'rika';
+    if (isRika) {
+      const existingRika = teachers.find(
+        (t) =>
+          t.username?.toLowerCase() === 'admin.rika' ||
+          t.id === 'ADMIN_SUPER_RIKA',
+      );
+      return (
+        existingRika || {
+          id: 'ADMIN_SUPER_RIKA',
+          nama: 'RIKA (ADMIN SUPER)',
+          jabatan: 'Admin Super & Pimpinan Sistem',
+          peran: 'Admin Super',
+          peranTambahan: ['Pimpinan', 'Admin SIM', 'Wali Kelas', 'Musyrif', 'Musyrifah', 'Guru', 'Pengampu Al-Quran'],
+          genderScope: 'Semua',
+          email: 'admin.rika',
+          username: 'admin.rika',
+          whatsapp: '',
+          pin: '070816',
+        }
+      );
+    }
+
     const existing = teachers.find(
       (t) =>
-        t.peran === 'Admin Super' ||
+        t.id === 'ADMIN_SUPER_SAHIDIN' ||
         t.email?.toLowerCase() === 'sahidin30@gmail.com' ||
         t.username?.toLowerCase() === 'sahidin30@gmail.com' ||
         t.username?.toLowerCase() === 'sahidin30'
@@ -346,7 +378,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
         const data = await res.json();
         if (res.ok && data.ok && data.teacher) {
           if (data.teacher.peran !== 'Admin Super' && data.teacher.peran !== 'Admin SIM') {
-            notify('Akun ini bukan Admin Super. Gunakan akun sahidin30@gmail.com.', 'error');
+            notify('Akun ini bukan Admin Super.', 'error');
             return;
           }
           onAdminLogin?.(data.teacher);
@@ -356,21 +388,21 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
       }
 
       if (isLocalSuperAdminMatch(adminEmail, adminPin)) {
-        const fallbackAdmin = getFallbackSuperAdminAccount();
+        const fallbackAdmin = getFallbackSuperAdminAccount(adminEmail);
         onAdminLogin?.(fallbackAdmin);
         notify(`Selamat datang, ${fallbackAdmin.nama}. Panel Template & Upload Database Excel aktif.`, 'success');
         return;
       }
 
-      notify('Email atau PIN Admin Super salah. Gunakan sahidin30@gmail.com & PIN 121320.', 'error');
+      notify('Username/Email atau PIN Admin Super salah.', 'error');
     } catch {
       if (isLocalSuperAdminMatch(adminEmail, adminPin)) {
-        const fallbackAdmin = getFallbackSuperAdminAccount();
+        const fallbackAdmin = getFallbackSuperAdminAccount(adminEmail);
         onAdminLogin?.(fallbackAdmin);
         notify(`Selamat datang, ${fallbackAdmin.nama}. Panel Template & Upload Database Excel aktif.`, 'success');
         return;
       }
-      notify('Gagal menghubungi server login. Gunakan sahidin30@gmail.com & PIN 121320.', 'error');
+      notify('Gagal menghubungi server login.', 'error');
     } finally {
       setLoggingIn(false);
     }
@@ -2888,7 +2920,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
       {/* UPLOAD & MANAGEMENT PANEL */}
       <div ref={managementPanelRef} className="rounded-xl border border-slate-200 bg-white p-5 space-y-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-b border-slate-200 pb-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 lg:inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200/80 w-full lg:w-auto">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200/80 w-full lg:w-auto">
             <button
               type="button"
               onClick={() => setActiveTab('excel_upload')}
@@ -5090,7 +5122,11 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
                             </td>
                             <td className="px-3 py-2">
                               <span className="inline-block rounded bg-amber-100 border border-amber-300 px-2 py-0.5 font-mono-num text-[11px] font-bold text-amber-950">
-                                {t.peran === 'Admin Super' ? '121320' : resolveTeacherToken(t)}
+                                {t.peran === 'Admin Super'
+                                  ? t.username?.toLowerCase() === 'admin.rika'
+                                    ? '070816'
+                                    : t.pin || '121320'
+                                  : resolveTeacherToken(t)}
                               </span>
                             </td>
                             <td className={`px-3 py-2 ${roleColor}`}>

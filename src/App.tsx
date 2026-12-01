@@ -49,6 +49,7 @@ import { ParentPortalModule } from './components/ParentPortalModule';
 import { PiketInvalModule } from './components/PiketInvalModule';
 import { PresensiModule } from './components/PresensiModule';
 import { QuotaBridgeModule } from './components/QuotaBridgeModule';
+import { TimetableGeneratorAdmin } from './components/TimetableGeneratorAdmin';
 import { UjianModule } from './components/UjianModule';
 import { WaliKelasModule } from './components/WaliKelasModule';
 import type {
@@ -86,6 +87,7 @@ const VALID_MODULES: readonly ActiveModule[] = [
   'walikelas',
   'dashboard',
   'jadwal',
+  'timetable',
   'akunguru',
   'ujian',
   'piket',
@@ -101,6 +103,7 @@ type ActiveModule =
   | 'walikelas'
   | 'dashboard'
   | 'jadwal'
+  | 'timetable'
   | 'akunguru'
   | 'ujian'
   | 'piket'
@@ -206,6 +209,14 @@ const MODULE_META: Record<
     rowActive: 'bg-cyan-50/90 text-cyan-950 border-cyan-200 shadow-xs',
     headerAccent: 'border-t-2 border-t-cyan-500',
   },
+  timetable: {
+    title: 'Tabel Matriks & Generator Timetable Otomatis (CSP)',
+    group: 'Area Login (Guru & Admin)',
+    tileBg: 'bg-indigo-50 text-indigo-700',
+    tileActive: 'bg-indigo-600 text-white',
+    rowActive: 'bg-indigo-50/90 text-indigo-950 border-indigo-200 shadow-xs',
+    headerAccent: 'border-t-2 border-t-indigo-500',
+  },
   akunguru: {
     title: "Dashboard RBAC: Guru, Wali Kelas, Musyrif & Pengampu Al-Qur'an",
     group: 'Area Login (Guru & Admin)',
@@ -256,10 +267,7 @@ export default function App() {
     return loadPersistedModule(VALID_MODULES, 'presensi');
   });
   const [menuOpen, setMenuOpen] = useState(false);
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({
-    'Akademik & Operasional': true,
-    'Akun Peran & Admin': true,
-  });
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [bootstrap, setBootstrap] = useState<BootstrapPayload | null>(() =>
     buildInstantBootstrapFromMirror(),
   );
@@ -675,6 +683,7 @@ export default function App() {
         { id: 'ujian', label: 'Ujian & Berita Acara', sub: 'Presensi & Susulan Ujian', icon: ClipboardCheck },
         { id: 'piket', label: 'Piket & Guru Inval', sub: 'Guru Absen & Pengganti', icon: UserX },
         { id: 'jadwal', label: 'Jadwal & Perubahan JP', sub: 'Atur JP & Pindah Kelas', icon: CalendarClock, requiresLogin: true },
+        { id: 'timetable', label: 'Tabel & Generator Timetable', sub: 'Jadwal Otomatis (CSP) · PDF & Excel', icon: CalendarClock, requiresLogin: true },
       ],
     },
     {
@@ -732,7 +741,9 @@ export default function App() {
     persistSessionUser(teacher);
     const isAdmin = teacher.peran === 'Admin Super' || teacher.peran === 'Admin SIM';
     setQuickGuru(isAdmin ? '' : teacher.nama);
-    setActiveModule(isAdmin ? 'import' : 'akunguru');
+    if (activeModule !== 'timetable' && activeModule !== 'jadwal') {
+      setActiveModule(isAdmin ? 'import' : 'akunguru');
+    }
     setEntryMode('app');
     loadBootstrap();
   };
@@ -742,7 +753,9 @@ export default function App() {
     persistSessionUser(teacher);
     const isAdmin = teacher.peran === 'Admin Super' || teacher.peran === 'Admin SIM';
     setQuickGuru(isAdmin ? '' : teacher.nama);
-    setActiveModule(isAdmin ? 'import' : 'akunguru');
+    if (activeModule !== 'timetable' && activeModule !== 'jadwal') {
+      setActiveModule(isAdmin ? 'import' : 'akunguru');
+    }
     setEntryMode('app');
     loadBootstrap();
   };
@@ -755,7 +768,8 @@ export default function App() {
       activeModule === 'akunguru' ||
       activeModule === 'import' ||
       activeModule === 'quota' ||
-      activeModule === 'jadwal'
+      activeModule === 'jadwal' ||
+      activeModule === 'timetable'
     ) {
       setActiveModule('presensi');
     }
@@ -997,7 +1011,7 @@ export default function App() {
                   <Monitor className="h-3.5 w-3.5" />
                 ) : activeModule === 'import' ? (
                   <Upload className="h-3.5 w-3.5" />
-                ) : activeModule === 'jadwal' ? (
+                ) : activeModule === 'jadwal' || activeModule === 'timetable' ? (
                   <CalendarClock className="h-3.5 w-3.5" />
                 ) : activeModule === 'monitoring' ? (
                   <BarChart3 className="h-3.5 w-3.5" />
@@ -1263,6 +1277,58 @@ export default function App() {
           )}
 
           {activeModule === 'parentportal' && <ParentPortalModule />}
+
+          {activeModule === 'timetable' &&
+            (unlockedTeacher ? (
+              <TimetableGeneratorAdmin
+                currentUser={unlockedTeacher}
+                teachers={bootstrap?.teachers || []}
+                kelasList={bootstrap?.options.akademik.kelas || []}
+                onPublished={loadBootstrap}
+                notify={notify}
+              />
+            ) : (
+              <div className="mx-auto max-w-xl py-8">
+                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center space-y-4 shadow-xs">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
+                    <Lock className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h2 className="text-base font-semibold text-slate-900">
+                      Login Diperlukan untuk Membuka Tabel &amp; Generator Timetable
+                    </h2>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      Tabel matriks jadwal (Hari × Jam Ke-), unduhan PDF/Excel per kelas maupun per guru, serta Generator Timetable Otomatis (CSP) hanya dapat dibuka setelah melakukan login.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => openLoginPortal('guru')}
+                      className="inline-flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
+                    >
+                      <UserCheck className="h-3.5 w-3.5" />
+                      Login Guru / Wali / Musyrif
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openLoginPortal('admin')}
+                      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                    >
+                      <LogIn className="h-3.5 w-3.5 text-teal-700" />
+                      Login Admin Super
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveModule('presensi')}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      Kembali ke Input Presensi
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
 
           {activeModule === 'import' && (
             <ImportSimModule

@@ -374,6 +374,20 @@ const SUPER_ADMIN_ACCEPTED_IDS = new Set([
   'sahidin (admin super)',
 ]);
 
+const SUPER_ADMIN_RIKA_ID = 'ADMIN_SUPER_RIKA';
+const SUPER_ADMIN_RIKA_USERNAME = 'admin.rika';
+const SUPER_ADMIN_RIKA_PIN = '070816';
+const SUPER_ADMIN_RIKA_ACCEPTED_IDS = new Set([
+  'admin.rika',
+  'admin rika',
+  'rika (admin super)',
+  'rika',
+]);
+
+function isBuiltInSuperAdminId(id?: string): boolean {
+  return id === SUPER_ADMIN_ID || id === SUPER_ADMIN_RIKA_ID;
+}
+
 export function createSuperAdminRecord(): TeacherRecord {
   return {
     id: SUPER_ADMIN_ID,
@@ -388,23 +402,38 @@ export function createSuperAdminRecord(): TeacherRecord {
   };
 }
 
+export function createRikaAdminRecord(): TeacherRecord {
+  return {
+    id: SUPER_ADMIN_RIKA_ID,
+    username: SUPER_ADMIN_RIKA_USERNAME,
+    nama: 'RIKA (ADMIN SUPER)',
+    jabatan: 'Admin Super & Pimpinan Sistem',
+    peran: 'Admin Super',
+    peranTambahan: ['Pimpinan', 'Admin SIM', 'Guru', 'Guru Wali', 'Wali Kelas', 'Wali Asrama', 'Musyrif', 'Musyrifah', 'Pengampu Al-Quran'],
+    genderScope: 'Semua',
+    whatsapp: '',
+    pin: SUPER_ADMIN_RIKA_PIN,
+  };
+}
+
 function ensureSuperAdmin(teachers: TeacherRecord[]): TeacherRecord[] {
   const withoutOld = teachers.filter(
     (t) =>
-      t.id !== SUPER_ADMIN_ID &&
-      !(t.peran === 'Admin Super' && t.username.toLowerCase() === SUPER_ADMIN_EMAIL),
+      !isBuiltInSuperAdminId(t.id) &&
+      !(t.peran === 'Admin Super' && t.username.toLowerCase() === SUPER_ADMIN_EMAIL) &&
+      !(t.peran === 'Admin Super' && t.username.toLowerCase() === SUPER_ADMIN_RIKA_USERNAME),
   );
-  return [createSuperAdminRecord(), ...withoutOld];
+  return [createSuperAdminRecord(), createRikaAdminRecord(), ...withoutOld];
 }
 
 /**
  * STRICTLY EMPTY SCHOOL DATA ON INIT (0 siswa, 0 kamar, 0 jadwal, 0 log),
- * with the sole Super Admin account (sahidin30@gmail.com / PIN 121320) ready to upload SIM data.
+ * with the Super Admin accounts (sahidin30@gmail.com / 121320 and admin.rika / 070816) ready to upload SIM data.
  */
 function createInitialDatabase(): DatabaseSchema {
   return {
     students: [],
-    teachers: [createSuperAdminRecord()],
+    teachers: [createSuperAdminRecord(), createRikaAdminRecord()],
     rooms: [],
     ruanganUjian: [],
     schedules: [],
@@ -516,6 +545,8 @@ class PintarStore {
       pin:
         t.id === SUPER_ADMIN_ID
           ? SUPER_ADMIN_PIN
+          : t.id === SUPER_ADMIN_RIKA_ID
+          ? SUPER_ADMIN_RIKA_PIN
           : !t.pin || t.pin === '1234'
           ? generateTeacherAccessToken(t.nama)
           : t.pin,
@@ -839,7 +870,24 @@ class PintarStore {
       return { ok: false, error: 'Masukkan Token Login pegawai sesuai sheet Master_Pegawai pada Template.' };
     }
 
-    // 1. Fast-path Super Admin verification (only intercept 'sahidin' when Super Admin PIN is entered, so teacher SAHIDIN can also login with teacher token)
+    // 1. Fast-path Super Admin verification (sahidin30@gmail.com / 121320 and admin.rika / 070816)
+    const rikaAdmin =
+      this.db.teachers.find((t) => t.id === SUPER_ADMIN_RIKA_ID || t.username?.toLowerCase() === SUPER_ADMIN_RIKA_USERNAME) ||
+      createRikaAdminRecord();
+    const isRikaPinMatch = rikaAdmin.pin === cleanPin || cleanPin === SUPER_ADMIN_RIKA_PIN;
+    if (
+      (SUPER_ADMIN_RIKA_ACCEPTED_IDS.has(req) && isRikaPinMatch) ||
+      (!req && cleanPin === SUPER_ADMIN_RIKA_PIN)
+    ) {
+      return { ok: true, teacher: { ...rikaAdmin } };
+    }
+    if ((req === 'admin.rika' || req === 'admin rika' || req === 'rika (admin super)') && !isRikaPinMatch) {
+      return {
+        ok: false,
+        error: 'PIN Admin Super (admin.rika) tidak cocok. Gunakan PIN: 070816.',
+      };
+    }
+
     const isExplicitSuperAdminId =
       req === 'sahidin30@gmail.com' ||
       req === 'sahidin30' ||
@@ -847,7 +895,7 @@ class PintarStore {
       req === 'admin super' ||
       req === 'sahidin (admin super)';
     const superAdmin =
-      this.db.teachers.find((t) => t.id === SUPER_ADMIN_ID || t.peran === 'Admin Super') ||
+      this.db.teachers.find((t) => t.id === SUPER_ADMIN_ID) ||
       createSuperAdminRecord();
     const isSuperAdminPinMatch =
       superAdmin.pin === cleanPin || SUPER_ADMIN_ACCEPTED_PINS.has(cleanPin);
@@ -865,11 +913,11 @@ class PintarStore {
       };
     }
 
-    // 2. Match by explicit teacher name / username + Token Login from uploaded Template (excluding SUPER_ADMIN_ID)
+    // 2. Match by explicit teacher name / username + Token Login from uploaded Template (excluding built-in Super Admins)
     const teacher = req
       ? this.db.teachers.find(
           (t) =>
-            t.id !== SUPER_ADMIN_ID &&
+            !isBuiltInSuperAdminId(t.id) &&
             (normalizeStr(t.nama) === req ||
               normalizeStr(t.username) === req ||
               normalizeStr(t.username.split('@')[0]) === req ||
@@ -887,7 +935,7 @@ class PintarStore {
 
     // 3. Token-first lookup: if the user entered their unique Token Login from the Template directly
     const tokenMatches = this.db.teachers.filter(
-      (t) => t.id !== SUPER_ADMIN_ID && this.doesPinMatchTeacher(t, cleanPin),
+      (t) => !isBuiltInSuperAdminId(t.id) && this.doesPinMatchTeacher(t, cleanPin),
     );
     if (tokenMatches.length === 1) {
       const matched = tokenMatches[0];
@@ -1433,6 +1481,77 @@ class PintarStore {
       return true;
     }
     return false;
+  }
+
+  public publishGeneratedTimetable(payload: {
+    schedules: Array<{
+      guru: string;
+      hari: string;
+      kelas: string;
+      mapel: string;
+      jamKe: string;
+      gender: Gender;
+      kategori?: 'Akademik' | 'Al-Quran';
+    }>;
+    scopeGender?: Gender | 'Semua';
+    scopeKategori?: 'Akademik' | 'Al-Quran' | 'Semua';
+    replaceScope?: boolean;
+  }): { publishedCount: number; totalSchedules: number } {
+    const scopeGender = payload.scopeGender || 'Semua';
+    const scopeKategori = payload.scopeKategori || 'Semua';
+    const replaceScope = payload.replaceScope !== false;
+
+    if (replaceScope) {
+      this.db.schedules = this.db.schedules.filter((sc) => {
+        const matchG = scopeGender === 'Semua' || sc.gender === scopeGender;
+        const scKat: 'Akademik' | 'Al-Quran' = isQuranScheduleItem(sc) ? 'Al-Quran' : 'Akademik';
+        const matchK = scopeKategori === 'Semua' || scKat === scopeKategori;
+        // Keep schedules that fall OUTSIDE the replaced scope
+        return !(matchG && matchK);
+      });
+    }
+
+    const nowStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    let publishedCount = 0;
+
+    for (const r of payload.schedules || []) {
+      const cleanGuru = cleanTeacherDisplayName(r.guru || '') || (r.guru || '').trim().toUpperCase();
+      const cleanHari = normalizeDayName(r.hari || 'SENIN') || 'SENIN';
+      const cleanKelas = (r.kelas || '').trim().toUpperCase();
+      const cleanMapel = (r.mapel || '').trim().toUpperCase();
+      const cleanJam = (r.jamKe || '1-2').trim();
+      const cleanGender: Gender = r.gender === 'Putri' ? 'Putri' : 'Putra';
+      const cleanKat: 'Akademik' | 'Al-Quran' =
+        r.kategori === 'Al-Quran' || isQuranScheduleItem({ mapel: cleanMapel, kategori: r.kategori })
+          ? 'Al-Quran'
+          : 'Akademik';
+      if (!cleanGuru || !cleanKelas || !cleanMapel) continue;
+
+      this.db.schedules.push({
+        id: `J_PUB_${Date.now()}_${publishedCount}_${Math.random().toString(36).slice(2, 6)}`,
+        guru: cleanGuru,
+        hari: cleanHari,
+        kelas: cleanKelas,
+        mapel: cleanMapel,
+        jamKe: cleanJam,
+        gender: cleanGender,
+        kategori: cleanKat,
+        approvalStatus: 'APPROVED',
+        isPerubahan: false,
+        updatedAt: nowStr,
+      });
+      publishedCount++;
+    }
+
+    this.db.settings.scheduleApprovalRequired = false;
+    this.reconcileDatabaseRelations();
+    this.batchedWrites++;
+    this.persist();
+
+    return {
+      publishedCount,
+      totalSchedules: this.db.schedules.length,
+    };
   }
 
   public getAllRooms(): RoomMapping[] {
@@ -2434,7 +2553,7 @@ class PintarStore {
   }
 
   public deleteTeacherAccount(id: string): { deleted: boolean; error?: string } {
-    if (id === SUPER_ADMIN_ID) {
+    if (isBuiltInSuperAdminId(id)) {
       return { deleted: false, error: 'Akun Admin Super utama tidak dapat dihapus.' };
     }
     const before = this.db.teachers.length;
@@ -2575,9 +2694,10 @@ class PintarStore {
       }
     };
 
-    // 1. Ensure all existing teachers have a valid Token Login and clean duplicate asrama roles
+    // 1. Ensure built-in Super Admins exist and all existing teachers have a valid Token Login
+    this.db.teachers = ensureSuperAdmin(this.db.teachers);
     for (const t of this.db.teachers) {
-      if (t.id === SUPER_ADMIN_ID) continue;
+      if (isBuiltInSuperAdminId(t.id)) continue;
       if (!t.pin) {
         t.pin = generateTeacherAccessToken(t.nama);
       }
@@ -2959,10 +3079,7 @@ class PintarStore {
     defaultPin?: string;
   }) {
     if (payload.replaceExisting) {
-      const superAdmin =
-        this.db.teachers.find((t) => t.id === SUPER_ADMIN_ID || t.peran === 'Admin Super') ||
-        createSuperAdminRecord();
-      this.db.teachers = [superAdmin];
+      this.db.teachers = [createSuperAdminRecord(), createRikaAdminRecord()];
       this.db.rooms = [];
       this.db.students = [];
       this.db.schedules = [];
@@ -3577,7 +3694,7 @@ class PintarStore {
       students: this.db.students,
       teachers: this.db.teachers.map((t) => ({
         ...t,
-        pin: t.id === SUPER_ADMIN_ID ? undefined : t.pin || generateTeacherAccessToken(t.nama),
+        pin: isBuiltInSuperAdminId(t.id) ? undefined : t.pin || generateTeacherAccessToken(t.nama),
       })),
       rooms: this.db.rooms,
       ruanganUjian: this.db.ruanganUjian,
@@ -3986,6 +4103,8 @@ class PintarStore {
         pin:
           t.id === SUPER_ADMIN_ID
             ? SUPER_ADMIN_PIN
+            : t.id === SUPER_ADMIN_RIKA_ID
+            ? SUPER_ADMIN_RIKA_PIN
             : !t.pin || t.pin === '1234'
             ? generateTeacherAccessToken(t.nama)
             : t.pin,
@@ -8887,9 +9006,10 @@ class PintarStore {
 
     // 2. Tidy Teachers / Pegawai
     const superAdmin = createSuperAdminRecord();
+    const rikaAdmin = createRikaAdminRecord();
     const teacherMap = new Map<string, TeacherRecord>();
     for (const t of this.db.teachers) {
-      if (t.id === SUPER_ADMIN_ID) continue;
+      if (isBuiltInSuperAdminId(t.id)) continue;
       const nama = cleanTeacherDisplayName(cleanWs(t.nama));
       if (!nama || nama === '-' || isPureGenericAdminName(nama)) continue;
       const effectiveRole: UserRole = t.peran === 'Admin Super' ? 'Guru' : t.peran;
@@ -8953,6 +9073,7 @@ class PintarStore {
     }
     this.db.teachers = [
       superAdmin,
+      rikaAdmin,
       ...Array.from(teacherMap.values()).sort(
         (a, b) => a.genderScope.localeCompare(b.genderScope) || a.nama.localeCompare(b.nama, 'id'),
       ),
@@ -9582,7 +9703,7 @@ class PintarStore {
         totalStudents: students.length,
         studentsPutra: students.filter((s) => s.gender === 'Putra').length,
         studentsPutri: students.filter((s) => s.gender === 'Putri').length,
-        totalTeachers: this.db.teachers.filter((t) => t.id !== SUPER_ADMIN_ID).length,
+        totalTeachers: this.db.teachers.filter((t) => !isBuiltInSuperAdminId(t.id)).length,
         totalRooms: rooms.length,
         totalSchedules: schedules.length,
         totalAttendanceLogs: attLogs.length,

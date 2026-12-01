@@ -111,10 +111,34 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
     }
   };
 
-  const getFallbackSuperAdminAccount = (): TeacherPublic => {
+  const getFallbackSuperAdminAccount = (identifier?: string): TeacherPublic => {
+    const normId = (identifier || '').trim().toLowerCase();
+    const isRika = normId === 'admin.rika' || normId === 'admin rika' || normId === 'rika';
+    if (isRika) {
+      const existingRika = teachers.find(
+        (t) =>
+          t.username?.toLowerCase() === 'admin.rika' ||
+          t.id === 'ADMIN_SUPER_RIKA',
+      );
+      return (
+        existingRika || {
+          id: 'ADMIN_SUPER_RIKA',
+          nama: 'RIKA (ADMIN SUPER)',
+          jabatan: 'Admin Super & Pimpinan Sistem',
+          peran: 'Admin Super',
+          peranTambahan: ['Pimpinan', 'Admin SIM', 'Wali Kelas', 'Musyrif', 'Musyrifah', 'Guru', 'Pengampu Al-Quran'],
+          genderScope: 'Semua',
+          email: 'admin.rika',
+          username: 'admin.rika',
+          whatsapp: '',
+          pin: '070816',
+        }
+      );
+    }
+
     const existing = teachers.find(
       (t) =>
-        t.peran === 'Admin Super' ||
+        t.id === 'ADMIN_SUPER_SAHIDIN' ||
         t.email?.toLowerCase() === 'sahidin30@gmail.com' ||
         t.username?.toLowerCase() === 'sahidin30@gmail.com' ||
         t.username?.toLowerCase() === 'sahidin30'
@@ -137,6 +161,10 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
   const isLocalSuperAdminMatch = (identifier: string, pin: string): boolean => {
     const normId = identifier.trim().toLowerCase();
     const normPin = pin.trim();
+    const rikaIds = ['admin.rika', 'admin rika', 'rika (admin super)', 'rika'];
+    if (rikaIds.includes(normId) && normPin === '070816') {
+      return true;
+    }
     const validIds = ['sahidin30@gmail.com', 'sahidin30', 'sahidin', 'admin', 'admin super', 'sa'];
     const validPins = ['121320', '123456', '1234', 'admin123'];
     return validIds.includes(normId) && validPins.includes(normPin);
@@ -168,28 +196,28 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
           return;
         }
         if (!isLocalSuperAdminMatch(adminEmail, adminPin)) {
-          notify(data.error || 'Kredensial Admin Super tidak cocok. Gunakan PIN: 121320', 'error');
+          notify(data.error || 'Kredensial Admin Super tidak cocok.', 'error');
           return;
         }
       }
 
       // Fallback client-side verification for Vercel static/serverless cold-start
       if (isLocalSuperAdminMatch(adminEmail, adminPin)) {
-        const fallbackAdmin = getFallbackSuperAdminAccount();
+        const fallbackAdmin = getFallbackSuperAdminAccount(adminEmail);
         onLoginSuccess(fallbackAdmin);
         notify(`Selamat datang Admin Super: ${fallbackAdmin.nama}`, 'success');
         return;
       }
 
-      notify('Kredensial Admin Super tidak cocok. Gunakan Email: sahidin30@gmail.com & PIN: 121320', 'error');
+      notify('Kredensial Admin Super tidak cocok.', 'error');
     } catch {
       if (isLocalSuperAdminMatch(adminEmail, adminPin)) {
-        const fallbackAdmin = getFallbackSuperAdminAccount();
+        const fallbackAdmin = getFallbackSuperAdminAccount(adminEmail);
         onLoginSuccess(fallbackAdmin);
         notify(`Selamat datang Admin Super: ${fallbackAdmin.nama}`, 'success');
         return;
       }
-      notify('Gagal menghubungi API server. Pastikan menggunakan sahidin30@gmail.com & PIN 121320.', 'error');
+      notify('Gagal menghubungi API server.', 'error');
     } finally {
       setLoggingInAdmin(false);
     }

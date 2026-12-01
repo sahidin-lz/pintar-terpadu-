@@ -1,0 +1,1675 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartTimetable — Admin & Portal Guru</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- jsPDF & AutoTable -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <!-- SheetJS (xlsx) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Custom Modal Container -->
+  <div id="modal-backdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+    <div id="modal-content" class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 transform transition-all"></div>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+            <i data-lucide="calendar-clock" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <h1 class="text-lg font-bold text-slate-900 leading-tight">SmartTimetable</h1>
+            <p class="text-xs text-slate-500">Penjadwalan Otomatis & Portal Guru</p>
+          </div>
+        </div>
+
+        <!-- Mode Switcher -->
+        <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <button id="btn-mode-admin" onclick="switchMode('admin')" class="flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-all">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+            <span>Mode Admin</span>
+          </button>
+          <button id="btn-mode-teacher" onclick="switchMode('teacher')" class="flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-all">
+            <i data-lucide="user-check" class="w-4 h-4"></i>
+            <span>Portal Guru</span>
+          </button>
+        </div>
+
+        <!-- Right Actions -->
+        <div class="flex items-center gap-2">
+          <span id="global-status-badge" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold"></span>
+          <button onclick="confirmResetData()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 transition-colors" title="Reset ke Data Contoh Awal">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            <span class="hidden md:inline">Reset Data Contoh</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main id="app-root" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <!-- Rendered dynamically by JS -->
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <span>&copy; 2026 SmartTimetable — Sistem Penjadwalan Otomatis Berbasis Heuristic Backtracking (MRV).</span>
+      <span>Data tersimpan otomatis di browser (LocalStorage).</span>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTS & DEFAULT DATA (Realistic Indonesian High School)
+    // =========================================================================
+    const STORAGE_KEY = 'smart_timetable_id_v1';
+
+    const DAY_NAMES = {
+      1: 'Senin',
+      2: 'Selasa',
+      3: 'Rabu',
+      4: 'Kamis',
+      5: 'Jumat',
+      6: 'Sabtu'
+    };
+
+    const PERIOD_TIMES = {
+      1: '07:00 - 07:45',
+      2: '07:45 - 08:30',
+      3: '08:30 - 09:15',
+      4: '09:15 - 10:00',
+      5: '10:20 - 11:05',
+      6: '11:05 - 11:50',
+      7: '12:30 - 13:15',
+      8: '13:15 - 14:00',
+      9: '14:00 - 14:45',
+      10: '14:45 - 15:30'
+    };
+
+    const SUBJECT_COLORS = [
+      { id: 'indigo', label: 'Indigo', bg: 'bg-indigo-50', border: 'border-indigo-200', text: 'text-indigo-800', badge: 'bg-indigo-100 text-indigo-700' },
+      { id: 'emerald', label: 'Emerald', bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-800', badge: 'bg-emerald-100 text-emerald-700' },
+      { id: 'amber', label: 'Amber', bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-800', badge: 'bg-amber-100 text-amber-700' },
+      { id: 'rose', label: 'Rose', bg: 'bg-rose-50', border: 'border-rose-200', text: 'text-rose-800', badge: 'bg-rose-100 text-rose-700' },
+      { id: 'sky', label: 'Sky', bg: 'bg-sky-50', border: 'border-sky-200', text: 'text-sky-800', badge: 'bg-sky-100 text-sky-700' },
+      { id: 'purple', label: 'Purple', bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-800', badge: 'bg-purple-100 text-purple-700' },
+      { id: 'teal', label: 'Teal', bg: 'bg-teal-50', border: 'border-teal-200', text: 'text-teal-800', badge: 'bg-teal-100 text-teal-700' },
+      { id: 'orange', label: 'Orange', bg: 'bg-orange-50', border: 'border-orange-200', text: 'text-orange-800', badge: 'bg-orange-100 text-orange-700' },
+      { id: 'pink', label: 'Pink', bg: 'bg-pink-50', border: 'border-pink-200', text: 'text-pink-800', badge: 'bg-pink-100 text-pink-700' }
+    ];
+
+    function getDefaultData() {
+      const classes = [
+        { id: 'c1', name: 'X-A', level: 'Kelas X' },
+        { id: 'c2', name: 'X-B', level: 'Kelas X' },
+        { id: 'c3', name: 'XI-A', level: 'Kelas XI' },
+        { id: 'c4', name: 'XI-B', level: 'Kelas XI' },
+        { id: 'c5', name: 'XII-A', level: 'Kelas XII' },
+        { id: 'c6', name: 'XII-B', level: 'Kelas XII' }
+      ];
+
+      const subjects = [
+        { id: 's1', code: 'MTK', name: 'Matematika', color: 'indigo' },
+        { id: 's2', code: 'BIN', name: 'Bahasa Indonesia', color: 'sky' },
+        { id: 's3', code: 'BIG', name: 'Bahasa Inggris', color: 'purple' },
+        { id: 's4', code: 'SOS', name: 'Sosiologi', color: 'amber' },
+        { id: 's5', code: 'BIO', name: 'Biologi', color: 'emerald' },
+        { id: 's6', code: 'EKO', name: 'Ekonomi', color: 'teal' },
+        { id: 's7', code: 'PAI', name: 'Pend. Agama Islam', color: 'orange' },
+        { id: 's8', code: 'PJK', name: 'PJOK', color: 'rose' },
+        { id: 's9', code: 'INF', name: 'Informatika', color: 'pink' }
+      ];
+
+      const teachers = [
+        { id: 't1', code: 'GR01', name: 'Budi Santoso, S.Pd.', unavailable: ['5-1','5-2','5-3','5-4','5-5','5-6','5-7','5-8'] }, // Libur Jumat
+        { id: 't2', code: 'GR02', name: 'Siti Aminah, M.Pd.', unavailable: ['1-1','1-2'] }, // Tidak bisa Senin jam 1-2
+        { id: 't3', code: 'GR03', name: 'Ahmad Fauzi, S.Pd.', unavailable: [] },
+        { id: 't4', code: 'GR04', name: 'Rina Wijaya, S.Sos.', unavailable: ['3-7','3-8'] },
+        { id: 't5', code: 'GR05', name: 'Dr. Hendra Kusuma', unavailable: ['4-1','4-2'] },
+        { id: 't6', code: 'GR06', name: 'Dewi Lestari, S.E.', unavailable: [] },
+        { id: 't7', code: 'GR07', name: 'Ust. M. Ridwan, S.Ag.', unavailable: ['5-5','5-6','5-7','5-8'] },
+        { id: 't8', code: 'GR08', name: 'Agus Pratama, S.Or.', unavailable: ['2-7','2-8'] },
+        { id: 't9', code: 'GR09', name: 'Nadia Putri, S.Kom.', unavailable: [] },
+        { id: 't10', code: 'GR10', name: 'Yusuf Hidayat, S.Pd.', unavailable: [] }
+      ];
+
+      // Balanced teaching assignments (24 JP per class, total 144 JP across 6 classes)
+      // Each class has 40 slots (5 days x 8 JP), so 24 JP guarantees fast & 100% valid generation
+      const assignments = [
+        // Matematika (t1: X-A, X-B, XI-A; t10: XI-B, XII-A, XII-B) -> 2 JP x 2 = 4 JP/kelas
+        { id: 'a1', teacherId: 't1', subjectId: 's1', classId: 'c1', duration: 2, freq: 2 },
+        { id: 'a2', teacherId: 't1', subjectId: 's1', classId: 'c2', duration: 2, freq: 2 },
+        { id: 'a3', teacherId: 't1', subjectId: 's1', classId: 'c3', duration: 2, freq: 2 },
+        { id: 'a4', teacherId: 't10', subjectId: 's1', classId: 'c4', duration: 2, freq: 2 },
+        { id: 'a5', teacherId: 't10', subjectId: 's1', classId: 'c5', duration: 2, freq: 2 },
+        { id: 'a6', teacherId: 't10', subjectId: 's1', classId: 'c6', duration: 2, freq: 2 },
+
+        // Bahasa Indonesia (t2: semua kelas) -> 2 JP x 2 = 4 JP/kelas (24 JP total)
+        { id: 'a7', teacherId: 't2', subjectId: 's2', classId: 'c1', duration: 2, freq: 2 },
+        { id: 'a8', teacherId: 't2', subjectId: 's2', classId: 'c2', duration: 2, freq: 2 },
+        { id: 'a9', teacherId: 't2', subjectId: 's2', classId: 'c3', duration: 2, freq: 2 },
+        { id: 'a10', teacherId: 't2', subjectId: 's2', classId: 'c4', duration: 2, freq: 2 },
+        { id: 'a11', teacherId: 't2', subjectId: 's2', classId: 'c5', duration: 2, freq: 2 },
+        { id: 'a12', teacherId: 't2', subjectId: 's2', classId: 'c6', duration: 2, freq: 2 },
+
+        // Bahasa Inggris (t3: semua kelas) -> 2 JP x 1 = 2 JP/kelas (12 JP total)
+        { id: 'a13', teacherId: 't3', subjectId: 's3', classId: 'c1', duration: 2, freq: 1 },
+        { id: 'a14', teacherId: 't3', subjectId: 's3', classId: 'c2', duration: 2, freq: 1 },
+        { id: 'a15', teacherId: 't3', subjectId: 's3', classId: 'c3', duration: 2, freq: 1 },
+        { id: 'a16', teacherId: 't3', subjectId: 's3', classId: 'c4', duration: 2, freq: 1 },
+        { id: 'a17', teacherId: 't3', subjectId: 's3', classId: 'c5', duration: 2, freq: 1 },
+        { id: 'a18', teacherId: 't3', subjectId: 's3', classId: 'c6', duration: 2, freq: 1 },
+
+        // Sosiologi (t4: semua kelas) -> 3 JP x 1 = 3 JP/kelas (18 JP total)
+        { id: 'a19', teacherId: 't4', subjectId: 's4', classId: 'c1', duration: 3, freq: 1 },
+        { id: 'a20', teacherId: 't4', subjectId: 's4', classId: 'c2', duration: 3, freq: 1 },
+        { id: 'a21', teacherId: 't4', subjectId: 's4', classId: 'c3', duration: 3, freq: 1 },
+        { id: 'a22', teacherId: 't4', subjectId: 's4', classId: 'c4', duration: 3, freq: 1 },
+        { id: 'a23', teacherId: 't4', subjectId: 's4', classId: 'c5', duration: 3, freq: 1 },
+        { id: 'a24', teacherId: 't4', subjectId: 's4', classId: 'c6', duration: 3, freq: 1 },
+
+        // Biologi (t5: semua kelas) -> 2 JP x 1 = 2 JP/kelas (12 JP total)
+        { id: 'a25', teacherId: 't5', subjectId: 's5', classId: 'c1', duration: 2, freq: 1 },
+        { id: 'a26', teacherId: 't5', subjectId: 's5', classId: 'c2', duration: 2, freq: 1 },
+        { id: 'a27', teacherId: 't5', subjectId: 's5', classId: 'c3', duration: 2, freq: 1 },
+        { id: 'a28', teacherId: 't5', subjectId: 's5', classId: 'c4', duration: 2, freq: 1 },
+        { id: 'a29', teacherId: 't5', subjectId: 's5', classId: 'c5', duration: 2, freq: 1 },
+        { id: 'a30', teacherId: 't5', subjectId: 's5', classId: 'c6', duration: 2, freq: 1 },
+
+        // Ekonomi (t6: semua kelas) -> 2 JP x 1 = 2 JP/kelas (12 JP total)
+        { id: 'a31', teacherId: 't6', subjectId: 's6', classId: 'c1', duration: 2, freq: 1 },
+        { id: 'a32', teacherId: 't6', subjectId: 's6', classId: 'c2', duration: 2, freq: 1 },
+        { id: 'a33', teacherId: 't6', subjectId: 's6', classId: 'c3', duration: 2, freq: 1 },
+        { id: 'a34', teacherId: 't6', subjectId: 's6', classId: 'c4', duration: 2, freq: 1 },
+        { id: 'a35', teacherId: 't6', subjectId: 's6', classId: 'c5', duration: 2, freq: 1 },
+        { id: 'a36', teacherId: 't6', subjectId: 's6', classId: 'c6', duration: 2, freq: 1 },
+
+        // PAI (t7: semua kelas) -> 3 JP x 1 = 3 JP/kelas (18 JP total)
+        { id: 'a37', teacherId: 't7', subjectId: 's7', classId: 'c1', duration: 3, freq: 1 },
+        { id: 'a38', teacherId: 't7', subjectId: 's7', classId: 'c2', duration: 3, freq: 1 },
+        { id: 'a39', teacherId: 't7', subjectId: 's7', classId: 'c3', duration: 3, freq: 1 },
+        { id: 'a40', teacherId: 't7', subjectId: 's7', classId: 'c4', duration: 3, freq: 1 },
+        { id: 'a41', teacherId: 't7', subjectId: 's7', classId: 'c5', duration: 3, freq: 1 },
+        { id: 'a42', teacherId: 't7', subjectId: 's7', classId: 'c6', duration: 3, freq: 1 },
+
+        // PJOK (t8: semua kelas) -> 2 JP x 1 = 2 JP/kelas (12 JP total)
+        { id: 'a43', teacherId: 't8', subjectId: 's8', classId: 'c1', duration: 2, freq: 1 },
+        { id: 'a44', teacherId: 't8', subjectId: 's8', classId: 'c2', duration: 2, freq: 1 },
+        { id: 'a45', teacherId: 't8', subjectId: 's8', classId: 'c3', duration: 2, freq: 1 },
+        { id: 'a46', teacherId: 't8', subjectId: 's8', classId: 'c4', duration: 2, freq: 1 },
+        { id: 'a47', teacherId: 't8', subjectId: 's8', classId: 'c5', duration: 2, freq: 1 },
+        { id: 'a48', teacherId: 't8', subjectId: 's8', classId: 'c6', duration: 2, freq: 1 },
+
+        // Informatika (t9: semua kelas) -> 2 JP x 1 = 2 JP/kelas (12 JP total)
+        { id: 'a49', teacherId: 't9', subjectId: 's9', classId: 'c1', duration: 2, freq: 1 },
+        { id: 'a50', teacherId: 't9', subjectId: 's9', classId: 'c2', duration: 2, freq: 1 },
+        { id: 'a51', teacherId: 't9', subjectId: 's9', classId: 'c3', duration: 2, freq: 1 },
+        { id: 'a52', teacherId: 't9', subjectId: 's9', classId: 'c4', duration: 2, freq: 1 },
+        { id: 'a53', teacherId: 't9', subjectId: 's9', classId: 'c5', duration: 2, freq: 1 },
+        { id: 'a54', teacherId: 't9', subjectId: 's9', classId: 'c6', duration: 2, freq: 1 }
+      ];
+
+      return {
+        schoolName: 'SMA Negeri 1 Nusantara',
+        academicYear: '2026/2027 Semester Ganjil',
+        settings: {
+          activeDays: [1, 2, 3, 4, 5], // Senin - Jumat
+          periodsPerDay: 8,
+          breakAfterPeriod: 4
+        },
+        classes,
+        subjects,
+        teachers,
+        assignments,
+        schedule: [], // Array of { day, period, classId, teacherId, subjectId }
+        status: 'draft', // 'draft' | 'published'
+        lastGeneratedAt: null,
+        lastGenerateLog: null
+      };
+    }
+
+    // =========================================================================
+    // 2. APPLICATION STATE & STORAGE
+    // =========================================================================
+    let state = loadState();
+    let ui = {
+      mode: 'admin', // 'admin' | 'teacher'
+      adminTab: 'generator', // 'master' | 'assignments' | 'generator' | 'view'
+      masterSubTab: 'teachers', // 'classes' | 'teachers' | 'subjects'
+      viewSubTab: 'class', // 'class' | 'teacher'
+      selectedClassFilter: 'all',
+      selectedTeacherFilter: 'all',
+      portalTeacherId: state.teachers[0]?.id || ''
+    };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {
+        console.error('Gagal memuat data dari LocalStorage:', e);
+      }
+      return getDefaultData();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.error('Gagal menyimpan ke LocalStorage:', e);
+      }
+    }
+
+    function uid(prefix = 'id') {
+      return prefix + '_' + Math.random().toString(36).substring(2, 9);
+    }
+
+    // =========================================================================
+    // 3. UI HELPERS (Toast & Custom Modal)
+    // =========================================================================
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-indigo-600 text-white',
+        warning: 'bg-amber-500 text-white'
+      };
+      const icons = {
+        success: 'check-circle-2',
+        error: 'alert-circle',
+        info: 'info',
+        warning: 'alert-triangle'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium transition-all transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      el.innerHTML = `<i data-lucide="${icons[type]}" class="w-5 h-5 shrink-0"></i><span>${message}</span>`;
+      container.appendChild(el);
+      lucide.createIcons({ nodes: [el] });
+
+      requestAnimationFrame(() => {
+        el.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 3500);
+    }
+
+    function openModal(htmlContent) {
+      const backdrop = document.getElementById('modal-backdrop');
+      const content = document.getElementById('modal-content');
+      content.innerHTML = htmlContent;
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+      lucide.createIcons({ nodes: [content] });
+    }
+
+    function closeModal() {
+      const backdrop = document.getElementById('modal-backdrop');
+      backdrop.classList.add('hidden');
+      backdrop.classList.remove('flex');
+    }
+
+    function confirmResetData() {
+      openModal(`
+        <div class="flex items-start gap-4">
+          <div class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+            <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+          </div>
+          <div class="flex-1">
+            <h3 class="text-lg font-bold text-slate-900">Reset ke Data Contoh?</h3>
+            <p class="text-sm text-slate-600 mt-1">Semua perubahan data guru, kelas, beban mengajar, dan jadwal yang telah dibuat akan dikembalikan ke data contoh awal SMA Negeri 1 Nusantara.</p>
+            <div class="flex justify-end gap-2 mt-6">
+              <button onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Batal</button>
+              <button onclick="executeResetData()" class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700">Ya, Reset Data</button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function executeResetData() {
+      state = getDefaultData();
+      ui.portalTeacherId = state.teachers[0]?.id || '';
+      ui.selectedClassFilter = 'all';
+      ui.selectedTeacherFilter = 'all';
+      saveState();
+      closeModal();
+      showToast('Data contoh berhasil dipulihkan!', 'success');
+      render();
+    }
+
+    // =========================================================================
+    // 4. CORE TIMETABLE ENGINE (Heuristic Backtracking - MRV)
+    // =========================================================================
+    function runTimetableGenerator() {
+      const t0 = performance.now();
+      const { activeDays, periodsPerDay, breakAfterPeriod } = state.settings;
+
+      // Expand assignments into individual meeting blocks
+      const blocks = [];
+      state.assignments.forEach(a => {
+        for (let f = 0; f < a.freq; f++) {
+          blocks.push({
+            id: `${a.id}_${f}`,
+            assignmentId: a.id,
+            classId: a.classId,
+            teacherId: a.teacherId,
+            subjectId: a.subjectId,
+            duration: a.duration
+          });
+        }
+      });
+
+      if (blocks.length === 0) {
+        showToast('Belum ada data pembagian tugas mengajar!', 'warning');
+        return;
+      }
+
+      // Pre-validation: Check if any class or teacher exceeds total available slots
+      const totalSlots = activeDays.length * periodsPerDay;
+      const classLoad = {};
+      const teacherLoad = {};
+      const teacherUnavailMap = new Map();
+
+      state.teachers.forEach(t => {
+        teacherUnavailMap.set(t.id, new Set(t.unavailable || []));
+      });
+
+      for (const b of blocks) {
+        classLoad[b.classId] = (classLoad[b.classId] || 0) + b.duration;
+        teacherLoad[b.teacherId] = (teacherLoad[b.teacherId] || 0) + b.duration;
+      }
+
+      const conflicts = [];
+      for (const [cid, jp] of Object.entries(classLoad)) {
+        if (jp > totalSlots) {
+          const c = state.classes.find(x => x.id === cid);
+          conflicts.push(`Kelas ${c?.name || cid} memiliki beban ${jp} JP, melebihi kapasitas ${totalSlots} slot.`);
+        }
+      }
+      for (const [tid, jp] of Object.entries(teacherLoad)) {
+        const t = state.teachers.find(x => x.id === tid);
+        const unavailCount = (t?.unavailable || []).filter(s => {
+          const [d, p] = s.split('-').map(Number);
+          return activeDays.includes(d) && p <= periodsPerDay;
+        }).length;
+        const availSlots = totalSlots - unavailCount;
+        if (jp > availSlots) {
+          conflicts.push(`Guru ${t?.name || tid} memiliki beban ${jp} JP, namun hanya tersedia ${availSlots} slot.`);
+        }
+      }
+
+      if (conflicts.length > 0) {
+        state.lastGenerateLog = {
+          success: false,
+          timeMs: Math.round(performance.now() - t0),
+          message: 'Gagal: Beban JP melebihi kapasitas slot tersedia.',
+          details: conflicts
+        };
+        saveState();
+        showToast('Generate gagal! Cek detail konflik pada log.', 'error');
+        render();
+        return;
+      }
+
+      // Heuristic MRV Sorting:
+      // 1. Larger duration blocks first (e.g., 3 JP before 2 JP)
+      // 2. Teachers with more unavailable slots + higher teaching load first
+      const sortedBlocks = [...blocks].sort((a, b) => {
+        if (b.duration !== a.duration) return b.duration - a.duration;
+        const scoreA = (teacherUnavailMap.get(a.teacherId)?.size || 0) + (teacherLoad[a.teacherId] || 0);
+        const scoreB = (teacherUnavailMap.get(b.teacherId)?.size || 0) + (teacherLoad[b.teacherId] || 0);
+        return scoreB - scoreA;
+      });
+
+      // Helper to check if a block crosses the break period
+      function crossesBreak(startP, duration) {
+        if (!breakAfterPeriod) return false;
+        const endP = startP + duration - 1;
+        return startP <= breakAfterPeriod && endP > breakAfterPeriod;
+      }
+
+      // Backtracking solver with step limit & randomized day order for natural distribution
+      const MAX_STEPS = 80000;
+      let steps = 0;
+      let solvedSchedule = null;
+
+      function solve() {
+        const schedule = [];
+        const teacherBusy = new Set(); // "tid-day-p"
+        const classBusy = new Set();   // "cid-day-p"
+        const subjectInClassOnDay = new Set(); // Soft/Medium constraint: avoid same subject twice on same day in same class
+
+        function isValid(block, day, startP, allowSameDaySubject) {
+          if (startP + block.duration - 1 > periodsPerDay) return false;
+          if (crossesBreak(startP, block.duration)) return false;
+          if (!allowSameDaySubject && subjectInClassOnDay.has(`${block.classId}-${block.subjectId}-${day}`)) {
+            return false;
+          }
+
+          const tUnavail = teacherUnavailMap.get(block.teacherId);
+          for (let i = 0; i < block.duration; i++) {
+            const p = startP + i;
+            if (teacherBusy.has(`${block.teacherId}-${day}-${p}`)) return false;
+            if (classBusy.has(`${block.classId}-${day}-${p}`)) return false;
+            if (tUnavail && tUnavail.has(`${day}-${p}`)) return false;
+          }
+          return true;
+        }
+
+        function backtrack(idx, allowSameDaySubject) {
+          steps++;
+          if (steps > MAX_STEPS) return false;
+          if (idx === sortedBlocks.length) return true;
+
+          const block = sortedBlocks[idx];
+          // Rotate days based on idx to spread subjects evenly across the week
+          const dayOrder = [...activeDays];
+          const shift = idx % dayOrder.length;
+          const rotatedDays = [...dayOrder.slice(shift), ...dayOrder.slice(0, shift)];
+
+          for (const day of rotatedDays) {
+            for (let p = 1; p <= periodsPerDay; p++) {
+              if (isValid(block, day, p, allowSameDaySubject)) {
+                // Place block
+                const subjDayKey = `${block.classId}-${block.subjectId}-${day}`;
+                const hadSubjDay = subjectInClassOnDay.has(subjDayKey);
+                subjectInClassOnDay.add(subjDayKey);
+
+                for (let i = 0; i < block.duration; i++) {
+                  const cp = p + i;
+                  teacherBusy.add(`${block.teacherId}-${day}-${cp}`);
+                  classBusy.add(`${block.classId}-${day}-${cp}`);
+                  schedule.push({
+                    day,
+                    period: cp,
+                    classId: block.classId,
+                    teacherId: block.teacherId,
+                    subjectId: block.subjectId
+                  });
+                }
+
+                if (backtrack(idx + 1, allowSameDaySubject)) return true;
+
+                // Undo (Backtrack)
+                if (!hadSubjDay) subjectInClassOnDay.delete(subjDayKey);
+                for (let i = 0; i < block.duration; i++) {
+                  const cp = p + i;
+                  teacherBusy.delete(`${block.teacherId}-${day}-${cp}`);
+                  classBusy.delete(`${block.classId}-${day}-${cp}`);
+                  schedule.pop();
+                }
+              }
+            }
+          }
+          return false;
+        }
+
+        // First try strict (no same subject twice in a day for a class)
+        if (backtrack(0, false)) return schedule;
+        // Fallback: allow same subject on same day if schedule is very tight
+        steps = 0;
+        if (backtrack(0, true)) return schedule;
+        return null;
+      }
+
+      solvedSchedule = solve();
+      const elapsed = Math.round(performance.now() - t0);
+
+      if (solvedSchedule) {
+        state.schedule = solvedSchedule;
+        state.status = 'draft'; // Reset to draft when newly generated
+        state.lastGeneratedAt = new Date().toLocaleString('id-ID');
+        state.lastGenerateLog = {
+          success: true,
+          timeMs: elapsed,
+          totalBlocks: sortedBlocks.length,
+          totalJP: solvedSchedule.length,
+          message: `Berhasil menempatkan 100% (${solvedSchedule.length} JP / ${sortedBlocks.length} blok pertemuan) tanpa bentrok dalam ${elapsed} ms.`
+        };
+        saveState();
+        showToast('Jadwal otomatis berhasil dibuat 100% tanpa bentrok!', 'success');
+      } else {
+        state.lastGenerateLog = {
+          success: false,
+          timeMs: elapsed,
+          message: 'Algoritma tidak menemukan kombinasi bebas bentrok dalam batas iterasi.',
+          details: [
+            'Coba kurangi hari/jam tidak bersedia pada guru dengan beban mengajar tinggi.',
+            'Atau tambahkan jumlah hari aktif (Senin-Sabtu) / jam pelajaran per hari.'
+          ]
+        };
+        saveState();
+        showToast('Gagal menemukan jadwal bebas bentrok. Cek log.', 'error');
+      }
+      render();
+    }
+
+    function togglePublishStatus(newStatus) {
+      if (newStatus === 'published' && state.schedule.length === 0) {
+        showToast('Generate jadwal terlebih dahulu sebelum Publish!', 'warning');
+        return;
+      }
+      state.status = newStatus;
+      saveState();
+      if (newStatus === 'published') {
+        showToast('Jadwal berhasil di-PUBLISH! Kini otomatis tampil di Portal Guru.', 'success');
+      } else {
+        showToast('Jadwal dikembalikan ke mode Draft.', 'info');
+      }
+      render();
+    }
+
+    // =========================================================================
+    // 5. EXPORT ENGINE (PDF via jsPDF-AutoTable & Excel via SheetJS)
+    // =========================================================================
+    function buildScheduleMatrix(type, targetId) {
+      const { activeDays, periodsPerDay, breakAfterPeriod } = state.settings;
+      const head = ['Jam Ke-', 'Waktu', ...activeDays.map(d => DAY_NAMES[d])];
+      const body = [];
+
+      for (let p = 1; p <= periodsPerDay; p++) {
+        const row = [`JP ${p}`, PERIOD_TIMES[p] || '-'];
+        for (const d of activeDays) {
+          const slot = state.schedule.find(s =>
+            s.day === d && s.period === p &&
+            (type === 'class' ? s.classId === targetId : s.teacherId === targetId)
+          );
+          if (slot) {
+            const subj = state.subjects.find(x => x.id === slot.subjectId);
+            if (type === 'class') {
+              const teacher = state.teachers.find(x => x.id === slot.teacherId);
+              row.push(`${subj?.name || '-'}\n(${teacher?.name || '-'})`);
+            } else {
+              const cls = state.classes.find(x => x.id === slot.classId);
+              row.push(`Kelas ${cls?.name || '-'}\n${subj?.name || '-'}`);
+            }
+          } else {
+            row.push('-');
+          }
+        }
+        body.push(row);
+
+        // Insert Break Row
+        if (breakAfterPeriod && p === breakAfterPeriod && p < periodsPerDay) {
+          const breakRow = ['ISTIRAHAT', '10:00 - 10:20', ...activeDays.map(() => 'ISTIRAHAT')];
+          body.push(breakRow);
+        }
+      }
+      return { head, body };
+    }
+
+    function exportPDF(type, targetId = 'all') {
+      if (state.schedule.length === 0) {
+        showToast('Belum ada jadwal untuk diunduh.', 'warning');
+        return;
+      }
+      try {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+
+        const targets = targetId === 'all'
+          ? (type === 'class' ? state.classes : state.teachers)
+          : (type === 'class'
+              ? state.classes.filter(c => c.id === targetId)
+              : state.teachers.filter(t => t.id === targetId));
+
+        targets.forEach((item, index) => {
+          if (index > 0) doc.addPage();
+
+          // Official Header
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(14);
+          doc.setTextColor(30, 41, 59);
+          doc.text(state.schoolName.toUpperCase(), 14, 14);
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(10);
+          doc.setTextColor(71, 85, 105);
+          const subtitle = type === 'class'
+            ? `JADWAL PELAJARAN KELAS: ${item.name}  |  Tahun Ajaran: ${state.academicYear}`
+            : `JADWAL MENGAJAR GURU: ${item.name} (${item.code})  |  Tahun Ajaran: ${state.academicYear}`;
+          doc.text(subtitle, 14, 20);
+
+          const { head, body } = buildScheduleMatrix(type, item.id);
+
+          doc.autoTable({
+            startY: 25,
+            head: [head],
+            body: body,
+            margin: { top: 25, left: 10, right: 10, bottom: 12 },
+            theme: 'grid',
+            styles: {
+              fontSize: 8.5,
+              cellPadding: 2.5,
+              valign: 'middle',
+              halign: 'center',
+              lineColor: [203, 213, 225],
+              lineWidth: 0.2
+            },
+            headStyles: {
+              fillColor: [79, 70, 229], // Indigo 600
+              textColor: 255,
+              fontStyle: 'bold',
+              halign: 'center'
+            },
+            columnStyles: {
+              0: { cellWidth: 18, fontStyle: 'bold', fillColor: [248, 250, 252] },
+              1: { cellWidth: 26, fillColor: [248, 250, 252] }
+            },
+            didParseCell: function (data) {
+              if (data.row.raw[0] === 'ISTIRAHAT') {
+                data.cell.styles.fillColor = [254, 243, 199]; // Amber 100
+                data.cell.styles.textColor = [146, 64, 14];
+                data.cell.styles.fontStyle = 'bold';
+              }
+            }
+          });
+
+          // Footer note
+          const pageHeight = doc.internal.pageSize.height;
+          doc.setFontSize(8);
+          doc.setTextColor(148, 163, 184);
+          doc.text(`Dicetak otomatis melalui SmartTimetable pada ${new Date().toLocaleString('id-ID')}`, 14, pageHeight - 6);
+        });
+
+        const fileName = targetId === 'all'
+          ? `Jadwal_Semua_${type === 'class' ? 'Kelas' : 'Guru'}.pdf`
+          : `Jadwal_${type === 'class' ? 'Kelas_' + targets[0].name : 'Guru_' + targets[0].name.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+
+        doc.save(fileName);
+        showToast(`PDF "${fileName}" berhasil diunduh!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Terjadi kesalahan saat membuat PDF.', 'error');
+      }
+    }
+
+    function exportExcel(type) {
+      if (state.schedule.length === 0) {
+        showToast('Belum ada jadwal untuk diekspor ke Excel.', 'warning');
+        return;
+      }
+      try {
+        const wb = XLSX.utils.book_new();
+        const targets = type === 'class' ? state.classes : state.teachers;
+
+        targets.forEach(item => {
+          const { head, body } = buildScheduleMatrix(type, item.id);
+          const cleanBody = body.map(row => row.map(cell => String(cell).replace(/\n/g, ' - ')));
+          const sheetData = [
+            [state.schoolName],
+            [type === 'class' ? `Jadwal Kelas: ${item.name}` : `Jadwal Guru: ${item.name}`],
+            [`Tahun Ajaran: ${state.academicYear}`],
+            [],
+            head,
+            ...cleanBody
+          ];
+          const ws = XLSX.utils.aoa_to_sheet(sheetData);
+          ws['!cols'] = [{ wch: 12 }, { wch: 16 }, ...state.settings.activeDays.map(() => ({ wch: 26 }))];
+
+          // Sheet name max 31 chars, no invalid chars
+          const rawName = type === 'class' ? `Kelas ${item.name}` : `${item.code}_${item.name.split(',')[0]}`;
+          const safeSheetName = rawName.replace(/[\\/?*[\]:]/g, '').substring(0, 31);
+          XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
+        });
+
+        const fileName = `Jadwal_Semua_${type === 'class' ? 'Kelas' : 'Guru'}.xlsx`;
+        XLSX.writeFile(wb, fileName);
+        showToast(`File Excel "${fileName}" berhasil diunduh!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Terjadi kesalahan saat membuat Excel.', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 6. CRUD HANDLERS (Master Data & Assignments)
+    // =========================================================================
+    function addClass(e) {
+      e.preventDefault();
+      const name = document.getElementById('inp-class-name').value.trim();
+      const level = document.getElementById('inp-class-level').value.trim() || 'Umum';
+      if (!name) return;
+      state.classes.push({ id: uid('c'), name, level });
+      saveState();
+      showToast(`Kelas ${name} berhasil ditambahkan.`, 'success');
+      render();
+    }
+
+    function deleteClass(id) {
+      state.classes = state.classes.filter(c => c.id !== id);
+      state.assignments = state.assignments.filter(a => a.classId !== id);
+      state.schedule = state.schedule.filter(s => s.classId !== id);
+      saveState();
+      showToast('Kelas dihapus.', 'info');
+      render();
+    }
+
+    function addSubject(e) {
+      e.preventDefault();
+      const name = document.getElementById('inp-subj-name').value.trim();
+      const code = document.getElementById('inp-subj-code').value.trim().toUpperCase();
+      const color = document.getElementById('inp-subj-color').value;
+      if (!name || !code) return;
+      state.subjects.push({ id: uid('s'), name, code, color });
+      saveState();
+      showToast(`Mapel ${name} berhasil ditambahkan.`, 'success');
+      render();
+    }
+
+    function deleteSubject(id) {
+      state.subjects = state.subjects.filter(s => s.id !== id);
+      state.assignments = state.assignments.filter(a => a.subjectId !== id);
+      state.schedule = state.schedule.filter(s => s.subjectId !== id);
+      saveState();
+      showToast('Mata pelajaran dihapus.', 'info');
+      render();
+    }
+
+    function addTeacher(e) {
+      e.preventDefault();
+      const name = document.getElementById('inp-teacher-name').value.trim();
+      const code = document.getElementById('inp-teacher-code').value.trim().toUpperCase();
+      if (!name || !code) return;
+      state.teachers.push({ id: uid('t'), name, code, unavailable: [] });
+      saveState();
+      showToast(`Guru ${name} berhasil ditambahkan.`, 'success');
+      render();
+    }
+
+    function deleteTeacher(id) {
+      state.teachers = state.teachers.filter(t => t.id !== id);
+      state.assignments = state.assignments.filter(a => a.teacherId !== id);
+      state.schedule = state.schedule.filter(s => s.teacherId !== id);
+      if (ui.portalTeacherId === id) ui.portalTeacherId = state.teachers[0]?.id || '';
+      saveState();
+      showToast('Data guru dihapus.', 'info');
+      render();
+    }
+
+    function openUnavailabilityModal(teacherId) {
+      const teacher = state.teachers.find(t => t.id === teacherId);
+      if (!teacher) return;
+      const { activeDays, periodsPerDay } = state.settings;
+      const unavailSet = new Set(teacher.unavailable || []);
+
+      let gridRows = '';
+      for (let p = 1; p <= periodsPerDay; p++) {
+        let cols = `<td class="px-3 py-2 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200">JP ${p}</td>`;
+        for (const d of activeDays) {
+          const key = `${d}-${p}`;
+          const isUnavail = unavailSet.has(key);
+          cols += `
+            <td class="p-1.5 border border-slate-200 text-center">
+              <button type="button" onclick="toggleUnavailCell('${teacherId}', '${key}', this)"
+                class="w-full py-1.5 rounded-lg text-xs font-semibold transition-colors ${isUnavail ? 'bg-rose-500 text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'}">
+                ${isUnavail ? 'Libur / Sibuk' : 'Tersedia'}
+              </button>
+            </td>
+          `;
+        }
+        gridRows += `<tr>${cols}</tr>`;
+      }
+
+      openModal(`
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900">Atur Jam Tidak Bersedia</h3>
+            <p class="text-sm text-slate-500">${teacher.name} (${teacher.code}) — Klik sel untuk menandai jam libur/sibuk.</p>
+          </div>
+          <button onclick="closeModal()" class="p-2 rounded-xl hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse">
+            <thead>
+              <tr>
+                <th class="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-100 border border-slate-200">Jam</th>
+                ${activeDays.map(d => `<th class="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-100 border border-slate-200">${DAY_NAMES[d]}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>${gridRows}</tbody>
+          </table>
+        </div>
+        <div class="flex justify-end mt-5">
+          <button onclick="closeModal(); render();" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">Selesai & Simpan</button>
+        </div>
+      `);
+    }
+
+    function toggleUnavailCell(teacherId, slotKey, btnEl) {
+      const teacher = state.teachers.find(t => t.id === teacherId);
+      if (!teacher) return;
+      if (!teacher.unavailable) teacher.unavailable = [];
+      const idx = teacher.unavailable.indexOf(slotKey);
+      if (idx > -1) {
+        teacher.unavailable.splice(idx, 1);
+        btnEl.className = 'w-full py-1.5 rounded-lg text-xs font-semibold transition-colors bg-emerald-50 text-emerald-700 hover:bg-emerald-100';
+        btnEl.textContent = 'Tersedia';
+      } else {
+        teacher.unavailable.push(slotKey);
+        btnEl.className = 'w-full py-1.5 rounded-lg text-xs font-semibold transition-colors bg-rose-500 text-white';
+        btnEl.textContent = 'Libur / Sibuk';
+      }
+      saveState();
+    }
+
+    function addAssignment(e) {
+      e.preventDefault();
+      const teacherId = document.getElementById('inp-asg-teacher').value;
+      const subjectId = document.getElementById('inp-asg-subject').value;
+      const classId = document.getElementById('inp-asg-class').value;
+      const duration = parseInt(document.getElementById('inp-asg-duration').value, 10);
+      const freq = parseInt(document.getElementById('inp-asg-freq').value, 10);
+
+      if (!teacherId || !subjectId || !classId) return;
+      state.assignments.push({ id: uid('a'), teacherId, subjectId, classId, duration, freq });
+      saveState();
+      showToast('Tugas mengajar berhasil ditambahkan.', 'success');
+      render();
+    }
+
+    function deleteAssignment(id) {
+      state.assignments = state.assignments.filter(a => a.id !== id);
+      saveState();
+      showToast('Tugas mengajar dihapus.', 'info');
+      render();
+    }
+
+    function updateSettings() {
+      const dayMode = document.getElementById('set-days').value;
+      const periods = parseInt(document.getElementById('set-periods').value, 10);
+      const brk = parseInt(document.getElementById('set-break').value, 10);
+
+      state.settings.activeDays = dayMode === '6' ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5];
+      state.settings.periodsPerDay = periods;
+      state.settings.breakAfterPeriod = brk;
+      saveState();
+      showToast('Pengaturan slot waktu diperbarui.', 'info');
+      render();
+    }
+
+    // =========================================================================
+    // 7. NAVIGATION & RENDERING
+    // =========================================================================
+    function switchMode(mode) {
+      ui.mode = mode;
+      render();
+    }
+
+    function switchAdminTab(tab) {
+      ui.adminTab = tab;
+      render();
+    }
+
+    function getSubjectColorObj(colorId) {
+      return SUBJECT_COLORS.find(c => c.id === colorId) || SUBJECT_COLORS[0];
+    }
+
+    function renderTimetableGrid(type, targetId) {
+      const { activeDays, periodsPerDay, breakAfterPeriod } = state.settings;
+      let rowsHtml = '';
+
+      for (let p = 1; p <= periodsPerDay; p++) {
+        let colsHtml = `
+          <td class="px-3 py-2.5 text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 whitespace-nowrap text-center">JP ${p}</td>
+          <td class="px-3 py-2.5 text-xs text-slate-500 bg-slate-50 border border-slate-200 whitespace-nowrap text-center">${PERIOD_TIMES[p] || '-'}</td>
+        `;
+
+        for (const d of activeDays) {
+          const slot = state.schedule.find(s =>
+            s.day === d && s.period === p &&
+            (type === 'class' ? s.classId === targetId : s.teacherId === targetId)
+          );
+
+          if (slot) {
+            const subj = state.subjects.find(x => x.id === slot.subjectId);
+            const col = getSubjectColorObj(subj?.color);
+            if (type === 'class') {
+              const teacher = state.teachers.find(x => x.id === slot.teacherId);
+              colsHtml += `
+                <td class="p-1.5 border border-slate-200 align-top">
+                  <div class="p-2 rounded-lg border ${col.bg} ${col.border} h-full">
+                    <div class="text-xs font-bold ${col.text} leading-snug">${subj?.name || '-'}</div>
+                    <div class="text-[11px] text-slate-600 mt-0.5 truncate" title="${teacher?.name || ''}">${teacher?.name || '-'}</div>
+                  </div>
+                </td>
+              `;
+            } else {
+              const cls = state.classes.find(x => x.id === slot.classId);
+              colsHtml += `
+                <td class="p-1.5 border border-slate-200 align-top">
+                  <div class="p-2 rounded-lg border ${col.bg} ${col.border} h-full">
+                    <div class="flex items-center justify-between gap-1">
+                      <span class="text-xs font-bold ${col.text}">Kelas ${cls?.name || '-'}</span>
+                      <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded ${col.badge}">${subj?.code || ''}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-600 mt-0.5 truncate">${subj?.name || '-'}</div>
+                  </div>
+                </td>
+              `;
+            }
+          } else {
+            colsHtml += `<td class="p-2 border border-slate-200 text-center text-xs text-slate-300">-</td>`;
+          }
+        }
+        rowsHtml += `<tr>${colsHtml}</tr>`;
+
+        // Break Row
+        if (breakAfterPeriod && p === breakAfterPeriod && p < periodsPerDay) {
+          rowsHtml += `
+            <tr class="bg-amber-50/80">
+              <td colspan="${activeDays.length + 2}" class="px-4 py-2 text-center text-xs font-bold text-amber-800 border border-amber-200 tracking-wider">
+                ☕ ISTIRAHAT (10:00 - 10:20)
+              </td>
+            </tr>
+          `;
+        }
+      }
+
+      return `
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full border-collapse min-w-[680px]">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700">
+                <th class="px-3 py-3 text-xs font-bold border border-slate-200 w-16">Jam</th>
+                <th class="px-3 py-3 text-xs font-bold border border-slate-200 w-28">Waktu</th>
+                ${activeDays.map(d => `<th class="px-3 py-3 text-xs font-bold border border-slate-200">${DAY_NAMES[d]}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody class="bg-white">${rowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    // --- ADMIN VIEW ---
+    function renderAdminView() {
+      const tabs = [
+        { id: 'master', label: '1. Master Data', icon: 'database' },
+        { id: 'assignments', label: '2. Pembagian Tugas', icon: 'briefcase' },
+        { id: 'generator', label: '3. Generator & Publish', icon: 'cpu' },
+        { id: 'view', label: '4. Lihat & Download', icon: 'download' }
+      ];
+
+      let tabContent = '';
+      if (ui.adminTab === 'master') tabContent = renderMasterTab();
+      else if (ui.adminTab === 'assignments') tabContent = renderAssignmentsTab();
+      else if (ui.adminTab === 'generator') tabContent = renderGeneratorTab();
+      else if (ui.adminTab === 'view') tabContent = renderViewDownloadTab();
+
+      return `
+        <!-- Admin Sub-Navigation -->
+        <div class="flex flex-wrap items-center gap-2 mb-6 bg-white p-2 rounded-2xl border border-slate-200 shadow-sm">
+          ${tabs.map(t => `
+            <button onclick="switchAdminTab('${t.id}')"
+              class="flex-1 min-w-[140px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all ${ui.adminTab === t.id ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'}">
+              <i data-lucide="${t.icon}" class="w-4 h-4"></i>
+              <span>${t.label}</span>
+            </button>
+          `).join('')}
+        </div>
+        ${tabContent}
+      `;
+    }
+
+    function renderMasterTab() {
+      const subTabs = [
+        { id: 'teachers', label: `Data Guru (${state.teachers.length})` },
+        { id: 'classes', label: `Data Kelas (${state.classes.length})` },
+        { id: 'subjects', label: `Mata Pelajaran (${state.subjects.length})` }
+      ];
+
+      let body = '';
+      if (ui.masterSubTab === 'teachers') {
+        body = `
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm h-fit">
+              <h3 class="font-bold text-slate-900 mb-4 flex items-center gap-2"><i data-lucide="user-plus" class="w-4 h-4 text-indigo-600"></i> Tambah Guru</h3>
+              <form onsubmit="addTeacher(event)" class="space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Kode / NIP Singkat</label>
+                  <input id="inp-teacher-code" type="text" required placeholder="Contoh: GR11" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Lengkap & Gelar</label>
+                  <input id="inp-teacher-name" type="text" required placeholder="Contoh: Drs. Bambang Sudjatmiko" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition">Simpan Guru</button>
+              </form>
+            </div>
+            <div class="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <h3 class="font-bold text-slate-900 mb-4">Daftar Guru & Jam Tidak Bersedia</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="border-b border-slate-200 text-xs text-slate-500">
+                      <th class="py-2.5 px-3">Kode</th>
+                      <th class="py-2.5 px-3">Nama Guru</th>
+                      <th class="py-2.5 px-3">Batasan Jam</th>
+                      <th class="py-2.5 px-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100 text-sm">
+                    ${state.teachers.map(t => `
+                      <tr class="hover:bg-slate-50">
+                        <td class="py-3 px-3 font-semibold text-indigo-600">${t.code}</td>
+                        <td class="py-3 px-3 font-medium text-slate-800">${t.name}</td>
+                        <td class="py-3 px-3">
+                          <button onclick="openUnavailabilityModal('${t.id}')" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold ${t.unavailable?.length ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+                            <i data-lucide="calendar-off" class="w-3.5 h-3.5"></i>
+                            ${t.unavailable?.length ? `${t.unavailable.length} Slot Libur` : 'Atur Libur'}
+                          </button>
+                        </td>
+                        <td class="py-3 px-3 text-right">
+                          <button onclick="deleteTeacher('${t.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (ui.masterSubTab === 'classes') {
+        body = `
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm h-fit">
+              <h3 class="font-bold text-slate-900 mb-4 flex items-center gap-2"><i data-lucide="plus-circle" class="w-4 h-4 text-indigo-600"></i> Tambah Kelas</h3>
+              <form onsubmit="addClass(event)" class="space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Kelas</label>
+                  <input id="inp-class-name" type="text" required placeholder="Contoh: X-C" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Tingkat</label>
+                  <input id="inp-class-level" type="text" placeholder="Contoh: Kelas X" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition">Simpan Kelas</button>
+              </form>
+            </div>
+            <div class="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <h3 class="font-bold text-slate-900 mb-4">Daftar Rombongan Belajar (Kelas)</h3>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                ${state.classes.map(c => `
+                  <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
+                    <div>
+                      <div class="font-bold text-slate-900">${c.name}</div>
+                      <div class="text-xs text-slate-500">${c.level}</div>
+                    </div>
+                    <button onclick="deleteClass('${c.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        body = `
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm h-fit">
+              <h3 class="font-bold text-slate-900 mb-4 flex items-center gap-2"><i data-lucide="book-plus" class="w-4 h-4 text-indigo-600"></i> Tambah Mata Pelajaran</h3>
+              <form onsubmit="addSubject(event)" class="space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Kode Mapel</label>
+                  <input id="inp-subj-code" type="text" required placeholder="Contoh: FIS" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Mata Pelajaran</label>
+                  <input id="inp-subj-name" type="text" required placeholder="Contoh: Fisika" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Warna Label</label>
+                  <select id="inp-subj-color" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                    ${SUBJECT_COLORS.map(c => `<option value="${c.id}">${c.label}</option>`).join('')}
+                  </select>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition">Simpan Mapel</button>
+              </form>
+            </div>
+            <div class="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <h3 class="font-bold text-slate-900 mb-4">Daftar Mata Pelajaran</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                ${state.subjects.map(s => {
+                  const col = getSubjectColorObj(s.color);
+                  return `
+                    <div class="p-3.5 rounded-xl border ${col.border} ${col.bg} flex items-center justify-between">
+                      <div class="flex items-center gap-3">
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${col.badge}">${s.code}</span>
+                        <span class="font-semibold text-sm ${col.text}">${s.name}</span>
+                      </div>
+                      <button onclick="deleteSubject('${s.id}')" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-white/60"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="flex flex-wrap gap-2 mb-5">
+          ${subTabs.map(st => `
+            <button onclick="ui.masterSubTab='${st.id}'; render();"
+              class="px-4 py-2 rounded-xl text-sm font-semibold border transition ${ui.masterSubTab === st.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'}">
+              ${st.label}
+            </button>
+          `).join('')}
+        </div>
+        ${body}
+      `;
+    }
+
+    function renderAssignmentsTab() {
+      // Calculate summaries
+      const teacherJP = {};
+      const classJP = {};
+      state.assignments.forEach(a => {
+        const total = a.duration * a.freq;
+        teacherJP[a.teacherId] = (teacherJP[a.teacherId] || 0) + total;
+        classJP[a.classId] = (classJP[a.classId] || 0) + total;
+      });
+      const maxSlots = state.settings.activeDays.length * state.settings.periodsPerDay;
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Form Add Assignment -->
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm h-fit">
+            <h3 class="font-bold text-slate-900 mb-4 flex items-center gap-2">
+              <i data-lucide="plus-square" class="w-4 h-4 text-indigo-600"></i> Tambah Beban Mengajar
+            </h3>
+            <form onsubmit="addAssignment(event)" class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Guru</label>
+                <select id="inp-asg-teacher" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                  ${state.teachers.map(t => `<option value="${t.id}">${t.name} (${t.code})</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Mata Pelajaran</label>
+                <select id="inp-asg-subject" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                  ${state.subjects.map(s => `<option value="${s.id}">${s.name} (${s.code})</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Kelas</label>
+                <select id="inp-asg-class" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                  ${state.classes.map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
+                </select>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">JP / Pertemuan</label>
+                  <select id="inp-asg-duration" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                    <option value="1">1 JP</option>
+                    <option value="2" selected>2 JP (Blok)</option>
+                    <option value="3">3 JP (Blok)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Frekuensi / Minggu</label>
+                  <select id="inp-asg-freq" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                    <option value="1">1x Seminggu</option>
+                    <option value="2">2x Seminggu</option>
+                    <option value="3">3x Seminggu</option>
+                  </select>
+                </div>
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition">Tambahkan Tugas</button>
+            </form>
+
+            <!-- Ringkasan JP Per Kelas -->
+            <div class="mt-6 pt-5 border-t border-slate-200">
+              <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Ringkasan Beban Per Kelas (Maks ${maxSlots} JP)</h4>
+              <div class="space-y-2">
+                ${state.classes.map(c => {
+                  const jp = classJP[c.id] || 0;
+                  const pct = Math.min(100, Math.round((jp / maxSlots) * 100));
+                  return `
+                    <div>
+                      <div class="flex justify-between text-xs font-medium mb-1">
+                        <span>Kelas ${c.name}</span>
+                        <span class="${jp > maxSlots ? 'text-rose-600 font-bold' : 'text-slate-600'}">${jp} / ${maxSlots} JP</span>
+                      </div>
+                      <div class="w-full bg-slate-100 rounded-full h-1.5">
+                        <div class="h-1.5 rounded-full ${jp > maxSlots ? 'bg-rose-500' : 'bg-indigo-500'}" style="width: ${pct}%"></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+
+          <!-- List Assignments & Teacher Summary -->
+          <div class="lg:col-span-2 space-y-6">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <h3 class="font-bold text-slate-900 mb-3">Ringkasan Total JP Per Guru</h3>
+              <div class="flex flex-wrap gap-2">
+                ${state.teachers.map(t => `
+                  <div class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs flex items-center gap-2">
+                    <span class="font-semibold text-slate-700">${t.name.split(',')[0]}</span>
+                    <span class="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700 font-bold">${teacherJP[t.id] || 0} JP</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold text-slate-900">Daftar Pembagian Tugas (${state.assignments.length} Item)</h3>
+              </div>
+              <div class="overflow-x-auto max-h-[460px] overflow-y-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead class="sticky top-0 bg-white">
+                    <tr class="border-b border-slate-200 text-xs text-slate-500">
+                      <th class="py-2 px-3">Kelas</th>
+                      <th class="py-2 px-3">Mata Pelajaran</th>
+                      <th class="py-2 px-3">Guru Pengampu</th>
+                      <th class="py-2 px-3">Pola JP</th>
+                      <th class="py-2 px-3 text-right">Hapus</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100 text-sm">
+                    ${state.assignments.map(a => {
+                      const cls = state.classes.find(c => c.id === a.classId);
+                      const subj = state.subjects.find(s => s.id === a.subjectId);
+                      const t = state.teachers.find(x => x.id === a.teacherId);
+                      const col = getSubjectColorObj(subj?.color);
+                      return `
+                        <tr class="hover:bg-slate-50">
+                          <td class="py-2.5 px-3 font-bold text-slate-800">${cls?.name || '-'}</td>
+                          <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-md text-xs font-semibold ${col.badge}">${subj?.name || '-'}</span></td>
+                          <td class="py-2.5 px-3 text-slate-700">${t?.name || '-'}</td>
+                          <td class="py-2.5 px-3 text-xs font-medium text-slate-600">${a.duration} JP × ${a.freq} = <b>${a.duration * a.freq} JP</b></td>
+                          <td class="py-2.5 px-3 text-right">
+                            <button onclick="deleteAssignment('${a.id}')" class="p-1 text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderGeneratorTab() {
+      const totalJP = state.assignments.reduce((sum, a) => sum + (a.duration * a.freq), 0);
+      const isPublished = state.status === 'published';
+
+      return `
+        <!-- Stats Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500">Total Kelas</div>
+            <div class="text-2xl font-extrabold text-slate-900 mt-1">${state.classes.length}</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500">Total Guru</div>
+            <div class="text-2xl font-extrabold text-slate-900 mt-1">${state.teachers.length}</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500">Total Beban Mengajar</div>
+            <div class="text-2xl font-extrabold text-indigo-600 mt-1">${totalJP} JP</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500">Status Portal Guru</div>
+            <div class="mt-1.5">
+              ${isPublished
+                ? `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> PUBLISHED</span>`
+                : `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700"><i data-lucide="clock" class="w-3.5 h-3.5"></i> DRAFT</span>`
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Settings Card -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <h3 class="font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="sliders" class="w-5 h-5 text-indigo-600"></i> Pengaturan Slot Waktu
+            </h3>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Hari Aktif Sekolah</label>
+              <select id="set-days" onchange="updateSettings()" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+                <option value="5" ${state.settings.activeDays.length === 5 ? 'selected' : ''}>Senin – Jumat (5 Hari)</option>
+                <option value="6" ${state.settings.activeDays.length === 6 ? 'selected' : ''}>Senin – Sabtu (6 Hari)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Jumlah JP Per Hari</label>
+              <select id="set-periods" onchange="updateSettings()" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+                ${[6, 7, 8, 9, 10].map(n => `<option value="${n}" ${state.settings.periodsPerDay === n ? 'selected' : ''}>${n} Jam Pelajaran</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Jam Istirahat (Blok JP tidak memotong)</label>
+              <select id="set-break" onchange="updateSettings()" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+                <option value="0" ${state.settings.breakAfterPeriod === 0 ? 'selected' : ''}>Tanpa Istirahat</option>
+                <option value="3" ${state.settings.breakAfterPeriod === 3 ? 'selected' : ''}>Setelah JP ke-3</option>
+                <option value="4" ${state.settings.breakAfterPeriod === 4 ? 'selected' : ''}>Setelah JP ke-4</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Generator & Publish Action Card -->
+          <div class="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+            <div>
+              <h3 class="font-bold text-slate-900 text-lg flex items-center gap-2">
+                <i data-lucide="sparkles" class="w-5 h-5 text-indigo-600"></i> Mesin Generator Otomatis (Heuristic Backtracking)
+              </h3>
+              <p class="text-sm text-slate-600 mt-1">
+                Algoritma akan menyusun jadwal secara otomatis dengan memenuhi seluruh <b>Hard Constraints</b>: anti-bentrok guru, anti-bentrok kelas, menghormati hari/jam libur guru, serta menjaga blok JP agar tidak terpotong jam istirahat.
+              </p>
+
+              <!-- Action Buttons -->
+              <div class="flex flex-wrap gap-3 mt-6">
+                <button onclick="runTimetableGenerator()" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 text-white font-bold text-sm hover:bg-indigo-700 shadow-md shadow-indigo-200 transition">
+                  <i data-lucide="zap" class="w-4 h-4"></i>
+                  Generate Jadwal Otomatis
+                </button>
+
+                ${!isPublished ? `
+                  <button onclick="togglePublishStatus('published')" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 text-white font-bold text-sm hover:bg-emerald-700 shadow-md shadow-emerald-200 transition ${state.schedule.length === 0 ? 'opacity-50 cursor-not-allowed' : ''}">
+                    <i data-lucide="send" class="w-4 h-4"></i>
+                    Publish ke Portal Guru
+                  </button>
+                ` : `
+                  <button onclick="togglePublishStatus('draft')" class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-500 text-white font-bold text-sm hover:bg-amber-600 transition">
+                    <i data-lucide="lock-open" class="w-4 h-4"></i>
+                    Tarik ke Mode Draft
+                  </button>
+                `}
+
+                ${state.schedule.length > 0 ? `
+                  <button onclick="switchAdminTab('view')" class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-slate-100 text-slate-700 font-semibold text-sm hover:bg-slate-200 transition">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                    Lihat & Download Jadwal
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- Log Output -->
+            <div class="mt-6 pt-5 border-t border-slate-200">
+              <div class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Log Hasil Generate Terakhir</div>
+              ${state.lastGenerateLog ? `
+                <div class="p-4 rounded-xl border ${state.lastGenerateLog.success ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'}">
+                  <div class="flex items-center gap-2 font-bold text-sm">
+                    <i data-lucide="${state.lastGenerateLog.success ? 'check-circle-2' : 'x-circle'}" class="w-4 h-4"></i>
+                    <span>${state.lastGenerateLog.message}</span>
+                  </div>
+                  ${state.lastGenerateLog.details ? `
+                    <ul class="list-disc list-inside text-xs mt-2 space-y-1">
+                      ${state.lastGenerateLog.details.map(d => `<li>${d}</li>`).join('')}
+                    </ul>
+                  ` : `<div class="text-xs mt-1 opacity-80">Waktu generate: ${state.lastGeneratedAt}</div>`}
+                </div>
+              ` : `
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                  Belum ada jadwal yang di-generate. Klik tombol <b>"Generate Jadwal Otomatis"</b> di atas untuk memulai.
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderViewDownloadTab() {
+      if (state.schedule.length === 0) {
+        return `
+          <div class="bg-white p-12 rounded-2xl border border-slate-200 text-center">
+            <div class="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-4">
+              <i data-lucide="calendar-x" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-900">Jadwal Belum Tersedia</h3>
+            <p class="text-sm text-slate-500 mt-1 mb-5">Silakan generate jadwal otomatis terlebih dahulu pada tab Generator.</p>
+            <button onclick="switchAdminTab('generator')" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">Ke Halaman Generator</button>
+          </div>
+        `;
+      }
+
+      const isClassView = ui.viewSubTab === 'class';
+      const currentFilter = isClassView ? ui.selectedClassFilter : ui.selectedTeacherFilter;
+      const list = isClassView ? state.classes : state.teachers;
+      const filteredList = currentFilter === 'all' ? list : list.filter(x => x.id === currentFilter);
+
+      return `
+        <!-- Toolbar -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm mb-6 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-2">
+            <button onclick="ui.viewSubTab='class'; render();" class="px-4 py-2 rounded-xl text-sm font-semibold transition ${isClassView ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+              Jadwal Per Kelas
+            </button>
+            <button onclick="ui.viewSubTab='teacher'; render();" class="px-4 py-2 rounded-xl text-sm font-semibold transition ${!isClassView ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+              Jadwal Per Guru
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <select onchange="${isClassView ? 'ui.selectedClassFilter=this.value' : 'ui.selectedTeacherFilter=this.value'}; render();"
+              class="px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white">
+              <option value="all" ${currentFilter === 'all' ? 'selected' : ''}>Tampilkan Semua ${isClassView ? 'Kelas' : 'Guru'}</option>
+              ${list.map(item => `<option value="${item.id}" ${currentFilter === item.id ? 'selected' : ''}>${isClassView ? 'Kelas ' + item.name : item.name}</option>`).join('')}
+            </select>
+
+            <button onclick="exportPDF('${isClassView ? 'class' : 'teacher'}', '${currentFilter}')" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 transition">
+              <i data-lucide="file-text" class="w-4 h-4"></i>
+              <span>${currentFilter === 'all' ? 'PDF Batch (Semua)' : 'Download PDF'}</span>
+            </button>
+
+            <button onclick="exportExcel('${isClassView ? 'class' : 'teacher'}')" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+              <span>Excel (.xlsx)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Timetable Cards -->
+        <div class="space-y-6">
+          ${filteredList.map(item => `
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <h3 class="text-base font-bold text-slate-900">
+                    ${isClassView ? `Jadwal Pelajaran Kelas ${item.name}` : `Jadwal Mengajar: ${item.name}`}
+                  </h3>
+                  <p class="text-xs text-slate-500">${state.schoolName} — ${state.academicYear}</p>
+                </div>
+                <button onclick="exportPDF('${isClassView ? 'class' : 'teacher'}', '${item.id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-700 text-xs font-semibold transition">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh PDF Satuan
+                </button>
+              </div>
+              ${renderTimetableGrid(isClassView ? 'class' : 'teacher', item.id)}
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // --- TEACHER PORTAL VIEW (READ-ONLY) ---
+    function renderTeacherPortalView() {
+      const teacher = state.teachers.find(t => t.id === ui.portalTeacherId) || state.teachers[0];
+      if (!teacher) {
+        return `<div class="p-8 bg-white rounded-2xl text-center text-slate-500">Belum ada data guru.</div>`;
+      }
+
+      // Selector Bar (Simulasi Login Guru)
+      const selectorBar = `
+        <div class="bg-indigo-900 text-white p-6 rounded-2xl shadow-md mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+              <i data-lucide="graduation-cap" class="w-7 h-7 text-indigo-200"></i>
+            </div>
+            <div>
+              <div class="text-xs font-semibold text-indigo-300 uppercase tracking-wider">Portal Guru (Read-Only Otomatis)</div>
+              <h2 class="text-xl font-bold mt-0.5">Selamat Datang, ${teacher.name}</h2>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 bg-white/10 p-2 rounded-xl border border-white/15">
+            <span class="text-xs text-indigo-200 pl-2">Simulasi Login:</span>
+            <select onchange="ui.portalTeacherId=this.value; render();" class="bg-white text-slate-900 text-sm font-semibold px-3 py-1.5 rounded-lg outline-none">
+              ${state.teachers.map(t => `<option value="${t.id}" ${t.id === teacher.id ? 'selected' : ''}>${t.name} (${t.code})</option>`).join('')}
+            </select>
+          </div>
+        </div>
+      `;
+
+      // Check Published Status
+      if (state.status !== 'published' || state.schedule.length === 0) {
+        return `
+          ${selectorBar}
+          <div class="bg-white p-12 rounded-2xl border border-amber-200 shadow-sm text-center max-w-2xl mx-auto">
+            <div class="w-16 h-16 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-4">
+              <i data-lucide="clock" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-lg font-bold text-slate-900">Jadwal Sedang Dalam Penyusunan Admin</h3>
+            <p class="text-sm text-slate-600 mt-2">
+              Jadwal pelajaran belum dipublikasikan oleh Kurikulum/Admin. Begitu Admin menekan tombol <b>Publish Jadwal</b>, jadwal mengajar Anda akan otomatis muncul di halaman ini tanpa perlu input manual.
+            </p>
+            <button onclick="switchMode('admin'); switchAdminTab('generator');" class="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i> Kembali ke Mode Admin untuk Publish
+            </button>
+          </div>
+        `;
+      }
+
+      // Teacher Stats
+      const mySlots = state.schedule.filter(s => s.teacherId === teacher.id);
+      const uniqueClasses = new Set(mySlots.map(s => s.classId));
+      // Today's day (JS: 0=Sun, 1=Mon...6=Sat)
+      const jsDay = new Date().getDay();
+      const todayDayNum = (jsDay >= 1 && jsDay <= 6) ? jsDay : 1;
+      const todaySlots = mySlots.filter(s => s.day === todayDayNum).sort((a, b) => a.period - b.period);
+
+      return `
+        ${selectorBar}
+
+        <!-- Summary Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+            <div class="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><i data-lucide="clock" class="w-6 h-6"></i></div>
+            <div>
+              <div class="text-xs font-semibold text-slate-500">Total Beban Mengajar</div>
+              <div class="text-2xl font-extrabold text-slate-900">${mySlots.length} JP / Minggu</div>
+            </div>
+          </div>
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+            <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i data-lucide="users" class="w-6 h-6"></i></div>
+            <div>
+              <div class="text-xs font-semibold text-slate-500">Jumlah Kelas Diampu</div>
+              <div class="text-2xl font-extrabold text-slate-900">${uniqueClasses.size} Kelas</div>
+            </div>
+          </div>
+          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+            <div class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i data-lucide="calendar-check" class="w-6 h-6"></i></div>
+            <div>
+              <div class="text-xs font-semibold text-slate-500">Jadwal Hari ${DAY_NAMES[todayDayNum]}</div>
+              <div class="text-2xl font-extrabold text-slate-900">${todaySlots.length} JP</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Personal Timetable -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <div>
+              <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="calendar" class="w-5 h-5 text-indigo-600"></i> Jadwal Mengajar Pribadi
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">Tersinkronisasi otomatis dari Admin Kurikulum (Read-Only).</p>
+            </div>
+            <button onclick="exportPDF('teacher', '${teacher.id}')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 shadow-sm transition">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              Download PDF Jadwal Saya
+            </button>
+          </div>
+          ${renderTimetableGrid('teacher', teacher.id)}
+        </div>
+      `;
+    }
+
+    // --- MAIN RENDER ---
+    function render() {
+      // Update Topbar Buttons
+      const btnAdmin = document.getElementById('btn-mode-admin');
+      const btnTeacher = document.getElementById('btn-mode-teacher');
+      if (ui.mode === 'admin') {
+        btnAdmin.className = 'flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-all bg-white text-indigo-600 shadow-sm';
+        btnTeacher.className = 'flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-all text-slate-600 hover:text-slate-900';
+      } else {
+        btnTeacher.className = 'flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-all bg-white text-indigo-600 shadow-sm';
+        btnAdmin.className = 'flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-all text-slate-600 hover:text-slate-900';
+      }
+
+      // Global Status Badge
+      const badge = document.getElementById('global-status-badge');
+      if (state.status === 'published') {
+        badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700';
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Published`;
+      } else {
+        badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700';
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> Draft`;
+      }
+
+      // Render Body
+      const root = document.getElementById('app-root');
+      root.innerHTML = ui.mode === 'admin' ? renderAdminView() : renderTeacherPortalView();
+      lucide.createIcons();
+    }
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', () => {
+      render();
+    });
+  </script>
+</body>
+</html>

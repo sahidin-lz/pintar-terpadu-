@@ -192,6 +192,25 @@ function registerApiRoutes() {
     res.json({ deleted: true, counts: store.getSystemCounts() });
   });
 
+  app.post('/api/jadwal/publish-timetable', (req, res) => {
+    const { schedules, scopeGender, scopeKategori, replaceScope } = req.body || {};
+    if (!Array.isArray(schedules) || schedules.length === 0) {
+      return res.status(400).json({ error: 'Daftar jadwal yang akan dipublish tidak boleh kosong.' });
+    }
+    const result = store.publishGeneratedTimetable({
+      schedules,
+      scopeGender,
+      scopeKategori,
+      replaceScope: replaceScope !== false,
+    });
+    res.json({
+      ok: true,
+      ...result,
+      counts: store.getSystemCounts(),
+      quota: store.getQuotaMetrics(),
+    });
+  });
+
   // KELOLA & PINDAH KELAS SISWA (KOREKSI DATA OLEH GURU / ADMIN)
   app.get('/api/students', (req, res) => {
     const gender = req.query.gender ? String(req.query.gender) : undefined;
@@ -1151,10 +1170,17 @@ async function startServer() {
   // ==============================================================
   // VITE / STATIC SERVING
   // ==============================================================
-  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
+  const isDevLifecycle =
+    process.env.npm_lifecycle_event === 'dev' || process.env.NODE_ENV === 'development';
+  const isProd =
+    !isDevLifecycle &&
+    (process.env.NODE_ENV === 'production' ||
+      process.env.npm_lifecycle_event === 'start' ||
+      Boolean(process.env.K_SERVICE));
   const distPath = path.resolve(process.cwd(), 'dist');
+  const distIndexHtml = path.join(distPath, 'index.html');
 
-  if (!isProd || !fs.existsSync(distPath)) {
+  if (!isProd || !fs.existsSync(distIndexHtml)) {
     const vitePkg = 'vite';
     const { createServer: createViteServer } = await import(/* @vite-ignore */ vitePkg);
     const vite = await createViteServer({
@@ -1165,7 +1191,11 @@ async function startServer() {
   } else {
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      if (fs.existsSync(distIndexHtml)) {
+        res.sendFile(distIndexHtml);
+      } else {
+        res.status(503).send('Aplikasi sedang memuat ulang build, silakan muat ulang halaman.');
+      }
     });
   }
 
