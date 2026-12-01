@@ -92,6 +92,12 @@ export interface DatabaseSchema {
     labkomBroadcastTemplate?: string;
     labkomTelegramToken?: string;
     labkomTelegramChatId?: string;
+    customClasses?: Array<{
+      nama: string;
+      gender: Gender;
+      kategori: 'Akademik' | 'Al-Quran';
+      waliKelas?: string;
+    }>;
   };
 }
 
@@ -1079,6 +1085,27 @@ class PintarStore {
       kelompokQuranBinaan: nextKelompokQuran,
     };
     this.db.teachers[idx] = nextRec;
+
+    // Cascade name rename across schedules, students, rooms, and customClasses if teacher's name changed
+    if (normalizeStr(prev.nama) !== normalizeStr(nextNama)) {
+      for (const sc of this.db.schedules) {
+        if (sc.guru && matchTeacherName(sc.guru, prev.nama)) {
+          sc.guru = nextNama;
+        }
+      }
+      for (const st of this.db.students) {
+        if (st.waliKelas && matchTeacherName(st.waliKelas, prev.nama)) st.waliKelas = nextNama;
+        if (st.musyrif && matchTeacherName(st.musyrif, prev.nama)) st.musyrif = nextNama;
+        if (st.pengampuQuran && matchTeacherName(st.pengampuQuran, prev.nama)) st.pengampuQuran = nextNama;
+        if (st.guruWali && matchTeacherName(st.guruWali, prev.nama)) st.guruWali = nextNama;
+      }
+      for (const rm of this.db.rooms) {
+        if (rm.musyrif && matchTeacherName(rm.musyrif, prev.nama)) rm.musyrif = nextNama;
+      }
+      for (const cc of this.db.settings.customClasses || []) {
+        if (cc.waliKelas && matchTeacherName(cc.waliKelas, prev.nama)) cc.waliKelas = nextNama;
+      }
+    }
 
     // Unlink student / room references if a role was removed from this teacher
     if (!hasWaliKelasRole) {
@@ -2589,14 +2616,299 @@ class PintarStore {
     if (isBuiltInSuperAdminId(id)) {
       return { deleted: false, error: 'Akun Admin Super utama tidak dapat dihapus.' };
     }
-    const before = this.db.teachers.length;
-    this.db.teachers = this.db.teachers.filter((t) => t.id !== id);
-    if (this.db.teachers.length !== before) {
-      this.batchedWrites++;
-      this.persist();
-      return { deleted: true };
+    const target = this.db.teachers.find((t) => t.id === id);
+    if (!target) {
+      return { deleted: false, error: 'Akun tidak ditemukan.' };
     }
-    return { deleted: false, error: 'Akun tidak ditemukan.' };
+    const targetName = target.nama;
+    this.db.teachers = this.db.teachers.filter((t) => t.id !== id);
+    // Clean up schedules & student/room references so reconcileDatabaseRelations does not recreate the deleted teacher
+    this.db.schedules = this.db.schedules.filter((sc) => !matchTeacherName(sc.guru, targetName));
+    for (const st of this.db.students) {
+      if (st.waliKelas && matchTeacherName(st.waliKelas, targetName)) st.waliKelas = '';
+      if (st.musyrif && matchTeacherName(st.musyrif, targetName)) st.musyrif = '';
+      if (st.pengampuQuran && matchTeacherName(st.pengampuQuran, targetName)) st.pengampuQuran = '';
+      if (st.guruWali && matchTeacherName(st.guruWali, targetName)) st.guruWali = '';
+    }
+    for (const rm of this.db.rooms) {
+      if (rm.musyrif && matchTeacherName(rm.musyrif, targetName)) rm.musyrif = '';
+    }
+    for (const cc of this.db.settings.customClasses || []) {
+      if (cc.waliKelas && matchTeacherName(cc.waliKelas, targetName)) cc.waliKelas = undefined;
+    }
+    this.batchedWrites++;
+    this.persist();
+    return { deleted: true };
+  }
+
+  public addMasterClass(payload: {
+    nama: string;
+    gender: Gender;
+    kategori?: 'Akademik' | 'Al-Quran';
+    waliKelas?: string;
+  }): { ok: boolean; error?: string; kelas?: string } {
+    const cleanNama = (payload.nama || '').trim().toUpperCase();
+    if (!cleanNama || cleanNama === '-') {
+      return { ok: false, error: 'Nama kelas / kelompok wajib diisi.' };
+    }
+    const gender: Gender = payload.gender === 'Putri' ? 'Putri' : 'Putra';
+    const kategori: 'Akademik' | 'Al-Quran' =
+      payload.kategori === 'Al-Quran' ? 'Al-Quran' : 'Akademik';
+    const cleanWali = cleanTeacherDisplayName(payload.waliKelas || '');
+
+    if (!Array.isArray(this.db.settings.customClasses)) {
+      this.db.settings.customClasses = [];
+    }
+    const existingIdx = this.db.settings.customClasses.findIndex(
+      (c) => c.nama.toUpperCase() === cleanNama && c.kategori === kategori
+    );
+    if (existingIdx >= 0) {
+      this.db.settings.customClasses[existingIdx] = {
+        nama: cleanNama,
+        gender,
+        kategori,
+        waliKelas: cleanWali || this.db.settings.customClasses[existingIdx].waliKelas,
+      };
+    } else {
+      this.db.settings.customClasses.push({
+        nama: cleanNama,
+        gender,
+        kategori,
+        waliKelas: cleanWali || undefined,
+      });
+    }
+
+    if (cleanWali) {
+      const t = this.db.teachers.find(
+        (x) => x.id !== SUPER_ADMIN_ID && matchTeacherName(x.nama, cleanWali)
+      );
+      if (t) {
+        if (kategori === 'Al-Quran') {
+          const curKlp = new Set(t.kelompokQuranBinaan || []);
+          curKlp.add(cleanNama);
+          t.kelompokQuranBinaan = Array.from(curKlp);
+          const roles = new Set<UserRole>([t.peran, ...(t.peranTambahan || [])]);
+          roles.add('Pengampu Al-Quran');
+          const arr = Array.from(roles);
+          t.peran = arr[0];
+          t.peranTambahan = arr.slice(1);
+          t.jabatan = roleToJabatan(t.peran, t.peranTambahan);
+        } else {
+          t.waliKelasOf = cleanNama;
+          const roles = new Set<UserRole>([t.peran, ...(t.peranTambahan || [])]);
+          roles.add('Wali Kelas');
+          const arr = Array.from(roles);
+          t.peran = arr[0];
+          t.peranTambahan = arr.slice(1);
+          t.jabatan = roleToJabatan(t.peran, t.peranTambahan);
+        }
+      }
+      for (const st of this.db.students) {
+        if (kategori === 'Al-Quran' && st.kelompokQuran.toUpperCase() === cleanNama) {
+          st.pengampuQuran = cleanWali;
+        } else if (kategori === 'Akademik' && st.kelas.toUpperCase() === cleanNama) {
+          st.waliKelas = cleanWali;
+        }
+      }
+    }
+
+    this.batchedWrites++;
+    this.persist();
+    return { ok: true, kelas: cleanNama };
+  }
+
+  public updateMasterClass(payload: {
+    oldNama: string;
+    newNama: string;
+    gender: Gender;
+    kategori?: 'Akademik' | 'Al-Quran';
+    waliKelas?: string;
+  }): { ok: boolean; error?: string; kelas?: string } {
+    const cleanOld = (payload.oldNama || '').trim().toUpperCase();
+    const cleanNew = (payload.newNama || '').trim().toUpperCase();
+    if (!cleanOld || !cleanNew) {
+      return { ok: false, error: 'Nama kelas lama dan baru wajib diisi.' };
+    }
+    const gender: Gender = payload.gender === 'Putri' ? 'Putri' : 'Putra';
+    const kategori: 'Akademik' | 'Al-Quran' =
+      payload.kategori === 'Al-Quran' ? 'Al-Quran' : 'Akademik';
+    const cleanWali =
+      payload.waliKelas !== undefined ? cleanTeacherDisplayName(payload.waliKelas) : undefined;
+
+    if (!Array.isArray(this.db.settings.customClasses)) {
+      this.db.settings.customClasses = [];
+    }
+    const ccIdx = this.db.settings.customClasses.findIndex(
+      (c) => c.nama.toUpperCase() === cleanOld
+    );
+    if (ccIdx >= 0) {
+      this.db.settings.customClasses[ccIdx] = {
+        nama: cleanNew,
+        gender,
+        kategori,
+        waliKelas:
+          cleanWali !== undefined
+            ? cleanWali || undefined
+            : this.db.settings.customClasses[ccIdx].waliKelas,
+      };
+    } else {
+      this.db.settings.customClasses.push({
+        nama: cleanNew,
+        gender,
+        kategori,
+        waliKelas: cleanWali || undefined,
+      });
+    }
+
+    // Update schedules matching oldNama
+    for (const sc of this.db.schedules) {
+      const scKat = isQuranScheduleItem(sc) ? 'Al-Quran' : 'Akademik';
+      if (sc.kelas.trim().toUpperCase() === cleanOld && scKat === kategori) {
+        sc.kelas = cleanNew;
+        sc.gender = gender;
+      }
+    }
+
+    // Update students matching oldNama
+    for (const st of this.db.students) {
+      if (kategori === 'Al-Quran') {
+        if ((st.kelompokQuran || '').trim().toUpperCase() === cleanOld) {
+          st.kelompokQuran = cleanNew;
+          if (cleanWali !== undefined) st.pengampuQuran = cleanWali;
+        }
+      } else {
+        if ((st.kelas || '').trim().toUpperCase() === cleanOld) {
+          st.kelas = cleanNew;
+          st.gender = gender;
+          if (cleanWali !== undefined) st.waliKelas = cleanWali;
+        }
+      }
+    }
+
+    // Update teachers waliKelasOf / kelompokQuranBinaan
+    for (const t of this.db.teachers) {
+      if (t.id === SUPER_ADMIN_ID) continue;
+      if (kategori === 'Al-Quran') {
+        if (Array.isArray(t.kelompokQuranBinaan)) {
+          t.kelompokQuranBinaan = t.kelompokQuranBinaan.map((k) =>
+            k.trim().toUpperCase() === cleanOld ? cleanNew : k
+          );
+        }
+      } else {
+        if (t.waliKelasOf) {
+          const parts = t.waliKelasOf
+            .split(/[;,]/)
+            .map((p) => p.trim())
+            .filter(Boolean)
+            .map((p) => (p.toUpperCase() === cleanOld ? cleanNew : p));
+          t.waliKelasOf = parts.join(', ');
+        }
+      }
+    }
+
+    if (cleanWali !== undefined) {
+      // Unlink old waliKelas for this class if changed
+      for (const t of this.db.teachers) {
+        if (t.id === SUPER_ADMIN_ID) continue;
+        if (kategori === 'Akademik' && t.waliKelasOf) {
+          const parts = t.waliKelasOf
+            .split(/[;,]/)
+            .map((p) => p.trim())
+            .filter(Boolean);
+          if (parts.some((p) => p.toUpperCase() === cleanNew) && (!cleanWali || !matchTeacherName(t.nama, cleanWali))) {
+            const rem = parts.filter((p) => p.toUpperCase() !== cleanNew);
+            t.waliKelasOf = rem.length > 0 ? rem.join(', ') : undefined;
+          }
+        }
+      }
+      if (cleanWali) {
+        const targetT = this.db.teachers.find(
+          (t) => t.id !== SUPER_ADMIN_ID && matchTeacherName(t.nama, cleanWali)
+        );
+        if (targetT) {
+          if (kategori === 'Akademik') {
+            targetT.waliKelasOf = cleanNew;
+            const roles = new Set<UserRole>([targetT.peran, ...(targetT.peranTambahan || [])]);
+            roles.add('Wali Kelas');
+            const arr = Array.from(roles);
+            targetT.peran = arr[0];
+            targetT.peranTambahan = arr.slice(1);
+            targetT.jabatan = roleToJabatan(targetT.peran, targetT.peranTambahan);
+          } else {
+            const klpSet = new Set(targetT.kelompokQuranBinaan || []);
+            klpSet.add(cleanNew);
+            targetT.kelompokQuranBinaan = Array.from(klpSet);
+          }
+        }
+      }
+    }
+
+    this.batchedWrites++;
+    this.persist();
+    return { ok: true, kelas: cleanNew };
+  }
+
+  public deleteMasterClass(payload: {
+    nama: string;
+    kategori?: 'Akademik' | 'Al-Quran';
+    deleteSchedules?: boolean;
+  }): { ok: boolean; deletedSchedules: number; detachedStudents: number } {
+    const cleanNama = (payload.nama || '').trim().toUpperCase();
+    const kategori: 'Akademik' | 'Al-Quran' =
+      payload.kategori === 'Al-Quran' ? 'Al-Quran' : 'Akademik';
+    const shouldDeleteSchedules = payload.deleteSchedules !== false;
+
+    if (Array.isArray(this.db.settings.customClasses)) {
+      this.db.settings.customClasses = this.db.settings.customClasses.filter(
+        (c) => !(c.nama.toUpperCase() === cleanNama && c.kategori === kategori)
+      );
+    }
+
+    let deletedSchedules = 0;
+    if (shouldDeleteSchedules) {
+      const before = this.db.schedules.length;
+      this.db.schedules = this.db.schedules.filter((sc) => {
+        const scKat = isQuranScheduleItem(sc) ? 'Al-Quran' : 'Akademik';
+        return !(sc.kelas.trim().toUpperCase() === cleanNama && scKat === kategori);
+      });
+      deletedSchedules = before - this.db.schedules.length;
+    }
+
+    let detachedStudents = 0;
+    for (const st of this.db.students) {
+      if (kategori === 'Al-Quran') {
+        if ((st.kelompokQuran || '').trim().toUpperCase() === cleanNama) {
+          st.kelompokQuran = '-';
+          st.pengampuQuran = '';
+          detachedStudents++;
+        }
+      } else {
+        if ((st.kelas || '').trim().toUpperCase() === cleanNama) {
+          st.kelas = 'BELUM ADA KELAS';
+          st.waliKelas = '';
+          detachedStudents++;
+        }
+      }
+    }
+
+    for (const t of this.db.teachers) {
+      if (t.id === SUPER_ADMIN_ID) continue;
+      if (kategori === 'Al-Quran' && Array.isArray(t.kelompokQuranBinaan)) {
+        t.kelompokQuranBinaan = t.kelompokQuranBinaan.filter(
+          (k) => k.trim().toUpperCase() !== cleanNama
+        );
+      } else if (kategori === 'Akademik' && t.waliKelasOf) {
+        const rem = t.waliKelasOf
+          .split(/[;,]/)
+          .map((p) => p.trim())
+          .filter((p) => Boolean(p) && p.toUpperCase() !== cleanNama);
+        t.waliKelasOf = rem.length > 0 ? rem.join(', ') : undefined;
+      }
+    }
+
+    this.batchedWrites++;
+    this.persist();
+    return { ok: true, deletedSchedules, detachedStudents };
   }
 
   public addRuanganUjian(namaRuang: string): string[] {
@@ -5341,10 +5653,22 @@ class PintarStore {
     const studentsScope = this.db.students.filter((s) => matchW(s.gender));
     const roomsScope = this.db.rooms.filter((r) => matchW(r.gender));
     const schedulesScope = this.db.schedules.filter((s) => matchW(s.gender));
+    const customClassesScope = (this.db.settings.customClasses || []).filter((c) => matchW(c.gender));
 
     const akademikKelas = Array.from(
-      new Set(studentsScope.map((s) => s.kelas.toUpperCase()).filter((k) => k && k !== '-'))
-    ).sort();
+      new Set([
+        ...studentsScope
+          .map((s) => s.kelas.toUpperCase())
+          .filter((k) => k && k !== '-' && k !== 'BELUM ADA KELAS'),
+        ...schedulesScope
+          .filter((s) => s.kategori !== 'Al-Quran' && !isQuranScheduleItem(s))
+          .map((s) => s.kelas.toUpperCase())
+          .filter((k) => k && k !== '-'),
+        ...customClassesScope
+          .filter((c) => c.kategori === 'Akademik')
+          .map((c) => c.nama.toUpperCase()),
+      ])
+    ).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
     const akademikMapel = Array.from(
       new Set(
         schedulesScope
@@ -5355,8 +5679,17 @@ class PintarStore {
     const asramaKamar = Array.from(new Set(roomsScope.map((r) => r.kamar.toUpperCase()).filter(Boolean))).sort();
     const asramaMusyrif = Array.from(new Set(roomsScope.map((r) => r.musyrif.toUpperCase()).filter(Boolean))).sort();
     const alquranKelompok = Array.from(
-      new Set(studentsScope.map((s) => s.kelompokQuran.toUpperCase()).filter((k) => k && k !== '-'))
-    ).sort();
+      new Set([
+        ...studentsScope.map((s) => s.kelompokQuran.toUpperCase()).filter((k) => k && k !== '-'),
+        ...schedulesScope
+          .filter((s) => s.kategori === 'Al-Quran' || isQuranScheduleItem(s))
+          .map((s) => s.kelas.toUpperCase())
+          .filter((k) => k && k !== '-'),
+        ...customClassesScope
+          .filter((c) => c.kategori === 'Al-Quran')
+          .map((c) => c.nama.toUpperCase()),
+      ])
+    ).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
     const ruanganUjian =
       wilayah === 'Semua'
         ? this.db.ruanganUjian

@@ -1,11 +1,21 @@
 import type {
-  BootstrapPayload,
+  DashboardStats,
+  ReportOptions,
   ReportOptionsScope,
   RoomMapping,
   ScheduleItem,
   Student,
+  SystemCounts,
   TeacherPublic,
 } from '../types';
+
+export interface InstantBootstrapPayload {
+  teachers: TeacherPublic[];
+  rooms: RoomMapping[];
+  options: ReportOptions;
+  stats: DashboardStats;
+  counts: SystemCounts;
+}
 
 const SESSION_USER_KEY = 'pintar_unlocked_teacher_v1';
 const LAST_MODULE_KEY = 'pintar_last_module_v1';
@@ -291,7 +301,7 @@ export function getLocalMirrorSnapshot(): Record<string, unknown> | null {
   }
 }
 
-export function buildInstantBootstrapFromMirror(): BootstrapPayload | null {
+export function buildInstantBootstrapFromMirror(): InstantBootstrapPayload | null {
   const snap = getLocalMirrorSnapshot();
   if (!snap) return null;
   try {

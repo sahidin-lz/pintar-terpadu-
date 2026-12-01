@@ -2759,4 +2759,279 @@ export function downloadPimpinanMasterPdf(report: PimpinanExecutiveReport, pimpi
   return filename;
 }
 
+/**
+ * 9. 1-Page Wall Poster Timetable PDF (Semua Kelas & Semua Hari dalam 1 Halaman Penuh — Siap Tempel)
+ */
+export function downloadOnePageMasterTimetablePdf(params: {
+  schedules: ScheduleItem[];
+  classes: Array<{ kelas: string; gender: Gender; waliKelas?: string }>;
+  wilayahLabel?: string;
+  kategoriLabel?: string;
+}): string {
+  const {
+    schedules,
+    classes,
+    wilayahLabel = 'Semua Wilayah (Putra & Putri)',
+    kategoriLabel = 'Jadwal KBM Akademik & Al-Qur\'an',
+  } = params;
+
+  // Use A3 Landscape (420mm x 297mm) so all classes and Mon-Sat JP slots fit on strictly 1 page with crisp readability
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' });
+  const pageWidth = doc.internal.pageSize.getWidth(); // 420
+  const pageHeight = doc.internal.pageSize.getHeight(); // 297
+  const marginX = 8;
+
+  // Top Banner Header (compact 18mm height)
+  doc.setFillColor(15, 118, 110); // Teal-700
+  doc.roundedRect(marginX, 6, pageWidth - marginX * 2, 15, 2, 2, 'F');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.setTextColor(255, 255, 255);
+  doc.text(
+    `TIME TABLE UTAMA SELURUH KELAS (1 HALAMAN PENUH — SIAP TEMPEL) · ${kategoriLabel.toUpperCase()}`,
+    pageWidth / 2,
+    12.5,
+    { align: 'center' }
+  );
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(204, 251, 241);
+  doc.text(
+    `SIM PINTAR BOARDING SCHOOL · ${wilayahLabel} · Total Kelas: ${classes.length} Rombel · Total Sesi: ${schedules.length} Slot · Dicetak: ${formatTanggalIndo(getTodayDateStr())}`,
+    pageWidth / 2,
+    18,
+    { align: 'center' }
+  );
+
+  const DAYS_SPEC: Array<{
+    hari: string;
+    short: string;
+    maxJp: number;
+    rgb: [number, number, number];
+    lightRgb: [number, number, number];
+  }> = [
+    { hari: 'SENIN', short: 'SENIN', maxJp: 9, rgb: [5, 150, 105], lightRgb: [209, 250, 229] },
+    { hari: 'SELASA', short: 'SELASA', maxJp: 9, rgb: [2, 132, 199], lightRgb: [224, 242, 254] },
+    { hari: 'RABU', short: 'RABU', maxJp: 9, rgb: [79, 70, 229], lightRgb: [224, 231, 255] },
+    { hari: 'KAMIS', short: 'KAMIS', maxJp: 9, rgb: [124, 58, 237], lightRgb: [237, 233, 254] },
+    { hari: 'JUMAT', short: 'JUMAT', maxJp: 6, rgb: [13, 148, 136], lightRgb: [204, 251, 241] },
+    { hari: 'SABTU', short: 'SABTU', maxJp: 4, rgb: [217, 119, 6], lightRgb: [254, 243, 199] },
+  ];
+
+  // Subject pastel color palette for cells
+  const SUBJECT_PALETTE: Array<{ bg: [number, number, number]; text: [number, number, number] }> = [
+    { bg: [224, 242, 254], text: [12, 74, 110] }, // Sky
+    { bg: [209, 250, 229], text: [6, 78, 59] }, // Emerald
+    { bg: [237, 233, 254], text: [76, 29, 149] }, // Violet
+    { bg: [254, 243, 199], text: [120, 53, 15] }, // Amber
+    { bg: [255, 228, 230], text: [136, 19, 55] }, // Rose
+    { bg: [224, 231, 255], text: [49, 46, 129] }, // Indigo
+    { bg: [204, 251, 241], text: [19, 78, 74] }, // Teal
+    { bg: [252, 231, 243], text: [131, 24, 67] }, // Pink
+    { bg: [236, 252, 203], text: [54, 83, 20] }, // Lime
+    { bg: [255, 237, 213], text: [124, 45, 18] }, // Orange
+  ];
+
+  const hashSubjectColor = (mapel: string) => {
+    const clean = (mapel || '').trim().toUpperCase();
+    if (!clean) return null;
+    let h = 0;
+    for (let i = 0; i < clean.length; i++) {
+      h = (h * 31 + clean.charCodeAt(i)) >>> 0;
+    }
+    return SUBJECT_PALETTE[h % SUBJECT_PALETTE.length];
+  };
+
+  const parseJpRange = (jamKe: string, maxJp: number): number[] => {
+    const raw = (jamKe || '').trim();
+    if (!raw) return [];
+    const parts = raw
+      .split(/[-–,]/)
+      .map((p) => Number.parseInt(p.replace(/[^\d]/g, ''), 10))
+      .filter((n) => Number.isFinite(n));
+    if (parts.length === 0) return [1];
+    if (parts.length === 1) return [Math.min(maxJp, Math.max(1, parts[0]))];
+    const start = Math.max(1, Math.min(parts[0], parts[1]));
+    const end = Math.min(maxJp, Math.max(parts[0], parts[1]));
+    const res: number[] = [];
+    for (let i = start; i <= end; i++) res.push(i);
+    return res;
+  };
+
+  const shortenTeacher = (guru: string): string => {
+    const clean = (guru || '')
+      .replace(/\(\s*ADMIN\s+SUPER\s*\)/gi, '')
+      .replace(/^(USTADZAH|USTADZ|USTZ\.?|UST\.?|BPK\.?|IBU|PAK|BU)\s+/i, '')
+      .trim();
+    if (!clean) return '-';
+    const words = clean.split(/\s+/);
+    if (words.length === 1) return words[0].slice(0, 12);
+    return `${words[0]} ${words[1][0]}.`;
+  };
+
+  const effectiveClasses =
+    classes.length > 0
+      ? classes
+      : Array.from(new Set(schedules.map((s) => s.kelas.toUpperCase())))
+          .filter(Boolean)
+          .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))
+          .map((k) => ({
+            kelas: k,
+            gender: (k.includes('PUTRI') ? 'Putri' : 'Putra') as Gender,
+          }));
+
+  // Build rows: 46 total JP rows across Senin-Sabtu
+  interface RowMeta {
+    hari: string;
+    jp: number;
+    isFirstOfDay: boolean;
+    dayRgb: [number, number, number];
+    dayLightRgb: [number, number, number];
+    cellColors: Array<{ bg: [number, number, number]; text: [number, number, number] } | null>;
+  }
+
+  const rowMetas: RowMeta[] = [];
+  const bodyRows: string[][] = [];
+
+  for (const d of DAYS_SPEC) {
+    const daySchedules = schedules.filter((s) => s.hari.toUpperCase() === d.hari);
+    for (let jp = 1; jp <= d.maxJp; jp++) {
+      const rowCells: string[] = [d.short, `JP ${jp}`];
+      const cellColors: Array<{ bg: [number, number, number]; text: [number, number, number] } | null> = [];
+
+      for (const col of effectiveClasses) {
+        const matched = daySchedules.filter(
+          (s) =>
+            s.kelas.trim().toUpperCase() === col.kelas.trim().toUpperCase() &&
+            parseJpRange(s.jamKe, d.maxJp).includes(jp)
+        );
+        if (matched.length === 0) {
+          rowCells.push('-');
+          cellColors.push(null);
+        } else {
+          const first = matched[0];
+          const label = matched
+            .map((m) => `${m.mapel.slice(0, 16)} (${shortenTeacher(m.guru)})`)
+            .join(' / ');
+          rowCells.push(label);
+          cellColors.push(hashSubjectColor(first.mapel));
+        }
+      }
+
+      rowMetas.push({
+        hari: d.hari,
+        jp,
+        isFirstOfDay: jp === 1,
+        dayRgb: d.rgb,
+        dayLightRgb: d.lightRgb,
+        cellColors,
+      });
+      bodyRows.push(rowCells);
+    }
+  }
+
+  // Calculate dynamic font size and padding so 46 rows + header strictly fit on 1 A3 landscape page (height 297mm)
+  const colCount = effectiveClasses.length;
+  const dynamicFontSize = colCount > 18 ? 4.4 : colCount > 14 ? 4.8 : colCount > 10 ? 5.2 : 5.6;
+  const availableTableWidth = pageWidth - marginX * 2;
+  const dayColW = 14;
+  const jpColW = 10;
+  const classColW = Math.max(12, (availableTableWidth - dayColW - jpColW) / Math.max(1, colCount));
+
+  const headRow = [
+    'HARI',
+    'JAM',
+    ...effectiveClasses.map((c) => `${c.kelas}\n(${c.gender.toUpperCase()})`),
+  ];
+
+  const columnStyles: Record<number, { cellWidth: number; halign?: 'center' | 'left'; fontStyle?: 'bold' | 'normal' }> = {
+    0: { cellWidth: dayColW, halign: 'center', fontStyle: 'bold' },
+    1: { cellWidth: jpColW, halign: 'center', fontStyle: 'bold' },
+  };
+  for (let i = 0; i < colCount; i++) {
+    columnStyles[i + 2] = { cellWidth: classColW, halign: 'center' };
+  }
+
+  autoTable(doc, {
+    startY: 22.5,
+    margin: { left: marginX, right: marginX, top: 6, bottom: 6 },
+    head: [headRow],
+    body: bodyRows,
+    theme: 'grid',
+    pageBreak: 'avoid',
+    styles: {
+      fontSize: dynamicFontSize,
+      cellPadding: 0.65,
+      lineWidth: 0.12,
+      lineColor: [148, 163, 184],
+      textColor: [15, 23, 42],
+      valign: 'middle',
+      overflow: 'linebreak',
+    },
+    headStyles: {
+      fillColor: [30, 41, 59],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      halign: 'center',
+      fontSize: Math.min(6, dynamicFontSize + 0.4),
+      cellPadding: 1.0,
+    },
+    columnStyles,
+    didParseCell: (hookData) => {
+      if (hookData.section === 'head' && hookData.column.index >= 2) {
+        const cls = effectiveClasses[hookData.column.index - 2];
+        if (cls) {
+          hookData.cell.styles.fillColor =
+            cls.gender === 'Putri' ? [190, 24, 93] : [3, 105, 161]; // Rose-700 for Putri, Sky-700 for Putra
+        }
+      }
+      if (hookData.section === 'body') {
+        const meta = rowMetas[hookData.row.index];
+        if (!meta) return;
+        if (hookData.column.index === 0) {
+          hookData.cell.styles.fillColor = meta.dayRgb;
+          hookData.cell.styles.textColor = [255, 255, 255];
+        } else if (hookData.column.index === 1) {
+          hookData.cell.styles.fillColor = meta.dayLightRgb;
+          hookData.cell.styles.textColor = [15, 23, 42];
+        } else {
+          const colorSpec = meta.cellColors[hookData.column.index - 2];
+          if (colorSpec) {
+            hookData.cell.styles.fillColor = colorSpec.bg;
+            hookData.cell.styles.textColor = colorSpec.text;
+            hookData.cell.styles.fontStyle = 'bold';
+          } else {
+            hookData.cell.styles.textColor = [203, 213, 225];
+          }
+        }
+      }
+    },
+  });
+
+  // Footer strip at bottom of the single page
+  doc.setFont('helvetica', 'italic');
+  doc.setFontSize(7);
+  doc.setTextColor(71, 85, 105);
+  doc.text(
+    'Dokumen Time Table 1 Halaman Penuh (Ukuran Poster A3 Landscape) — Siap Cetak & Tempel di Papan Informasi Akademik / Ruang Guru.',
+    marginX,
+    pageHeight - 3.5
+  );
+  doc.setFont('helvetica', 'bold');
+  doc.text(
+    `SIM PINTAR TERINTEGRASI · ${formatTanggalIndo(getTodayDateStr())}`,
+    pageWidth - marginX,
+    pageHeight - 3.5,
+    { align: 'right' }
+  );
+
+  const safeW = wilayahLabel.replace(/[^a-zA-Z0-9]+/g, '_');
+  const filename = `TimeTable_1_Halaman_Semua_Kelas_${safeW}_${getTodayDateStr()}.pdf`;
+  doc.save(filename);
+  return filename;
+}
+
+
 

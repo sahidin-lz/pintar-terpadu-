@@ -13,14 +13,17 @@ import {
   Cpu,
   Database,
   Download,
+  Edit3,
   Eye,
   FileSpreadsheet,
   FileText,
   GraduationCap,
+  LayoutGrid,
   Lock,
   LockOpen,
   Plus,
   PlusCircle,
+  Printer,
   RefreshCw,
   RotateCcw,
   Search,
@@ -37,6 +40,7 @@ import {
 } from 'lucide-react';
 import { auth, pushSnapshotToFirestore } from '../firebase';
 import type { Gender, ScheduleItem, TeacherPublic } from '../types';
+import { downloadOnePageMasterTimetablePdf } from '../utils/exportHelpers';
 import { emitDataMutated, getLocalMirrorSnapshot } from '../utils/sessionPersistence';
 import {
   DAY_NUMBER_TO_NAME,
@@ -156,15 +160,16 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
 
   const fetchLatestSchedules = async (showNotice = false) => {
     try {
-      const res = await fetch('/api/jadwal/list');
+      const res = await fetch('/api/jadwal');
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data.schedules)) {
-          setLiveSchedules(data.schedules);
+        const list = Array.isArray(data) ? data : Array.isArray(data?.schedules) ? data.schedules : null;
+        if (list) {
+          setLiveSchedules(list);
           if (showNotice) {
-            notify(`Berhasil menarik ${data.schedules.length} jadwal terbaru dari database SIM aktif.`, 'info');
+            notify(`Berhasil menarik ${list.length} jadwal terbaru dari database SIM aktif.`, 'info');
           }
-          return data.schedules as ScheduleItem[];
+          return list as ScheduleItem[];
         }
       }
     } catch {
@@ -191,7 +196,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
   const [masterSubTab, setMasterSubTab] = useState<'teachers' | 'classes' | 'subjects'>('teachers');
   const [masterTeacherKategoriFilter, setMasterTeacherKategoriFilter] = useState<'Akademik' | 'Al-Quran' | 'Semua'>('Akademik');
   const [masterClassKategoriFilter, setMasterClassKategoriFilter] = useState<'Akademik' | 'Al-Quran'>('Akademik');
-  const [viewSubTab, setViewSubTab] = useState<'class' | 'teacher'>('class');
+  const [viewSubTab, setViewSubTab] = useState<'class' | 'teacher' | 'wallchart'>('class');
   const [viewKategori, setViewKategori] = useState<'Akademik' | 'Al-Quran'>('Akademik');
 
   // Scope Wilayah
@@ -254,11 +259,14 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
   const [inpTeacherGender, setInpTeacherGender] = useState<Gender | 'Semua'>('Putra');
   const [inpTeacherRole, setInpTeacherRole] = useState<'Guru' | 'Pengampu Al-Quran'>('Guru');
   const [teacherSearchQ, setTeacherSearchQ] = useState('');
+  const [editingTeacherOriginalName, setEditingTeacherOriginalName] = useState<string | null>(null);
 
   const [inpClassName, setInpClassName] = useState('');
   const [inpClassLevel, setInpClassLevel] = useState<'Kelas 10' | 'Kelas 11' | 'Kelas 12'>('Kelas 10');
   const [inpClassGender, setInpClassGender] = useState<Gender>('Putra');
   const [inpClassKategori, setInpClassKategori] = useState<'Akademik' | 'Al-Quran'>('Akademik');
+  const [classSearchQ, setClassSearchQ] = useState('');
+  const [editingClassOriginalName, setEditingClassOriginalName] = useState<string | null>(null);
 
   const [inpSubjCode, setInpSubjCode] = useState('');
   const [inpSubjName, setInpSubjName] = useState('');
@@ -836,14 +844,101 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
   const liveAudit = useMemo(() => auditTimetableSlots(activeSlots), [activeSlots]);
 
   // ============================================================================
-  // Handlers: Master Data CRUD
+  // Handlers: Master Data CRUD (Lihat, Tambah, Edit, Hapus Guru & Kelas)
   // ============================================================================
+  const handleStartEditTeacher = (t: MasterTeacherItem) => {
+    setEditingTeacherOriginalName(t.name);
+    setInpTeacherCode(t.code);
+    setInpTeacherName(t.name);
+    setInpTeacherGender(t.gender);
+    setInpTeacherRole(t.isQuran && !t.isAcademic ? 'Pengampu Al-Quran' : 'Guru');
+  };
+
+  const handleCancelEditTeacher = () => {
+    setEditingTeacherOriginalName(null);
+    setInpTeacherCode('');
+    setInpTeacherName('');
+  };
+
   const handleAddTeacher = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = inpTeacherName.trim().toUpperCase();
     const code = inpTeacherCode.trim().toUpperCase() || `GR${String(masterTeachers.length + 1).padStart(2, '0')}`;
     if (!name) return;
 
+    // Mode Edit Guru
+    if (editingTeacherOriginalName) {
+      const oldUpper = editingTeacherOriginalName.trim().toUpperCase();
+      setRemovedTeacherNames((prev) => {
+        const next = new Set(prev);
+        next.delete(name);
+        if (oldUpper !== name) next.add(oldUpper);
+        return next;
+      });
+      setCustomTeachers((prev) => [
+        ...prev.filter((t) => t.name !== oldUpper && t.name !== name),
+        {
+          id: `CT_${Date.now()}`,
+          code,
+          name,
+          gender: inpTeacherGender,
+          peran: inpTeacherRole,
+          isAcademic: inpTeacherRole === 'Guru',
+          isQuran: inpTeacherRole === 'Pengampu Al-Quran',
+          academicClasses: [],
+          quranClasses: [],
+        },
+      ]);
+      if (oldUpper !== name) {
+        setAssignments((prev) =>
+          prev.map((a) => (a.teacherId.trim().toUpperCase() === oldUpper ? { ...a, teacherId: name } : a)),
+        );
+        setActiveSlots((prev) =>
+          prev.map((s) => (s.teacherId.trim().toUpperCase() === oldUpper ? { ...s, teacherId: name } : s)),
+        );
+        setPublishedSlots((prev) =>
+          prev.map((s) => (s.teacherId.trim().toUpperCase() === oldUpper ? { ...s, teacherId: name } : s)),
+        );
+      }
+
+      const matchedBackendTeacher = teachers.find((t) => t.nama.trim().toUpperCase() === oldUpper);
+      try {
+        if (matchedBackendTeacher) {
+          await fetch(`/api/guru/${encodeURIComponent(matchedBackendTeacher.id)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              nama: name,
+              peran: inpTeacherRole,
+              genderScope: inpTeacherGender,
+            }),
+          });
+        } else {
+          await fetch('/api/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              nama: name,
+              peran: inpTeacherRole,
+              genderScope: inpTeacherGender,
+              pin: '1234',
+            }),
+          });
+        }
+        emitDataMutated();
+        onPublished();
+      } catch {
+        // local state updated regardless
+      }
+
+      setEditingTeacherOriginalName(null);
+      setInpTeacherName('');
+      setInpTeacherCode('');
+      notify(`Data guru ${oldUpper} berhasil diperbarui menjadi ${name}.`, 'success');
+      return;
+    }
+
+    // Mode Tambah Guru Baru
     setRemovedTeacherNames((prev) => {
       const next = new Set(prev);
       next.delete(name);
@@ -864,19 +959,18 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
       },
     ]);
 
-    // Also persist to SIM PINTAR backend so the teacher appears across the entire system
     try {
-      await fetch('/api/admin/teachers/save', {
+      await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           nama: name,
           peran: inpTeacherRole,
-          peranTambahan: [inpTeacherRole],
-          genderScope: inpTeacherGender === 'Semua' ? 'Putra' : inpTeacherGender,
+          genderScope: inpTeacherGender,
           pin: '1234',
         }),
       });
+      emitDataMutated();
       onPublished();
     } catch {
       // local state updated regardless
@@ -892,19 +986,105 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
     );
   };
 
-  const handleDeleteTeacher = (teacherName: string) => {
+  const handleDeleteTeacher = async (teacherName: string) => {
     const upper = teacherName.trim().toUpperCase();
     setRemovedTeacherNames((prev) => new Set(prev).add(upper));
     setCustomTeachers((prev) => prev.filter((t) => t.name !== upper));
     setAssignments((prev) => prev.filter((a) => a.teacherId.trim().toUpperCase() !== upper));
     setActiveSlots((prev) => prev.filter((s) => s.teacherId.trim().toUpperCase() !== upper));
-    notify(`Guru ${upper} dihapus dari daftar penjadwalan.`, 'info');
+    if (editingTeacherOriginalName === upper) {
+      handleCancelEditTeacher();
+    }
+
+    const matchedBackendTeacher = teachers.find((t) => t.nama.trim().toUpperCase() === upper);
+    if (matchedBackendTeacher) {
+      try {
+        await fetch(`/api/guru/${encodeURIComponent(matchedBackendTeacher.id)}`, {
+          method: 'DELETE',
+        });
+        emitDataMutated();
+        onPublished();
+      } catch {
+        // local state updated regardless
+      }
+    }
+    notify(`Guru ${upper} dihapus dari daftar guru & penjadwalan.`, 'info');
   };
 
-  const handleAddClass = (e: React.FormEvent) => {
+  const handleStartEditClass = (c: MasterClassItem) => {
+    setEditingClassOriginalName(c.name);
+    setInpClassName(c.name);
+    setInpClassLevel(c.level);
+    setInpClassGender(c.gender);
+    setInpClassKategori(c.kategori);
+  };
+
+  const handleCancelEditClass = () => {
+    setEditingClassOriginalName(null);
+    setInpClassName('');
+  };
+
+  const handleAddClass = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = inpClassName.trim().toUpperCase();
     if (!name) return;
+
+    // Mode Edit Kelas
+    if (editingClassOriginalName) {
+      const oldUpper = editingClassOriginalName.trim().toUpperCase();
+      setRemovedClassNames((prev) => {
+        const next = new Set(prev);
+        next.delete(name);
+        if (oldUpper !== name) next.add(oldUpper);
+        return next;
+      });
+      setCustomClasses((prev) => [
+        ...prev.filter((c) => c.name !== oldUpper && c.name !== name),
+        {
+          id: `CC_${Date.now()}`,
+          name,
+          level: inpClassLevel,
+          gender: inpClassGender,
+          kategori: inpClassKategori,
+          pengampuList: [],
+        },
+      ]);
+      if (oldUpper !== name) {
+        setAssignments((prev) =>
+          prev.map((a) => (a.classId.trim().toUpperCase() === oldUpper ? { ...a, classId: name } : a)),
+        );
+        setActiveSlots((prev) =>
+          prev.map((s) => (s.classId.trim().toUpperCase() === oldUpper ? { ...s, classId: name } : s)),
+        );
+        setPublishedSlots((prev) =>
+          prev.map((s) => (s.classId.trim().toUpperCase() === oldUpper ? { ...s, classId: name } : s)),
+        );
+      }
+
+      try {
+        await fetch('/api/classes', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            oldNama: oldUpper,
+            newNama: name,
+            gender: inpClassGender,
+            kategori: inpClassKategori,
+          }),
+        });
+        emitDataMutated();
+        onPublished();
+      } catch {
+        // local state updated regardless
+      }
+
+      setEditingClassOriginalName(null);
+      setInpClassName('');
+      notify(`Kelas ${oldUpper} berhasil diperbarui menjadi ${name}.`, 'success');
+      return;
+    }
+
+    // Mode Tambah Kelas Baru
     setRemovedClassNames((prev) => {
       const next = new Set(prev);
       next.delete(name);
@@ -921,6 +1101,21 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
         pengampuList: [],
       },
     ]);
+    try {
+      await fetch('/api/classes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nama: name,
+          gender: inpClassGender,
+          kategori: inpClassKategori,
+        }),
+      });
+      emitDataMutated();
+      onPublished();
+    } catch {
+      // local state updated regardless
+    }
     setInpClassName('');
     notify(
       `${inpClassKategori === 'Al-Quran' ? "Kelas/Kelompok Al-Qur'an" : 'Kelas Akademik'} ${name} (${inpClassLevel} · ${inpClassGender}) berhasil ditambahkan.`,
@@ -928,13 +1123,27 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
     );
   };
 
-  const handleDeleteClass = (className: string) => {
+  const handleDeleteClass = async (className: string) => {
     const upper = className.trim().toUpperCase();
     setRemovedClassNames((prev) => new Set(prev).add(upper));
     setCustomClasses((prev) => prev.filter((c) => c.name !== upper));
     setAssignments((prev) => prev.filter((a) => a.classId.trim().toUpperCase() !== upper));
     setActiveSlots((prev) => prev.filter((s) => s.classId.trim().toUpperCase() !== upper));
-    notify(`Kelas ${upper} dihapus dari daftar penjadwalan.`, 'info');
+    if (editingClassOriginalName === upper) {
+      handleCancelEditClass();
+    }
+    try {
+      await fetch('/api/classes', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nama: upper }),
+      });
+      emitDataMutated();
+      onPublished();
+    } catch {
+      // local state updated regardless
+    }
+    notify(`Kelas ${upper} dihapus dari daftar kelas & penjadwalan.`, 'info');
   };
 
   const handleAddSubject = (e: React.FormEvent) => {
@@ -1395,35 +1604,67 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
       type === 'class' && !isQuranClassName(cleanTarget, knownQuranSet, knownAcademicSet);
     const targetGrade = type === 'class' ? detectClassGradeLevel(cleanTarget) : '10';
 
+    const DAY_HEADER_THEMES: Record<number, { bg: string; sub: string }> = {
+      1: { bg: 'bg-emerald-600 text-white border-emerald-700', sub: 'text-emerald-100' },
+      2: { bg: 'bg-sky-600 text-white border-sky-700', sub: 'text-sky-100' },
+      3: { bg: 'bg-indigo-600 text-white border-indigo-700', sub: 'text-indigo-100' },
+      4: { bg: 'bg-violet-600 text-white border-violet-700', sub: 'text-violet-100' },
+      5: { bg: 'bg-teal-600 text-white border-teal-700', sub: 'text-teal-100' },
+      6: { bg: 'bg-amber-600 text-white border-amber-700', sub: 'text-amber-100' },
+    };
+
+    const JP_PILL_COLORS: Record<number, string> = {
+      1: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+      2: 'bg-sky-100 text-sky-800 border-sky-200',
+      3: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+      4: 'bg-violet-100 text-violet-800 border-violet-200',
+      5: 'bg-amber-100 text-amber-800 border-amber-200',
+      6: 'bg-rose-100 text-rose-800 border-rose-200',
+      7: 'bg-teal-100 text-teal-800 border-teal-200',
+      8: 'bg-cyan-100 text-cyan-800 border-cyan-200',
+    };
+
     return (
-      <div className="overflow-x-auto rounded-xl border border-slate-200">
-        <table className="w-full border-collapse min-w-[740px]">
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 shadow-2xs">
+        <table className="w-full border-collapse min-w-[760px]">
           <thead>
-            <tr className="bg-slate-100 text-slate-700">
-              <th className="px-3 py-3 text-xs font-bold border border-slate-200 w-16 text-center">
+            <tr>
+              <th className="px-3 py-3 text-xs font-extrabold border border-slate-800 bg-slate-900 text-white w-16 text-center uppercase tracking-wider">
                 Jam
               </th>
-              <th className="px-3 py-3 text-xs font-bold border border-slate-200 w-28 text-center">
+              <th className="px-3 py-3 text-xs font-extrabold border border-slate-800 bg-slate-800 text-slate-100 w-28 text-center uppercase tracking-wider">
                 Waktu
               </th>
-              {activeDays.map((d) => (
-                <th key={d} className="px-3 py-3 text-xs font-bold border border-slate-200 text-center">
-                  <div>{DAY_NUMBER_TO_NAME[d]}</div>
-                  <div className="text-[10px] font-medium text-slate-400">
-                    Maks {dayLimits[d] || periodsPerDay} JP
-                  </div>
-                </th>
-              ))}
+              {activeDays.map((d) => {
+                const dayTheme = DAY_HEADER_THEMES[d] || DAY_HEADER_THEMES[1];
+                return (
+                  <th
+                    key={d}
+                    className={`px-3 py-3 text-xs font-extrabold border text-center uppercase tracking-wider ${dayTheme.bg}`}
+                  >
+                    <div>{DAY_NUMBER_TO_NAME[d]}</div>
+                    <div className={`text-[10px] font-semibold mt-0.5 ${dayTheme.sub}`}>
+                      Maks {dayLimits[d] || periodsPerDay} JP
+                    </div>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody className="bg-white">
             {Array.from({ length: maxP }, (_, idx) => idx + 1).map((p) => (
               <React.Fragment key={p}>
-                <tr>
-                  <td className="px-3 py-2.5 text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 whitespace-nowrap text-center">
-                    JP {p}
+                <tr className="hover:bg-slate-50/40">
+                  <td className="px-2.5 py-2.5 text-xs font-extrabold bg-slate-50 border border-slate-200 whitespace-nowrap text-center">
+                    <span
+                      className={`inline-flex items-center justify-center px-2 py-0.5 rounded-lg border text-[11px] font-extrabold ${
+                        JP_PILL_COLORS[p] || 'bg-slate-100 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      JP {p}
+                    </span>
                   </td>
-                  <td className="px-3 py-2.5 text-xs text-slate-500 bg-slate-50 border border-slate-200 whitespace-nowrap text-center font-mono">
+                  <td className="px-3 py-2.5 text-xs font-semibold text-slate-600 bg-slate-50/70 border border-slate-200 whitespace-nowrap text-center font-mono">
                     {PERIOD_TIMES[p] || '-'}
                   </td>
                   {activeDays.map((d) => {
@@ -1432,7 +1673,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                       return (
                         <td
                           key={`${d}-${p}`}
-                          className="p-2 border border-slate-200 bg-slate-50/70 text-center text-[11px] text-slate-300"
+                          className="p-2 border border-slate-200 bg-slate-100/60 text-center text-[11px] text-slate-300"
                         >
                           —
                         </td>
@@ -1462,7 +1703,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                           key={`${d}-${p}`}
                           className="p-1.5 border border-slate-200 bg-slate-100/80 text-center align-middle"
                         >
-                          <div className="px-2 py-1.5 rounded-lg border border-slate-300 bg-slate-200/70 text-[10px] font-bold text-slate-700 flex items-center justify-center gap-1">
+                          <div className="px-2 py-1.5 rounded-lg border border-slate-300 bg-slate-200/80 text-[10px] font-bold text-slate-700 flex items-center justify-center gap-1">
                             <Lock className="w-3 h-3 text-slate-600 shrink-0" />
                             <span>{globalBlocked.label}</span>
                           </div>
@@ -1487,9 +1728,9 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                       return (
                         <td
                           key={`${d}-${p}`}
-                          className="p-1.5 border border-slate-200 bg-emerald-50/60 text-center align-middle"
+                          className="p-1.5 border border-slate-200 bg-emerald-50/70 text-center align-middle"
                         >
-                          <div className="px-2 py-1.5 rounded-lg border border-emerald-300 bg-emerald-100/80 text-[10px] font-bold text-emerald-950 shadow-2xs">
+                          <div className="px-2.5 py-2 rounded-xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 to-teal-100/90 text-[10px] font-bold text-emerald-950 shadow-2xs">
                             <div className="flex items-center justify-center gap-1">
                               <Lock className="w-3 h-3 text-emerald-700 shrink-0" />
                               <span>KBM Al-Qur&apos;an / Halaqah</span>
@@ -1530,25 +1771,28 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                             : undefined
                         }
                         className={`p-1.5 border border-slate-200 align-top transition-all ${
-                          type === 'class' ? 'cursor-pointer hover:bg-slate-50' : ''
+                          type === 'class' ? 'cursor-pointer hover:brightness-95' : ''
                         } ${isSwapSelected ? 'ring-2 ring-indigo-600 bg-indigo-50/60' : ''}`}
                       >
-                        <div className={`p-2 rounded-lg border ${col.bg} ${col.border} h-full`}>
+                        <div className={`p-2.5 rounded-xl border-2 ${col.bg} ${col.border} h-full shadow-2xs`}>
                           {type === 'class' ? (
                             <>
                               <div className="flex items-start justify-between gap-1">
-                                <div className={`text-xs font-bold ${col.text} leading-snug`}>
-                                  {slot.subjectId}
-                                </div>
-                                {isQuranSlot && (d === 1 || d === 2 || d === 3) && (
-                                  <span className="inline-flex items-center gap-0.5 rounded bg-emerald-600 px-1.5 py-0.5 text-[9px] font-bold text-white shrink-0">
+                                <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ${col.badge}`}>
+                                  {makeSubjectCode(slot.subjectId)}
+                                </span>
+                                {isQuranSlot && (d === 1 || d === 2 || d === 3 || d === 4) && (
+                                  <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[9px] font-bold text-white shrink-0">
                                     <Lock className="w-2.5 h-2.5" />
-                                    Tetap
+                                    Paten
                                   </span>
                                 )}
                               </div>
+                              <div className={`text-xs font-extrabold ${col.text} leading-snug mt-1`}>
+                                {slot.subjectId}
+                              </div>
                               <div
-                                className="text-[11px] text-slate-600 mt-0.5 truncate"
+                                className="text-[11px] font-semibold text-slate-700 mt-1 truncate bg-white/70 px-1.5 py-0.5 rounded-md border border-black/5"
                                 title={slot.teacherId}
                               >
                                 {slot.teacherId}
@@ -1557,18 +1801,18 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                           ) : (
                             <>
                               <div className="flex items-center justify-between gap-1">
-                                <span className={`text-xs font-bold ${col.text}`}>
+                                <span className={`text-xs font-extrabold ${col.text}`}>
                                   {slot.classId}
                                 </span>
-                                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${col.badge}`}>
+                                <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ${col.badge}`}>
                                   {makeSubjectCode(slot.subjectId)}
                                 </span>
                               </div>
-                              <div className="text-[11px] text-slate-600 mt-0.5 truncate">
+                              <div className="text-[11px] font-bold text-slate-700 mt-1 truncate bg-white/70 px-1.5 py-0.5 rounded-md border border-black/5">
                                 {slot.subjectId}
                               </div>
                               {matches.length > 1 && (
-                                <div className="text-[10px] font-semibold text-emerald-700 mt-0.5">
+                                <div className="text-[10px] font-bold text-emerald-700 mt-1">
                                   +{matches.length - 1} kelas paralel
                                 </div>
                               )}
@@ -1582,10 +1826,10 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
 
                 {/* Break Row after breakAfterPeriod */}
                 {breakAfterPeriod > 0 && p === breakAfterPeriod && p < maxP && (
-                  <tr className="bg-amber-50/80">
+                  <tr className="bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-50">
                     <td
                       colSpan={activeDays.length + 2}
-                      className="px-4 py-2 text-center text-xs font-bold text-amber-800 border border-amber-200 tracking-wider"
+                      className="px-4 py-2 text-center text-xs font-extrabold text-amber-800 border border-amber-200 tracking-wider"
                     >
                       ☕ ISTIRAHAT (10:00 - 10:20) — Blok Jam Pelajaran Tidak Memotong Istirahat
                     </td>
@@ -1620,8 +1864,17 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
   }, [masterTeachers, masterAcademicTeachers, masterQuranTeachers, masterTeacherKategoriFilter, teacherSearchQ]);
 
   const filteredMasterClasses = useMemo(() => {
-    return masterClassKategoriFilter === 'Al-Quran' ? masterQuranClasses : masterAcademicClasses;
-  }, [masterClassKategoriFilter, masterAcademicClasses, masterQuranClasses]);
+    const pool = masterClassKategoriFilter === 'Al-Quran' ? masterQuranClasses : masterAcademicClasses;
+    const q = classSearchQ.trim().toLowerCase();
+    if (!q) return pool;
+    return pool.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.level.toLowerCase().includes(q) ||
+        c.gender.toLowerCase().includes(q) ||
+        c.pengampuList.some((p) => p.toLowerCase().includes(q)),
+    );
+  }, [masterClassKategoriFilter, masterAcademicClasses, masterQuranClasses, classSearchQ]);
 
   const filteredAssignments = useMemo(() => {
     return assignments.filter((a) => {
@@ -1937,12 +2190,37 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
 
               {masterSubTab === 'teachers' && (
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Left: Tambah Guru */}
+                  {/* Left: Tambah / Edit Guru */}
                   <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs h-fit">
-                    <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                      <UserPlus className="w-4 h-4 text-indigo-600" />
-                      <span>Tambah Guru (Akademik / Al-Qur&apos;an)</span>
-                    </h3>
+                    <div className="flex items-center justify-between gap-2 mb-4">
+                      <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                        {editingTeacherOriginalName ? (
+                          <>
+                            <Edit3 className="w-4 h-4 text-amber-600" />
+                            <span>Edit Data Guru</span>
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus className="w-4 h-4 text-indigo-600" />
+                            <span>Tambah Guru (Akademik / Al-Qur&apos;an)</span>
+                          </>
+                        )}
+                      </h3>
+                      {editingTeacherOriginalName && (
+                        <button
+                          type="button"
+                          onClick={handleCancelEditTeacher}
+                          className="text-xs font-semibold text-slate-500 hover:text-rose-600"
+                        >
+                          Batal Edit
+                        </button>
+                      )}
+                    </div>
+                    {editingTeacherOriginalName && (
+                      <div className="mb-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                        Sedang mengedit: <b>{editingTeacherOriginalName}</b>. Perubahan nama otomatis memperbarui jadwal &amp; kelas terkait.
+                      </div>
+                    )}
                     <form onSubmit={handleAddTeacher} className="space-y-3">
                       <div>
                         <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -1998,12 +2276,27 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                           </select>
                         </div>
                       </div>
-                      <button
-                        type="submit"
-                        className="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition"
-                      >
-                        Simpan Guru
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="submit"
+                          className={`flex-1 py-2.5 rounded-xl text-white text-sm font-semibold transition ${
+                            editingTeacherOriginalName
+                              ? 'bg-amber-600 hover:bg-amber-700'
+                              : 'bg-indigo-600 hover:bg-indigo-700'
+                          }`}
+                        >
+                          {editingTeacherOriginalName ? 'Simpan Perubahan Guru' : 'Simpan Guru Baru'}
+                        </button>
+                        {editingTeacherOriginalName && (
+                          <button
+                            type="button"
+                            onClick={handleCancelEditTeacher}
+                            className="px-3 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200"
+                          >
+                            Batal
+                          </button>
+                        )}
+                      </div>
                     </form>
                   </div>
 
@@ -2204,6 +2497,14 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                                     </button>
                                     <button
                                       type="button"
+                                      onClick={() => handleStartEditTeacher(t)}
+                                      className="p-1.5 text-slate-500 hover:text-amber-600 rounded-lg hover:bg-amber-50"
+                                      title="Edit data guru"
+                                    >
+                                      <Edit3 className="w-4 h-4" />
+                                    </button>
+                                    <button
+                                      type="button"
                                       onClick={() => handleDeleteTeacher(t.name)}
                                       className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50"
                                       title="Hapus guru"
@@ -2224,12 +2525,37 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
 
               {masterSubTab === 'classes' && (
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Left: Tambah Kelas (Akademik vs Al-Qur'an) */}
+                  {/* Left: Tambah / Edit Kelas (Akademik vs Al-Qur'an) */}
                   <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs h-fit">
-                    <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                      <PlusCircle className="w-4 h-4 text-indigo-600" />
-                      <span>Tambah Kelas (Akademik / Al-Qur&apos;an)</span>
-                    </h3>
+                    <div className="flex items-center justify-between gap-2 mb-4">
+                      <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                        {editingClassOriginalName ? (
+                          <>
+                            <Edit3 className="w-4 h-4 text-amber-600" />
+                            <span>Edit Data Kelas</span>
+                          </>
+                        ) : (
+                          <>
+                            <PlusCircle className="w-4 h-4 text-indigo-600" />
+                            <span>Tambah Kelas (Akademik / Al-Qur&apos;an)</span>
+                          </>
+                        )}
+                      </h3>
+                      {editingClassOriginalName && (
+                        <button
+                          type="button"
+                          onClick={handleCancelEditClass}
+                          className="text-xs font-semibold text-slate-500 hover:text-rose-600"
+                        >
+                          Batal Edit
+                        </button>
+                      )}
+                    </div>
+                    {editingClassOriginalName && (
+                      <div className="mb-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                        Sedang mengedit kelas: <b>{editingClassOriginalName}</b>. Perubahan nama kelas otomatis diterapkan ke jadwal &amp; siswa.
+                      </div>
+                    )}
                     <form onSubmit={handleAddClass} className="space-y-3">
                       <div>
                         <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -2316,16 +2642,31 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                           </select>
                         </div>
                       </div>
-                      <button
-                        type="submit"
-                        className={`w-full py-2.5 rounded-xl text-white text-sm font-semibold transition ${
-                          inpClassKategori === 'Al-Quran'
-                            ? 'bg-emerald-600 hover:bg-emerald-700'
-                            : 'bg-indigo-600 hover:bg-indigo-700'
-                        }`}
-                      >
-                        Simpan {inpClassKategori === 'Al-Quran' ? "Kelas Al-Qur'an" : 'Kelas Akademik'}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="submit"
+                          className={`flex-1 py-2.5 rounded-xl text-white text-sm font-semibold transition ${
+                            editingClassOriginalName
+                              ? 'bg-amber-600 hover:bg-amber-700'
+                              : inpClassKategori === 'Al-Quran'
+                              ? 'bg-emerald-600 hover:bg-emerald-700'
+                              : 'bg-indigo-600 hover:bg-indigo-700'
+                          }`}
+                        >
+                          {editingClassOriginalName
+                            ? 'Simpan Perubahan Kelas'
+                            : `Simpan ${inpClassKategori === 'Al-Quran' ? "Kelas Al-Qur'an" : 'Kelas Akademik'}`}
+                        </button>
+                        {editingClassOriginalName && (
+                          <button
+                            type="button"
+                            onClick={handleCancelEditClass}
+                            className="px-3 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200"
+                          >
+                            Batal
+                          </button>
+                        )}
+                      </div>
                     </form>
                   </div>
 
@@ -2337,8 +2678,18 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                           Daftar Rombel Reguler (class_id) vs Kelompok Halaqah Al-Qur&apos;an (halaqah_id)
                         </h3>
                         <p className="text-xs text-slate-500">
-                          Setiap siswa memiliki dua relasi grup sekaligus: <b>Rombel Reguler (class_id)</b> untuk KBM Reguler dan <b>Kelompok Halaqah (halaqah_id)</b> lintas kelas satu angkatan untuk KBM Al-Qur&apos;an dengan jadwal rotasi paten <b>Senin s.d. Kamis (2 JP/hari)</b>.
+                          Lihat, tambah, edit nama kelas, atau hapus kelas akademik maupun kelompok halaqah Al-Qur&apos;an.
                         </p>
+                      </div>
+                      <div className="relative min-w-[210px]">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                        <input
+                          type="text"
+                          value={classSearchQ}
+                          onChange={(e) => setClassSearchQ(e.target.value)}
+                          placeholder="Cari nama kelas..."
+                          className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:border-indigo-500 outline-none"
+                        />
                       </div>
                     </div>
 
@@ -2373,11 +2724,14 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                         const grade = detectClassGradeLevel(c.name);
                         const rotationSummary = formatQuranGradeRotationSummary(quranRule, grade);
                         const isQ = c.kategori === 'Al-Quran';
+                        const isEditingThis = editingClassOriginalName === c.name;
                         return (
                           <div
                             key={c.name}
-                            className={`p-3.5 rounded-xl border flex items-start justify-between gap-2 ${
-                              isQ
+                            className={`p-3.5 rounded-xl border flex items-start justify-between gap-2 transition ${
+                              isEditingThis
+                                ? 'border-amber-400 bg-amber-50/60 ring-2 ring-amber-300'
+                                : isQ
                                 ? 'border-emerald-200 bg-emerald-50/40'
                                 : 'border-slate-200 bg-slate-50'
                             }`}
@@ -2412,13 +2766,24 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                                 </span>
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteClass(c.name)}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 shrink-0"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditClass(c)}
+                                className="p-1.5 text-slate-500 hover:text-amber-600 rounded-lg hover:bg-amber-50"
+                                title="Edit kelas"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteClass(c.name)}
+                                className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50"
+                                title="Hapus kelas"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
                         );
                       })}
@@ -3681,15 +4046,15 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
 
                       {/* Toolbar */}
                       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={() => setViewSubTab('class')}
                             className={`px-4 py-2 rounded-xl text-sm font-semibold transition ${
                               viewSubTab === 'class'
                                 ? viewKategori === 'Al-Quran'
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'bg-indigo-600 text-white'
+                                  ? 'bg-emerald-600 text-white shadow-xs'
+                                  : 'bg-indigo-600 text-white shadow-xs'
                                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                             }`}
                           >
@@ -3703,8 +4068,8 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                             className={`px-4 py-2 rounded-xl text-sm font-semibold transition ${
                               viewSubTab === 'teacher'
                                 ? viewKategori === 'Al-Quran'
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'bg-indigo-600 text-white'
+                                  ? 'bg-emerald-600 text-white shadow-xs'
+                                  : 'bg-indigo-600 text-white shadow-xs'
                                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                             }`}
                           >
@@ -3712,10 +4077,22 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                               ? `Jadwal Per Guru Al-Qur'an (${viewTeacherPool.length})`
                               : `Jadwal Per Guru Akademik (${viewTeacherPool.length})`}
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => setViewSubTab('wallchart')}
+                            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold transition ${
+                              viewSubTab === 'wallchart'
+                                ? 'bg-gradient-to-r from-indigo-600 via-violet-600 to-emerald-600 text-white shadow-xs'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            }`}
+                          >
+                            <LayoutGrid className="w-4 h-4" />
+                            <span>Matriks Semua Kelas (1 Halaman)</span>
+                          </button>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                          {viewSubTab === 'class' ? (
+                          {viewSubTab === 'class' && (
                             <select
                               value={selectedClassFilter}
                               onChange={(e) => setSelectedClassFilter(e.target.value)}
@@ -3730,7 +4107,8 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                                 </option>
                               ))}
                             </select>
-                          ) : (
+                          )}
+                          {viewSubTab === 'teacher' && (
                             <select
                               value={selectedTeacherFilter}
                               onChange={(e) => setSelectedTeacherFilter(e.target.value)}
@@ -3747,21 +4125,54 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                             </select>
                           )}
 
+                          {/* 1-PAGE MASTER TIMETABLE WALL POSTER DOWNLOAD */}
                           <button
                             type="button"
                             onClick={() => {
-                              if (viewSubTab === 'class') {
-                                const targetClasses =
-                                  selectedClassFilter === 'all'
-                                    ? viewClassPool.map((c) => c.name)
-                                    : [selectedClassFilter];
-                                downloadTimetablePdfPerKelas(viewSlotsForExport, targetClasses, periodsPerDay);
-                              } else {
+                              const targetClasses = viewClassPool.map((c) => ({
+                                kelas: c.name,
+                                gender: c.gender,
+                                waliKelas: c.pengampuList[0] || undefined,
+                              }));
+                              const compressedItems: ScheduleItem[] = compressSlotsToScheduleItems(
+                                viewSlotsForExport,
+                              ).map((item, idx) => ({
+                                ...item,
+                                id: `POSTER_${idx + 1}`,
+                              }));
+                              downloadOnePageMasterTimetablePdf({
+                                schedules: compressedItems.length > 0 ? compressedItems : liveSchedules,
+                                classes: targetClasses,
+                                wilayahLabel: `Wilayah ${scopeGender}`,
+                                kategoriLabel: viewKategori === 'Al-Quran' ? "KBM Al-Qur'an" : 'KBM Akademik',
+                              });
+                              notify(
+                                `Poster Time Table Semua Kelas (${targetClasses.length} Kelas dalam 1 Halaman) siap diunduh / dicetak untuk ditempel!`,
+                                'success',
+                              );
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-emerald-600 text-white text-sm font-bold hover:brightness-105 shadow-xs transition"
+                            title="Download seluruh jadwal semua kelas dalam 1 halaman penuh untuk dicetak & ditempel di papan Time Table"
+                          >
+                            <Printer className="w-4 h-4" />
+                            <span>Unduh Semua Kelas 1 Halaman (Siap Tempel)</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (viewSubTab === 'teacher') {
                                 const targetTeachers =
                                   selectedTeacherFilter === 'all'
                                     ? viewTeacherPool.map((t) => t.name)
                                     : [selectedTeacherFilter];
                                 downloadTimetablePdfPerGuru(viewSlotsForExport, targetTeachers, periodsPerDay);
+                              } else {
+                                const targetClasses =
+                                  selectedClassFilter === 'all' || viewSubTab === 'wallchart'
+                                    ? viewClassPool.map((c) => c.name)
+                                    : [selectedClassFilter];
+                                downloadTimetablePdfPerKelas(viewSlotsForExport, targetClasses, periodsPerDay);
                               }
                               notify(`File PDF Jadwal ${viewKategori} (A4 Landscape) berhasil diunduh.`, 'success');
                             }}
@@ -3769,8 +4180,12 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                           >
                             <FileText className="w-4 h-4" />
                             <span>
-                              {(viewSubTab === 'class' ? selectedClassFilter : selectedTeacherFilter) === 'all'
-                                ? 'PDF Batch (Semua)'
+                              {viewSubTab === 'teacher'
+                                ? selectedTeacherFilter === 'all'
+                                  ? 'PDF Per Guru'
+                                  : 'Download PDF'
+                                : selectedClassFilter === 'all'
+                                ? 'PDF Per Kelas'
                                 : 'Download PDF'}
                             </span>
                           </button>
@@ -3778,18 +4193,18 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                           <button
                             type="button"
                             onClick={() => {
-                              if (viewSubTab === 'class') {
-                                const targetClasses =
-                                  selectedClassFilter === 'all'
-                                    ? viewClassPool.map((c) => c.name)
-                                    : [selectedClassFilter];
-                                downloadTimetableExcelPerKelas(viewSlotsForExport, targetClasses, periodsPerDay);
-                              } else {
+                              if (viewSubTab === 'teacher') {
                                 const targetTeachers =
                                   selectedTeacherFilter === 'all'
                                     ? viewTeacherPool.map((t) => t.name)
                                     : [selectedTeacherFilter];
                                 downloadTimetableExcelPerGuru(viewSlotsForExport, targetTeachers, periodsPerDay);
+                              } else {
+                                const targetClasses =
+                                  selectedClassFilter === 'all' || viewSubTab === 'wallchart'
+                                    ? viewClassPool.map((c) => c.name)
+                                    : [selectedClassFilter];
+                                downloadTimetableExcelPerKelas(viewSlotsForExport, targetClasses, periodsPerDay);
                               }
                               notify(`File Excel (.xlsx) Jadwal ${viewKategori} berhasil diunduh.`, 'success');
                             }}
@@ -3801,127 +4216,232 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                         </div>
                       </div>
 
-                      {/* Timetable Cards List */}
-                      <div className="space-y-6">
-                        {viewSubTab === 'class'
-                          ? (selectedClassFilter === 'all'
-                              ? viewClassPool
-                              : viewClassPool.filter((c) => c.name === selectedClassFilter)
-                            ).map((cls) => {
-                              const grade = detectClassGradeLevel(cls.name);
-                              const rotationSummary = formatQuranGradeRotationSummary(quranRule, grade);
-                              const isQ = cls.kategori === 'Al-Quran';
-                              return (
-                                <div
-                                  key={cls.name}
-                                  className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs"
-                                >
-                                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                                    <div>
-                                      <div className="flex flex-wrap items-center gap-2">
-                                        <span
-                                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                            isQ
-                                              ? 'bg-emerald-600 text-white'
-                                              : 'bg-indigo-600 text-white'
+                      {/* Timetable Cards List or 1-Page All-Classes Wallchart */}
+                      {viewSubTab === 'wallchart' ? (
+                        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <h3 className="text-base font-extrabold text-slate-900">
+                                Master Time Table Semua Kelas ({viewClassPool.length} Kelas · Senin s.d. Sabtu)
+                              </h3>
+                              <p className="text-xs text-slate-500">
+                                Tampilan poster penuh seluruh kelas dalam satu halaman warna-warni — klik tombol <b>&quot;Unduh Semua Kelas 1 Halaman (Siap Tempel)&quot;</b> di atas untuk mencetak dan menempel di papan Time Table.
+                              </p>
+                            </div>
+                          </div>
+                          <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                            <table className="w-full border-collapse text-xs min-w-[1100px]">
+                              <thead>
+                                <tr className="bg-slate-900 text-white">
+                                  <th className="p-2.5 border border-slate-700 text-center w-24 uppercase font-extrabold">
+                                    Hari
+                                  </th>
+                                  <th className="p-2.5 border border-slate-700 text-center w-16 uppercase font-extrabold">
+                                    Jam
+                                  </th>
+                                  {viewClassPool.map((cls) => (
+                                    <th
+                                      key={cls.name}
+                                      className="p-2.5 border border-slate-700 text-center font-extrabold uppercase tracking-wide"
+                                    >
+                                      <div>{cls.name}</div>
+                                      <div className="text-[10px] font-medium text-slate-300">
+                                        {cls.level} · {cls.gender}
+                                      </div>
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {activeDays.map((d) => {
+                                  const dayMax = dayLimits[d] || periodsPerDay;
+                                  const dayBadgeColors: Record<number, string> = {
+                                    1: 'bg-emerald-600 text-white',
+                                    2: 'bg-sky-600 text-white',
+                                    3: 'bg-indigo-600 text-white',
+                                    4: 'bg-violet-600 text-white',
+                                    5: 'bg-teal-600 text-white',
+                                    6: 'bg-amber-600 text-white',
+                                  };
+                                  return Array.from({ length: dayMax }, (_, idx) => idx + 1).map((p, pIdx) => (
+                                    <tr key={`${d}-${p}`} className="hover:bg-slate-50/60">
+                                      {pIdx === 0 && (
+                                        <td
+                                          rowSpan={dayMax}
+                                          className={`p-2 border border-slate-300 text-center font-extrabold uppercase tracking-wider align-middle ${
+                                            dayBadgeColors[d] || 'bg-slate-800 text-white'
                                           }`}
                                         >
-                                          {isQ ? 'Kelompok Halaqah (halaqah_id)' : 'Rombel Reguler (class_id)'}
-                                        </span>
-                                        <h3 className="text-base font-bold text-slate-900">
-                                          Jadwal {isQ ? "KBM Al-Qur'an / Halaqah" : 'KBM Reguler'} — {cls.name}
-                                        </h3>
-                                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
-                                          {isQ
-                                            ? `Rotasi Paten: ${rotationSummary}`
-                                            : `KBM Al-Qur'an / Halaqah Terkunci: ${rotationSummary}`}
-                                        </span>
+                                          {DAY_NUMBER_TO_NAME[d]}
+                                        </td>
+                                      )}
+                                      <td className="p-1.5 border border-slate-200 bg-slate-50 text-center font-extrabold text-slate-700 whitespace-nowrap">
+                                        JP {p}
+                                      </td>
+                                      {viewClassPool.map((cls) => {
+                                        const slot = activeSlots.find(
+                                          (s) =>
+                                            s.day === d &&
+                                            s.period === p &&
+                                            s.kategori === viewKategori &&
+                                            s.classId.trim().toUpperCase() === cls.name,
+                                        );
+                                        if (!slot) {
+                                          return (
+                                            <td
+                                              key={`${d}-${p}-${cls.name}`}
+                                              className="p-1 border border-slate-200 text-center text-slate-300"
+                                            >
+                                              -
+                                            </td>
+                                          );
+                                        }
+                                        const col = getColorForSubject(slot.subjectId);
+                                        return (
+                                          <td
+                                            key={`${d}-${p}-${cls.name}`}
+                                            className="p-1 border border-slate-200 align-top"
+                                          >
+                                            <div className={`p-1.5 rounded-lg border ${col.bg} ${col.border}`}>
+                                              <div className={`text-[10px] font-extrabold ${col.text} leading-tight`}>
+                                                {slot.subjectId}
+                                              </div>
+                                              <div className="text-[9px] font-semibold text-slate-600 truncate mt-0.5">
+                                                {slot.teacherId}
+                                              </div>
+                                            </div>
+                                          </td>
+                                        );
+                                      })}
+                                    </tr>
+                                  ));
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-6">
+                          {viewSubTab === 'class'
+                            ? (selectedClassFilter === 'all'
+                                ? viewClassPool
+                                : viewClassPool.filter((c) => c.name === selectedClassFilter)
+                              ).map((cls) => {
+                                const grade = detectClassGradeLevel(cls.name);
+                                const rotationSummary = formatQuranGradeRotationSummary(quranRule, grade);
+                                const isQ = cls.kategori === 'Al-Quran';
+                                return (
+                                  <div
+                                    key={cls.name}
+                                    className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                      <div>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span
+                                            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                              isQ
+                                                ? 'bg-emerald-600 text-white'
+                                                : 'bg-indigo-600 text-white'
+                                            }`}
+                                          >
+                                            {isQ ? 'Kelompok Halaqah (halaqah_id)' : 'Rombel Reguler (class_id)'}
+                                          </span>
+                                          <h3 className="text-base font-bold text-slate-900">
+                                            Jadwal {isQ ? "KBM Al-Qur'an / Halaqah" : 'KBM Reguler'} — {cls.name}
+                                          </h3>
+                                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
+                                            {isQ
+                                              ? `Rotasi Paten: ${rotationSummary}`
+                                              : `KBM Al-Qur'an / Halaqah Terkunci: ${rotationSummary}`}
+                                          </span>
+                                        </div>
+                                        <p className="text-xs text-slate-500 mt-0.5">
+                                          {cls.level} · Wilayah {cls.gender}
+                                          {isQ && cls.pengampuList.length > 0
+                                            ? ` · Guru/Pembimbing Al-Qur'an: ${cls.pengampuList.join(', ')}`
+                                            : ' · Klik 2 sel pada tabel untuk menukar posisi jam pelajaran'}
+                                        </p>
                                       </div>
-                                      <p className="text-xs text-slate-500 mt-0.5">
-                                        {cls.level} · Wilayah {cls.gender}
-                                        {isQ && cls.pengampuList.length > 0
-                                          ? ` · Guru/Pembimbing Al-Qur'an: ${cls.pengampuList.join(', ')}`
-                                          : ' · Klik 2 sel pada tabel untuk menukar posisi jam pelajaran'}
-                                      </p>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          downloadTimetablePdfPerKelas(viewSlotsForExport, [cls.name], periodsPerDay);
+                                          notify(`PDF Jadwal Kelas ${cls.name} berhasil diunduh.`, 'success');
+                                        }}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-700 text-xs font-semibold transition"
+                                      >
+                                        <Download className="w-3.5 h-3.5" />
+                                        <span>Unduh PDF Satuan</span>
+                                      </button>
                                     </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        downloadTimetablePdfPerKelas(viewSlotsForExport, [cls.name], periodsPerDay);
-                                        notify(`PDF Jadwal Kelas ${cls.name} berhasil diunduh.`, 'success');
-                                      }}
-                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-700 text-xs font-semibold transition"
-                                    >
-                                      <Download className="w-3.5 h-3.5" />
-                                      <span>Unduh PDF Satuan</span>
-                                    </button>
+                                    {renderTimetableGrid('class', cls.name, activeSlots, false, viewKategori)}
                                   </div>
-                                  {renderTimetableGrid('class', cls.name, activeSlots, false, viewKategori)}
-                                </div>
-                              );
-                            })
-                          : (selectedTeacherFilter === 'all'
-                              ? viewTeacherPool
-                              : viewTeacherPool.filter((t) => t.name === selectedTeacherFilter)
-                            ).map((tch) => {
-                              const tSlots = activeSlots.filter(
-                                (s) =>
-                                  s.teacherId.trim().toUpperCase() === tch.name &&
-                                  s.kategori === viewKategori,
-                              );
-                              const tClasses = Array.from(new Set(tSlots.map((s) => s.classId)));
-                              const tSubjects = Array.from(new Set(tSlots.map((s) => s.subjectId)));
-                              return (
-                                <div
-                                  key={tch.name}
-                                  className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs"
-                                >
-                                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                                    <div>
-                                      <div className="flex flex-wrap items-center gap-2">
-                                        <span
-                                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                            viewKategori === 'Al-Quran'
-                                              ? 'bg-emerald-600 text-white'
-                                              : 'bg-indigo-600 text-white'
-                                          }`}
-                                        >
-                                          {viewKategori === 'Al-Quran' ? "Guru Al-Qur'an" : 'Guru Akademik'}
-                                        </span>
-                                        <h3 className="text-base font-bold text-slate-900">
-                                          Jadwal Mengajar: {tch.name} ({tch.code})
-                                        </h3>
-                                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800">
-                                          Total: {tSlots.length} JP / Minggu
-                                        </span>
-                                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
-                                          {tClasses.length}{' '}
-                                          {viewKategori === 'Al-Quran' ? "Kelas Al-Qur'an" : 'Kelas Akademik'}
-                                        </span>
+                                );
+                              })
+                            : (selectedTeacherFilter === 'all'
+                                ? viewTeacherPool
+                                : viewTeacherPool.filter((t) => t.name === selectedTeacherFilter)
+                              ).map((tch) => {
+                                const tSlots = activeSlots.filter(
+                                  (s) =>
+                                    s.teacherId.trim().toUpperCase() === tch.name &&
+                                    s.kategori === viewKategori,
+                                );
+                                const tClasses = Array.from(new Set(tSlots.map((s) => s.classId)));
+                                const tSubjects = Array.from(new Set(tSlots.map((s) => s.subjectId)));
+                                return (
+                                  <div
+                                    key={tch.name}
+                                    className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                      <div>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span
+                                            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                              viewKategori === 'Al-Quran'
+                                                ? 'bg-emerald-600 text-white'
+                                                : 'bg-indigo-600 text-white'
+                                            }`}
+                                          >
+                                            {viewKategori === 'Al-Quran' ? "Guru Al-Qur'an" : 'Guru Akademik'}
+                                          </span>
+                                          <h3 className="text-base font-bold text-slate-900">
+                                            Jadwal Mengajar: {tch.name} ({tch.code})
+                                          </h3>
+                                          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800">
+                                            Total: {tSlots.length} JP / Minggu
+                                          </span>
+                                          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                                            {tClasses.length}{' '}
+                                            {viewKategori === 'Al-Quran' ? "Kelas Al-Qur'an" : 'Kelas Akademik'}
+                                          </span>
+                                        </div>
+                                        <p className="text-xs text-slate-500 mt-0.5">
+                                          Wilayah {tch.gender}
+                                          {tClasses.length > 0 ? ` · Kelas: ${tClasses.join(', ')}` : ''}
+                                          {tSubjects.length > 0 ? ` · Mapel: ${tSubjects.join(', ')}` : ''}
+                                        </p>
                                       </div>
-                                      <p className="text-xs text-slate-500 mt-0.5">
-                                        Wilayah {tch.gender}
-                                        {tClasses.length > 0 ? ` · Kelas: ${tClasses.join(', ')}` : ''}
-                                        {tSubjects.length > 0 ? ` · Mapel: ${tSubjects.join(', ')}` : ''}
-                                      </p>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          downloadTimetablePdfPerGuru(viewSlotsForExport, [tch.name], periodsPerDay);
+                                          notify(`PDF Jadwal Guru ${tch.name} berhasil diunduh.`, 'success');
+                                        }}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-700 text-xs font-semibold transition"
+                                      >
+                                        <Download className="w-3.5 h-3.5" />
+                                        <span>Unduh PDF Satuan</span>
+                                      </button>
                                     </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        downloadTimetablePdfPerGuru(viewSlotsForExport, [tch.name], periodsPerDay);
-                                        notify(`PDF Jadwal Guru ${tch.name} berhasil diunduh.`, 'success');
-                                      }}
-                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-700 text-xs font-semibold transition"
-                                    >
-                                      <Download className="w-3.5 h-3.5" />
-                                      <span>Unduh PDF Satuan</span>
-                                    </button>
+                                    {renderTimetableGrid('teacher', tch.name, activeSlots, true, viewKategori)}
                                   </div>
-                                  {renderTimetableGrid('teacher', tch.name, activeSlots, true, viewKategori)}
-                                </div>
-                              );
-                            })}
-                      </div>
+                                );
+                              })}
+                        </div>
+                      )}
                     </>
                   );
                 })()

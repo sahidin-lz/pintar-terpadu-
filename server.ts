@@ -249,6 +249,60 @@ function registerApiRoutes() {
     res.json({ ...result, counts: store.getSystemCounts() });
   });
 
+  // MASTER KELAS & KELOMPOK AL-QUR'AN CRUD (TAMBAH, EDIT/GANTI NAMA, HAPUS KELAS)
+  app.post('/api/classes', (req, res) => {
+    const { nama, gender, kategori, waliKelas } = req.body || {};
+    const result = store.addMasterClass({
+      nama: String(nama || ''),
+      gender: gender === 'Putri' ? 'Putri' : 'Putra',
+      kategori: kategori === 'Al-Quran' ? 'Al-Quran' : 'Akademik',
+      waliKelas: waliKelas ? String(waliKelas) : undefined,
+    });
+    if (!result.ok) return res.status(400).json({ error: result.error });
+    res.json({
+      ...result,
+      options: store.getOptionsLaporan(),
+      teachers: store.getPublicTeachers('Semua', 'Semua'),
+      counts: store.getSystemCounts(),
+    });
+  });
+
+  app.put('/api/classes', (req, res) => {
+    const { oldNama, newNama, gender, kategori, waliKelas } = req.body || {};
+    const result = store.updateMasterClass({
+      oldNama: String(oldNama || ''),
+      newNama: String(newNama || ''),
+      gender: gender === 'Putri' ? 'Putri' : 'Putra',
+      kategori: kategori === 'Al-Quran' ? 'Al-Quran' : 'Akademik',
+      waliKelas: waliKelas !== undefined ? String(waliKelas) : undefined,
+    });
+    if (!result.ok) return res.status(400).json({ error: result.error });
+    res.json({
+      ...result,
+      options: store.getOptionsLaporan(),
+      teachers: store.getPublicTeachers('Semua', 'Semua'),
+      counts: store.getSystemCounts(),
+    });
+  });
+
+  app.delete('/api/classes', (req, res) => {
+    const nama = String(req.query.nama || req.body?.nama || '');
+    const kategori = String(req.query.kategori || req.body?.kategori || 'Akademik');
+    const deleteSchedules = req.query.deleteSchedules !== 'false' && req.body?.deleteSchedules !== false;
+    if (!nama) return res.status(400).json({ error: 'Nama kelas wajib diisi.' });
+    const result = store.deleteMasterClass({
+      nama,
+      kategori: kategori === 'Al-Quran' ? 'Al-Quran' : 'Akademik',
+      deleteSchedules,
+    });
+    res.json({
+      ...result,
+      options: store.getOptionsLaporan(),
+      teachers: store.getPublicTeachers('Semua', 'Semua'),
+      counts: store.getSystemCounts(),
+    });
+  });
+
   // KAMAR & MUSYRIF/MUSYRIFAH MAPPING + TRANSISI SEMESTER KAMAR
   app.get('/api/rooms', (_req, res) => {
     res.json(store.getAllRooms());
