@@ -311,35 +311,74 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
   }, [liveSchedules, scopeGender]);
 
   // Known Class Sets for Strict Separation of Kelas Akademik vs Kelas/Kelompok Al-Qur'an
-  const { knownAcademicClassSet, knownQuranClassSet } = useMemo(() => {
+  const { knownAcademicClassSet, knownQuranClassSet, resolveAcademicClassName } = useMemo(() => {
     const acadSet = new Set<string>();
     const quranSet = new Set<string>();
 
+    const normalizeRawCls = (raw: string): string => {
+      const up = (raw || '').trim().toUpperCase();
+      if (/^13\s+/.test(up)) return up.replace(/^13\s+/, '11 ');
+      return up;
+    };
+
     kelasList.forEach((k) => {
-      const up = (k || '').trim().toUpperCase();
-      if (up && !isQuranClassName(up)) acadSet.add(up);
+      const up = normalizeRawCls(k);
+      if (up && up !== '-' && up !== 'BELUM ADA KELAS' && !isQuranClassName(up)) {
+        acadSet.add(up);
+      }
     });
     kelompokList.forEach((k) => {
       const up = (k || '').trim().toUpperCase();
-      if (up && !acadSet.has(up)) quranSet.add(up);
+      if (up && up !== '-' && !acadSet.has(up)) quranSet.add(up);
     });
+
+    const resolveAcad = (rawName: string, hintGender?: Gender): string => {
+      const up = normalizeRawCls(rawName);
+      if (!up || up === '-') return '';
+      if (acadSet.has(up)) return up;
+      const gSuffix = (hintGender || 'Putra').toUpperCase();
+      if (acadSet.has(`${up} ${gSuffix}`)) return `${up} ${gSuffix}`;
+      // Prefix match against canonical classes in acadSet (e.g. "10 ABU BAKAR" -> "10 ABU BAKAR AS-SHIDDIQ")
+      const prefixMatches = Array.from(acadSet).filter(
+        (c) => c.startsWith(`${up} `) || c.startsWith(`${up}-`),
+      );
+      if (prefixMatches.length === 1) return prefixMatches[0];
+      if (prefixMatches.length > 1 && hintGender) {
+        const byG = prefixMatches.find((c) => c.includes(gSuffix));
+        if (byG) return byG;
+      }
+      if (prefixMatches.length > 0) return prefixMatches[0];
+      return up;
+    };
+
     teachers.forEach((t) => {
+      const tGender: Gender | undefined =
+        t.genderScope === 'Putri' ? 'Putri' : t.genderScope === 'Putra' ? 'Putra' : undefined;
       if (t.waliKelasOf) {
         t.waliKelasOf
           .split(/[;,]/)
           .map((x) => x.trim().toUpperCase())
           .filter(Boolean)
           .forEach((up) => {
-            if (!isQuranClassName(up)) acadSet.add(up);
+            if (!isQuranClassName(up)) {
+              const resolved = resolveAcad(up, tGender);
+              if (resolved && (acadSet.size === 0 || acadSet.has(resolved))) {
+                acadSet.add(resolved);
+              }
+            }
           });
       }
       (t.kelompokQuranBinaan || []).forEach((klp) => {
         const up = (klp || '').trim().toUpperCase();
-        if (up && !acadSet.has(up)) quranSet.add(up);
+        if (up && up !== '-' && !acadSet.has(up)) quranSet.add(up);
       });
     });
 
-    return { knownAcademicClassSet: acadSet, knownQuranClassSet: quranSet };
+    return {
+      knownAcademicClassSet: acadSet,
+      knownQuranClassSet: quranSet,
+      resolveAcademicClassName: resolveAcad,
+    };
   }, [kelasList, kelompokList, teachers]);
 
   // Build Unified Master Classes List (Strictly tagged with kategori: 'Akademik' | 'Al-Quran')
@@ -360,11 +399,21 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
       explicitLevel?: 'Kelas 10' | 'Kelas 11' | 'Kelas 12',
       explicitKat?: 'Akademik' | 'Al-Quran',
       pengampuName?: string,
+      onlyAttachIfExistingAcademic = false,
     ) => {
-      const upper = (rawName || '').trim().toUpperCase();
+      const rawUpper = (rawName || '').trim().toUpperCase();
+      if (!rawUpper || rawUpper === '-' || rawUpper === 'BELUM ADA KELAS') return;
+      const preliminaryKat = classifyCls(rawUpper, explicitKat);
+      const upper =
+        preliminaryKat === 'Akademik'
+          ? resolveAcademicClassName(rawUpper, explicitGender)
+          : rawUpper;
       if (!upper || upper === '-' || removedClassNames.has(upper)) return;
+      if (onlyAttachIfExistingAcademic && preliminaryKat === 'Akademik' && !map.has(upper)) {
+        return;
+      }
       const gender: Gender =
-        explicitGender || (/\b(PUTRI|AKHWAT|BANAT|KHADIJAH|AISYAH|FATIMAH|HAFSHAH|RUQAYYAH)\b/i.test(upper) ? 'Putri' : 'Putra');
+        explicitGender || (/\b(PUTRI|AKHWAT|BANAT|KHADIJAH|AISYAH|FATIMAH|HAFSHAH|RUQAYYAH|ASIAH|MARYAM)\b/i.test(upper) ? 'Putri' : 'Putra');
       if (scopeGender !== 'Semua' && gender !== scopeGender) return;
       const grade = detectClassGradeLevel(upper);
       const level: 'Kelas 10' | 'Kelas 11' | 'Kelas 12' =
@@ -403,7 +452,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
           .split(/[;,]/)
           .map((x) => x.trim())
           .filter(Boolean)
-          .forEach((k) => addCls(k, tGender, undefined, 'Akademik', t.nama));
+          .forEach((k) => addCls(k, tGender, undefined, 'Akademik', t.nama, kelasList.length > 0));
       }
       (t.kelompokQuranBinaan || []).forEach((klp) => {
         if (!knownAcademicClassSet.has(klp.trim().toUpperCase())) {
@@ -428,6 +477,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
     scopeGender,
     knownAcademicClassSet,
     knownQuranClassSet,
+    resolveAcademicClassName,
   ]);
 
   const masterAcademicClasses = useMemo(
@@ -499,10 +549,12 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
         isQuran: isQuranRole,
       });
 
+      const tGender: Gender | undefined =
+        t.genderScope === 'Putri' ? 'Putri' : t.genderScope === 'Putra' ? 'Putra' : undefined;
       if (t.waliKelasOf) {
         t.waliKelasOf
           .split(/[;,]/)
-          .map((x) => x.trim().toUpperCase())
+          .map((x) => resolveAcademicClassName(x.trim().toUpperCase(), tGender))
           .filter(Boolean)
           .forEach((cls) => {
             if (!quranClsNameSet.has(cls) && !rec.academicClasses.includes(cls)) {

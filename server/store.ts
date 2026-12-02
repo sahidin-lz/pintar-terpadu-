@@ -3039,11 +3039,29 @@ class PintarStore {
       }
     };
 
-    // 1. Ensure built-in Super Admins exist, purge placeholder TIM AL-QUR teachers/schedules, and ensure valid Token Login
+    // 1. Repair any invalid grade-13 typo in students.kelas (e.g. "13 MIPA 1 PUTRI" -> "11 MIPA 1 PUTRI")
+    for (const st of this.db.students) {
+      const upKelas = (st.kelas || '').trim().toUpperCase();
+      if (/^13\s+/.test(upKelas)) {
+        const inferredGrade =
+          /^11\b/.test((st.kamar || '').trim()) || /^11\b/.test((st.kelompokQuran || '').trim())
+            ? '11'
+            : '12';
+        st.kelas = upKelas.replace(/^13\s+/, `${inferredGrade} `);
+      }
+    }
+    for (const sc of this.db.schedules) {
+      const upKelas = (sc.kelas || '').trim().toUpperCase();
+      if (/^13\s+/.test(upKelas)) {
+        sc.kelas = upKelas.replace(/^13\s+/, '11 ');
+      }
+    }
+
+    // Ensure built-in Super Admins exist, purge placeholder TIM AL-QUR teachers/schedules, and ensure valid Token Login
     const academicClassSet = new Set(
       this.db.students
         .map((st) => (st.kelas || '').trim().toUpperCase())
-        .filter((k) => Boolean(k) && k !== '-'),
+        .filter((k) => Boolean(k) && k !== '-' && k !== 'BELUM ADA KELAS'),
     );
     this.db.schedules = this.db.schedules.filter((sc) => !isPlaceholderTeacherName(sc.guru));
     this.db.teachers = ensureSuperAdmin(
@@ -3272,15 +3290,47 @@ class PintarStore {
       }
     }
 
-    // 7. Bidirectional sync of Wali Kelas between teachers.waliKelasOf and students.waliKelas
+    // 7. Bidirectional sync & canonicalization of Wali Kelas between teachers.waliKelasOf and students.waliKelas
+    const canonicalAcademicClasses = Array.from(academicClassSet);
+    const resolveToCanonicalClass = (rawWk: string, tGender?: Gender | 'Semua', tNama?: string): string => {
+      const up = (rawWk || '').trim().toUpperCase();
+      if (!up || up === '-') return '';
+      if (academicClassSet.has(up)) return up;
+      const effectiveGender: Gender =
+        tGender === 'Putri'
+          ? 'Putri'
+          : tGender === 'Putra'
+          ? 'Putra'
+          : inferGender(`${tNama || ''} ${up}`);
+      // Prefer exact match with gender suffix (e.g. "11 MIPA 1" -> "11 MIPA 1 PUTRA" or "11 MIPA 1 PUTRI")
+      const withGender = `${up} ${effectiveGender.toUpperCase()}`;
+      if (academicClassSet.has(withGender)) return withGender;
+      // Or prefix / group code match against canonicalAcademicClasses
+      const candidates = canonicalAcademicClasses.filter((cls) => matchGroupCode(cls, up));
+      if (candidates.length === 1) return candidates[0];
+      if (candidates.length > 1) {
+        const genderMatched = candidates.find((cls) =>
+          effectiveGender === 'Putri' ? cls.includes('PUTRI') : cls.includes('PUTRA'),
+        );
+        return genderMatched || candidates[0];
+      }
+      return up;
+    };
+
     const waliByClass = new Map<string, string>();
     for (const t of this.db.teachers) {
       if (t.id === SUPER_ADMIN_ID) continue;
       if (t.waliKelasOf && t.waliKelasOf !== '-') {
+        const canonicalParts: string[] = [];
         for (const wk of t.waliKelasOf.split(/[;,]/).map((s) => s.trim()).filter(Boolean)) {
-          const code = normGroupCode(wk) || normalizeStr(wk);
+          const resolved = resolveToCanonicalClass(wk, t.genderScope, t.nama);
+          if (resolved && !canonicalParts.includes(resolved)) {
+            canonicalParts.push(resolved);
+          }
+          const code = normGroupCode(resolved) || normalizeStr(resolved);
           if (code) waliByClass.set(code, t.nama);
         }
+        t.waliKelasOf = canonicalParts.length > 0 ? canonicalParts.join(', ') : undefined;
       }
     }
     for (const st of this.db.students) {
