@@ -18,6 +18,8 @@ import {
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { ExamScheduleItem, Gender, ReportOptions, TeacherPublic } from '../types';
+import { auth, syncExamDataToFirestore } from '../firebase';
+import { mergeAllMapelOptions } from '../utils/mapelCatalog';
 import { emitDataMutated } from '../utils/sessionPersistence';
 
 interface AdminUjianPanelProps {
@@ -46,26 +48,6 @@ const JAM_PRESETS = [
   '09:30 - 11:00',
   '11:15 - 12:45',
   '13:30 - 15:00',
-];
-
-const DEFAULT_MAPEL_LIST = [
-  'AL-QURAN / TAHFIDZ',
-  'BAHASA ARAB',
-  'BAHASA INDONESIA',
-  'BAHASA INGGRIS',
-  'BIOLOGI',
-  'EKONOMI',
-  'FISIKA',
-  'GEOGRAFI',
-  'KIMIA',
-  'MATEMATIKA',
-  'PAI',
-  'PJOK',
-  'PPKN / PENDIDIKAN PANCASILA',
-  'SEJARAH',
-  'SENI BUDAYA',
-  'SOSIOLOGI',
-  'TIK / INFORMATIKA',
 ];
 
 function getTodayIso(): string {
@@ -133,6 +115,18 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
     refreshExamData();
   }, []);
 
+  const persistExamToFirebaseNow = async (payload: {
+    ruanganUjian?: string[];
+    examSchedules?: ExamScheduleItem[];
+  }) => {
+    if (!auth.currentUser) return;
+    try {
+      await syncExamDataToFirestore(payload);
+    } catch {
+      // Non-blocking: App.tsx background cloud sync & local mirror still keep data
+    }
+  };
+
   // ==========================
   // A. RUANGAN UJIAN STATE
   // ==========================
@@ -181,21 +175,16 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
     return kelasList;
   }, [options, formGender, kelasList]);
 
-  // Subject options from master DB + schedules (with standard SMA fallback if DB empty)
+  // Subject options: always combine complete school subject catalog with live DB + exam schedules
   const scopedMapelOptions = useMemo(() => {
-    const dbSubjects = [
-      ...(options?.byWilayah?.[formGender]?.akademik.mapel || []),
-      ...(options?.akademik.mapel || []),
-      ...(liveMapelByWilayah[formGender] || []),
-      ...liveMapelAll,
-      ...localSchedules.map((s) => s.mapel),
-    ]
-      .map((m) => String(m || '').trim().toUpperCase())
-      .filter(Boolean);
-    const merged = dbSubjects.length > 0 ? dbSubjects : DEFAULT_MAPEL_LIST;
-    return Array.from(
-      new Set([...merged, ...(formMapel ? [formMapel.trim().toUpperCase()] : [])].filter(Boolean)),
-    ).sort((a, b) => a.localeCompare(b, 'id'));
+    return mergeAllMapelOptions(
+      options?.byWilayah?.[formGender]?.akademik.mapel,
+      options?.akademik.mapel,
+      liveMapelByWilayah[formGender],
+      liveMapelAll,
+      localSchedules.map((s) => s.mapel),
+      formMapel ? [formMapel] : undefined,
+    );
   }, [options, formGender, liveMapelByWilayah, liveMapelAll, localSchedules, formMapel]);
 
   // Filtered exam schedules
@@ -246,6 +235,11 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
         emitDataMutated();
         onDataUpdated();
         await refreshExamData();
+        const latestJadwal = await fetch('/api/ujian/jadwal').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        await persistExamToFirebaseNow({
+          ruanganUjian: Array.isArray(latestJadwal?.ruanganUjian) ? latestJadwal.ruanganUjian : data.ruanganUjian,
+          examSchedules: Array.isArray(latestJadwal?.examSchedules) ? latestJadwal.examSchedules : undefined,
+        });
         notify(`Ruangan "${editingRuangOld}" diubah menjadi "${finalName}".`, 'success');
       } else {
         const res = await fetch('/api/import/ruangan-ujian', {
@@ -260,7 +254,10 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
         if (!formRuangan) setFormRuangan(finalName);
         emitDataMutated();
         onDataUpdated();
-        notify(`Ruangan ujian "${finalName}" berhasil ditambahkan & langsung muncul di Menu Ujian.`, 'success');
+        await persistExamToFirebaseNow({
+          ruanganUjian: Array.isArray(data.ruanganUjian) ? data.ruanganUjian : undefined,
+        });
+        notify(`Ruangan ujian "${finalName}" berhasil ditambahkan & tersimpan.`, 'success');
       }
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Gagal menyimpan ruangan ujian.', 'error');
@@ -297,7 +294,10 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
       setBulkMode(false);
       emitDataMutated();
       onDataUpdated();
-      notify(`${items.length} ruangan ujian berhasil ditambahkan & tersinkron ke Menu Ujian.`, 'success');
+      await persistExamToFirebaseNow({
+        ruanganUjian: Array.isArray(data.ruanganUjian) ? data.ruanganUjian : undefined,
+      });
+      notify(`${items.length} ruangan ujian berhasil ditambahkan & tersimpan.`, 'success');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Gagal menambah ruangan massal.', 'error');
     } finally {
@@ -319,6 +319,9 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
       }
       emitDataMutated();
       onDataUpdated();
+      await persistExamToFirebaseNow({
+        ruanganUjian: Array.isArray(data.ruanganUjian) ? data.ruanganUjian : undefined,
+      });
       notify(`Ruangan ujian "${namaRuang}" dihapus.`, 'info');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Gagal menghapus ruangan.', 'error');
@@ -372,10 +375,14 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
       if (Array.isArray(data.ruanganUjian)) setLocalRuangan(data.ruanganUjian);
       emitDataMutated();
       onDataUpdated();
+      await persistExamToFirebaseNow({
+        ruanganUjian: Array.isArray(data.ruanganUjian) ? data.ruanganUjian : undefined,
+        examSchedules: Array.isArray(data.examSchedules) ? data.examSchedules : undefined,
+      });
       notify(
         editingId
-          ? 'Jadwal ujian berhasil diperbarui & langsung tayang di Menu Ujian.'
-          : 'Jadwal ujian berhasil disimpan & langsung terhubung ke Menu Ujian.',
+          ? 'Jadwal ujian berhasil diperbarui & tersimpan.'
+          : 'Jadwal ujian berhasil disimpan & tersimpan.',
         'success',
       );
       resetScheduleForm();
@@ -428,6 +435,9 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
       if (editingId === item.id) resetScheduleForm();
       emitDataMutated();
       onDataUpdated();
+      await persistExamToFirebaseNow({
+        examSchedules: Array.isArray(data.examSchedules) ? data.examSchedules : undefined,
+      });
       notify(`Jadwal ujian ${item.ruangan} (${item.mapel}) dihapus.`, 'info');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Gagal menghapus jadwal ujian.', 'error');

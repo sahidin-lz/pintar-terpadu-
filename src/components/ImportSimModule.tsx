@@ -52,7 +52,7 @@ import {
   generateClientTeacherToken,
   resolveTeacherToken,
 } from '../utils/exportHelpers';
-import { auth, pushSnapshotToFirestore } from '../firebase';
+import { auth, pushSnapshotToFirestore, syncExamDataToFirestore } from '../firebase';
 import {
   emitDataMutated,
   getLocalMirrorSnapshot,
@@ -1540,11 +1540,15 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
         body: JSON.stringify({ oldName: editingRuangOldName, newName: newRuang.trim() }),
       });
       if (res.ok) {
+        const data = await res.json().catch(() => ({}));
         setEditingRuangOldName(null);
         setNewRuang('');
         emitDataMutated();
         onDataUpdated();
         loadWorkbookSpec();
+        if (auth.currentUser && Array.isArray(data?.ruanganUjian)) {
+          syncExamDataToFirestore({ ruanganUjian: data.ruanganUjian }).catch(() => {});
+        }
         notify('Nama ruangan ujian berhasil diperbarui.', 'success');
       }
       return;
@@ -1555,10 +1559,14 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
       body: JSON.stringify({ namaRuang: newRuang }),
     });
     if (res.ok) {
+      const data = await res.json().catch(() => ({}));
       setNewRuang('');
       emitDataMutated();
       onDataUpdated();
       loadWorkbookSpec();
+      if (auth.currentUser && Array.isArray(data?.ruanganUjian)) {
+        syncExamDataToFirestore({ ruanganUjian: data.ruanganUjian }).catch(() => {});
+      }
       notify('Ruang ujian ditambahkan & terhubung ke Menu Ujian.', 'success');
     }
   };
@@ -1568,6 +1576,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
       method: 'DELETE',
     });
     if (res.ok) {
+      const data = await res.json().catch(() => ({}));
       if (editingRuangOldName === namaRuang) {
         setEditingRuangOldName(null);
         setNewRuang('');
@@ -1575,6 +1584,9 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
       emitDataMutated();
       onDataUpdated();
       loadWorkbookSpec();
+      if (auth.currentUser && Array.isArray(data?.ruanganUjian)) {
+        syncExamDataToFirestore({ ruanganUjian: data.ruanganUjian }).catch(() => {});
+      }
       notify(`Ruangan ujian ${namaRuang} dihapus.`, 'info');
     }
   };

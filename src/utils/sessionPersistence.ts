@@ -249,9 +249,12 @@ export function scoreSnapshotObject(snap: Record<string, unknown> | null | undef
     Math.max(0, arrLen(snap.teachers) - 1) * 3 +
     arrLen(snap.schedules) * 2 +
     arrLen(snap.rooms) +
+    arrLen(snap.ruanganUjian) * 4 +
+    arrLen(snap.examSchedules) * 4 +
     arrLen(snap.attendanceLogs) * 3 +
     arrLen(snap.pembinaanRecords) * 3 +
-    arrLen(snap.examLogs) * 2
+    arrLen(snap.examLogs) * 2 +
+    arrLen(snap.teacherAbsences) * 2
   );
 }
 

@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CalendarClock,
+  CheckCircle2,
   ClipboardCheck,
   FileDown,
+  FileSpreadsheet,
+  FileText,
   Play,
   Printer,
   RefreshCw,
@@ -20,10 +23,11 @@ import type {
   TeacherPublic,
 } from '../types';
 import {
-  downloadTableReportPdf,
   formatTanggalIndo,
   getTodayDateStr,
 } from '../utils/exportHelpers';
+import { auth, syncExamDataToFirestore } from '../firebase';
+import { mergeAllMapelOptions } from '../utils/mapelCatalog';
 import { emitDataMutated, loadSubTab, saveSubTab } from '../utils/sessionPersistence';
 
 interface UjianModuleProps {
@@ -46,25 +50,270 @@ const JENIS_UJIAN_LIST = [
   'UJIAN PRAKTEK',
 ];
 
-const DEFAULT_MAPEL_LIST = [
-  'AL-QURAN / TAHFIDZ',
-  'BAHASA ARAB',
-  'BAHASA INDONESIA',
-  'BAHASA INGGRIS',
-  'BIOLOGI',
-  'EKONOMI',
-  'FISIKA',
-  'GEOGRAFI',
-  'KIMIA',
-  'MATEMATIKA',
-  'PAI',
-  'PJOK',
-  'PPKN / PENDIDIKAN PANCASILA',
-  'SEJARAH',
-  'SENI BUDAYA',
-  'SOSIOLOGI',
-  'TIK / INFORMATIKA',
+const JAM_UJIAN_PRESETS = [
+  '07:30 - 09:00',
+  '09:30 - 11:00',
+  '11:15 - 12:45',
+  '13:30 - 15:00',
 ];
+
+const KONDISI_UJIAN_OPTIONS = [
+  'Tertib & Lancar',
+  'Ada Keterlambatan Peserta',
+  'Ada Kendala Teknis / CBT',
+  'Perlu Perhatian Khusus',
+];
+
+const CATATAN_BA_PRESETS = [
+  'Ujian berlangsung tertib, aman, dan lancar tanpa kendala.',
+  'Seluruh naskah soal dan lembar jawaban telah diterima lengkap sesuai jumlah peserta hadir.',
+  'Terdapat kendala teknis ringan, namun dapat diatasi dan ujian berjalan lancar hingga selesai.',
+];
+
+interface BeritaAcaraRekapItem {
+  id: string;
+  tanggal: string;
+  tglIndo: string;
+  timestamp: string;
+  jam: string;
+  sesi: string;
+  ruang: string;
+  pengawas: string;
+  pengawas2: string;
+  jenisUjian: string;
+  kelas: string;
+  mapel: string;
+  totalSiswa: number;
+  hadir: number;
+  sakit: number;
+  izin: number;
+  alfa: number;
+  tidakHadir: number;
+  persenHadir: number;
+  kondisiUjian: string;
+  catatanKejadian: string;
+  tidakHadirList: Array<{ nama: string; kelas: string; status: AttendanceStatus; keterangan: string }>;
+}
+
+interface SusulanUjianItem {
+  tgl: string;
+  rawDate?: string;
+  jenis: string;
+  ruang?: string;
+  pengawas?: string;
+  nama: string;
+  kelas: string;
+  mapel: string;
+  status: AttendanceStatus;
+  keterangan: string;
+}
+
+function generateOfficialBeritaAcaraPdf(params: {
+  gender: Gender;
+  tanggal: string;
+  jam: string;
+  sesi: string;
+  jenisUjian: string;
+  ruangan: string;
+  kelas: string;
+  mapel: string;
+  pengawas1: string;
+  pengawas2: string;
+  kondisiUjian: string;
+  catatanKejadian: string;
+  totalSiswa: number;
+  hadir: number;
+  sakit: number;
+  izin: number;
+  alfa: number;
+  tidakHadirList: Array<{ nama: string; kelas: string; status: AttendanceStatus; keterangan: string }>;
+}) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const marginX = 16;
+  const contentW = pageW - marginX * 2;
+  const tglIndo = formatTanggalIndo(params.tanggal);
+  const tidakHadir = params.sakit + params.izin + params.alfa;
+  const persen = params.totalSiswa > 0 ? Math.round((params.hadir / params.totalSiswa) * 1000) / 10 : 0;
+
+  // Kop / Header Resmi
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(71, 85, 105);
+  doc.text('YAYASAN BAITUL MUSLIM LAMPUNG TIMUR', pageW / 2, 15, { align: 'center' });
+
+  doc.setFontSize(13.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('SMA IT BAITUL MUSLIM', pageW / 2, 21.5, { align: 'center' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`Sistem Informasi Manajemen Terpadu (SIM PINTAR) · Wilayah ${params.gender}`, pageW / 2, 26.5, { align: 'center' });
+
+  // Double divider line
+  doc.setDrawColor(13, 148, 136);
+  doc.setLineWidth(0.9);
+  doc.line(marginX, 29.5, pageW - marginX, 29.5);
+  doc.setLineWidth(0.3);
+  doc.line(marginX, 31, pageW - marginX, 31);
+
+  // Title
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(15, 23, 42);
+  doc.text('BERITA ACARA PELAKSANAAN UJIAN', pageW / 2, 38.5, { align: 'center' });
+  doc.setFontSize(9.5);
+  doc.setTextColor(13, 148, 136);
+  doc.text(`${params.jenisUjian.toUpperCase()} · WILAYAH ${params.gender.toUpperCase()}`, pageW / 2, 43.5, { align: 'center' });
+
+  // Formal Opening Narrative
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(30, 41, 59);
+  const sesiText = params.sesi ? `${params.sesi}, ` : '';
+  const opening = `Pada hari ini, ${tglIndo}, telah diselenggarakan ${params.jenisUjian.toUpperCase()} Mata Pelajaran ${params.mapel.toUpperCase()} untuk Wilayah ${params.gender} bertempat di ${params.ruangan.toUpperCase()} pada pukul ${params.jam || '07:30 - 09:00'} (${sesiText}Kelas ${params.kelas.toUpperCase()}), dengan rincian pelaksanaan sebagai berikut:`;
+  const openingLines = doc.splitTextToSize(opening, contentW);
+  doc.text(openingLines, marginX, 51.5);
+  let currentY = 51.5 + openingLines.length * 4.6 + 3;
+
+  // Section 1: Detail Pelaksanaan & Statistik Kehadiran
+  autoTable(doc, {
+    startY: currentY,
+    margin: { left: marginX, right: marginX },
+    theme: 'grid',
+    head: [['IDENTITAS PELAKSANAAN', 'KETERANGAN', 'STATISTIK PESERTA', 'JUMLAH']],
+    body: [
+      ['Hari / Tanggal', tglIndo, 'Peserta Terdaftar', `${params.totalSiswa} Orang`],
+      ['Waktu / Sesi', `${params.jam || '-'} (${params.sesi || 'Sesi 1'})`, 'Peserta Hadir (H)', `${params.hadir} Orang (${persen}%)`],
+      ['Ruang / Wilayah', `${params.ruangan.toUpperCase()} · ${params.gender}`, 'Sakit (S)', `${params.sakit} Orang`],
+      ['Kelas Peserta', params.kelas.toUpperCase(), 'Izin (I)', `${params.izin} Orang`],
+      ['Mata Pelajaran', params.mapel.toUpperCase(), 'Alfa / Tanpa Ket. (A)', `${params.alfa} Orang`],
+      ['Kondisi Pelaksanaan', params.kondisiUjian || 'Tertib & Lancar', 'Total Tidak Hadir', `${tidakHadir} Orang`],
+    ],
+    headStyles: { fillColor: [13, 148, 136], textColor: 255, fontSize: 8, fontStyle: 'bold' },
+    styles: { fontSize: 8.2, cellPadding: 2.3, textColor: [15, 23, 42] },
+    columnStyles: {
+      0: { fontStyle: 'bold', cellWidth: 34, fillColor: [248, 250, 252] },
+      1: { cellWidth: 66 },
+      2: { fontStyle: 'bold', cellWidth: 38, fillColor: [248, 250, 252] },
+      3: { fontStyle: 'bold', halign: 'right', cellWidth: 40 },
+    },
+  });
+
+  currentY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || currentY + 45) + 7;
+
+  // Section 2: Daftar Peserta Tidak Hadir
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('A. DAFTAR PESERTA TIDAK HADIR / SUSULAN', marginX, currentY);
+  currentY += 3;
+
+  autoTable(doc, {
+    startY: currentY,
+    margin: { left: marginX, right: marginX },
+    theme: 'grid',
+    head: [['No', 'Nama Peserta', 'Kelas', 'Status', 'Keterangan']],
+    body:
+      params.tidakHadirList.length === 0
+        ? [['-', 'NIHIL — Seluruh peserta hadir mengikuti ujian (100%)', params.kelas.toUpperCase(), 'H', 'Lengkap']]
+        : params.tidakHadirList.map((s, idx) => [
+            String(idx + 1),
+            s.nama,
+            s.kelas,
+            s.status === 'S' ? 'Sakit (S)' : s.status === 'I' ? 'Izin (I)' : 'Alfa (A)',
+            s.keterangan || '-',
+          ]),
+    headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 8, fontStyle: 'bold' },
+    styles: { fontSize: 8.2, cellPadding: 2.3, textColor: [15, 23, 42] },
+    columnStyles: {
+      0: { cellWidth: 10, halign: 'center' },
+      1: { cellWidth: 62 },
+      2: { cellWidth: 34 },
+      3: { cellWidth: 22, halign: 'center', fontStyle: 'bold' },
+      4: { cellWidth: 50 },
+    },
+  });
+
+  currentY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || currentY + 25) + 7;
+
+  // Section 3: Catatan Kejadian Selama Ujian
+  if (currentY > 225) {
+    doc.addPage();
+    currentY = 20;
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('B. CATATAN KEJADIAN SELAMA PELAKSANAAN UJIAN', marginX, currentY);
+  currentY += 3;
+
+  const catatanText =
+    params.catatanKejadian.trim() ||
+    'Ujian berlangsung dengan tertib, aman, dan lancar. Tidak terdapat pelanggaran tata tertib maupun kendala berarti selama ujian berlangsung.';
+  const catatanLines = doc.splitTextToSize(catatanText, contentW - 6);
+  const boxH = Math.max(16, catatanLines.length * 4.8 + 6);
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(marginX, currentY, contentW, boxH, 1.5, 1.5, 'FD');
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.8);
+  doc.setTextColor(30, 41, 59);
+  doc.text(catatanLines, marginX + 3, currentY + 5.5);
+  currentY += boxH + 7;
+
+  // Closing & Signatures
+  if (currentY > 240) {
+    doc.addPage();
+    currentY = 22;
+  }
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(30, 41, 59);
+  doc.text(
+    'Demikian Berita Acara pelaksanaan ujian ini dibuat dengan sesungguhnya untuk dapat dipergunakan sebagaimana mestinya.',
+    marginX,
+    currentY,
+    { maxWidth: contentW },
+  );
+  currentY += 10;
+
+  doc.setFontSize(8.8);
+  doc.text(`Way Jepara, ${tglIndo}`, pageW - marginX, currentY, { align: 'right' });
+  currentY += 6;
+
+  const col1X = marginX + contentW * 0.17;
+  const col2X = marginX + contentW * 0.5;
+  const col3X = marginX + contentW * 0.83;
+
+  doc.setFont('helvetica', 'normal');
+  doc.text('Pengawas Ruang 1,', col1X, currentY, { align: 'center' });
+  doc.text('Pengawas Ruang 2,', col2X, currentY, { align: 'center' });
+  doc.text('Mengetahui,', col3X, currentY, { align: 'center' });
+  doc.text('Ketua Panitia Ujian', col3X, currentY + 4.2, { align: 'center' });
+
+  const sigLineY = currentY + 23;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.text((params.pengawas1 || '-').toUpperCase(), col1X, sigLineY, { align: 'center', maxWidth: 54 });
+  doc.text((params.pengawas2 && params.pengawas2 !== '-' ? params.pengawas2 : '.................................').toUpperCase(), col2X, sigLineY, {
+    align: 'center',
+    maxWidth: 54,
+  });
+  doc.text('.................................', col3X, sigLineY, { align: 'center' });
+
+  doc.setDrawColor(148, 163, 184);
+  doc.setLineWidth(0.25);
+  doc.line(col1X - 24, sigLineY + 1.5, col1X + 24, sigLineY + 1.5);
+  doc.line(col2X - 24, sigLineY + 1.5, col2X + 24, sigLineY + 1.5);
+  doc.line(col3X - 24, sigLineY + 1.5, col3X + 24, sigLineY + 1.5);
+
+  const safeFile = `Berita_Acara_${params.gender}_${params.tanggal}_${params.ruangan}_${params.mapel}`
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .slice(0, 95);
+  doc.save(`${safeFile}.pdf`);
+}
 
 function isPureSuperAdminPlaceholder(t: TeacherPublic): boolean {
   const n = (t.nama || '').trim().toUpperCase();
@@ -155,45 +404,37 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
   }, [syncMasterFromServer]);
 
   const [tanggal, setTanggal] = useState<string>(getTodayDateStr());
+  const [sesi, setSesi] = useState<string>('Sesi 1');
+  const [jam, setJam] = useState<string>('07:30 - 09:00');
   const [jenisUjian, setJenisUjian] = useState<string>('ASTS GANJIL');
   const [ruangan, setRuangan] = useState<string>(ruanganUjian[0] || '');
   const [kelas, setKelas] = useState<string>('');
   const [mapel, setMapel] = useState<string>('');
   const [pengawas1, setPengawas1] = useState<string>('');
   const [pengawas2, setPengawas2] = useState<string>('');
+  const [kondisiUjian, setKondisiUjian] = useState<string>('Tertib & Lancar');
+  const [catatanKejadian, setCatatanKejadian] = useState<string>(
+    'Ujian berlangsung tertib, aman, dan lancar tanpa kendala.',
+  );
+  const [savedBaTimestamp, setSavedBaTimestamp] = useState<string | null>(null);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string>('');
 
   // Jadwal tab filters
   const [jadwalDateFilter, setJadwalDateFilter] = useState<string>('');
   const [jadwalSearch, setJadwalSearch] = useState<string>('');
 
+  // Rekap Berita Acara & Susulan filters (default '' = Semua Tanggal agar semua hasil pengisian langsung terlihat)
+  const [rekapTanggalFilter, setRekapTanggalFilter] = useState<string>('');
+  const [rekapJenisFilter, setRekapJenisFilter] = useState<string>('');
+  const [rekapSearch, setRekapSearch] = useState<string>('');
+  const [availableRekapDates, setAvailableRekapDates] = useState<string[]>([]);
+
   const [siswaUjian, setSiswaUjian] = useState<StudentFormEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const [riwayat, setRiwayat] = useState<
-    Array<{
-      ruang: string;
-      pengawas: string;
-      pengawas2: string;
-      jenisUjian: string;
-      kelas: string;
-      mapel: string;
-      totalSiswa: number;
-      hadir: number;
-    }>
-  >([]);
-  const [susulan, setSusulan] = useState<
-    Array<{
-      tgl: string;
-      jenis: string;
-      nama: string;
-      kelas: string;
-      mapel: string;
-      status: AttendanceStatus;
-      keterangan: string;
-    }>
-  >([]);
+  const [riwayat, setRiwayat] = useState<BeritaAcaraRekapItem[]>([]);
+  const [susulan, setSusulan] = useState<SusulanUjianItem[]>([]);
   const [loadingRiwayat, setLoadingRiwayat] = useState(false);
 
   // Merge rooms from Admin + rooms referenced by exam schedules
@@ -224,20 +465,15 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
     );
   }, [options, gender, kelasList, liveSchedules]);
 
-  // Subject list from master database + schedules (with standard SMA fallback if DB has no schedules yet)
+  // Subject list: always combine complete school subject catalog with live DB + exam schedules
   const scopedMapelList = useMemo(() => {
-    const dbSubjects = [
-      ...(options?.byWilayah?.[gender]?.akademik.mapel || []),
-      ...(options?.akademik.mapel || []),
-      ...(liveMapelByWilayah[gender] || []),
-      ...liveMapelAll,
-      ...liveSchedules.map((s) => s.mapel),
-    ]
-      .map((m) => String(m || '').trim().toUpperCase())
-      .filter(Boolean);
-    const merged = dbSubjects.length > 0 ? dbSubjects : DEFAULT_MAPEL_LIST;
-    return Array.from(new Set([...merged, ...(mapel ? [mapel.trim().toUpperCase()] : [])].filter(Boolean))).sort(
-      (a, b) => a.localeCompare(b, 'id'),
+    return mergeAllMapelOptions(
+      options?.byWilayah?.[gender]?.akademik.mapel,
+      options?.akademik.mapel,
+      liveMapelByWilayah[gender],
+      liveMapelAll,
+      liveSchedules.map((s) => s.mapel),
+      mapel ? [mapel] : undefined,
     );
   }, [options, gender, liveMapelByWilayah, liveMapelAll, liveSchedules, mapel]);
 
@@ -305,35 +541,120 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
     }
   }, [orderedTeachers, pengawas1]);
 
-  const loadRiwayatDanSusulan = useCallback(() => {
-    setLoadingRiwayat(true);
-    fetch(`/api/ujian/riwayat?tanggal=${encodeURIComponent(tanggal)}&gender=${encodeURIComponent(gender)}`)
-      .then((r) => r.json())
-      .then((data) => {
-        setRiwayat(data.riwayat || []);
-        setSusulan(data.susulan || []);
-      })
-      .finally(() => setLoadingRiwayat(false));
-  }, [tanggal, gender]);
+  const loadRiwayatDanSusulan = useCallback(
+    (overrideDate?: string) => {
+      const targetDate = overrideDate !== undefined ? overrideDate : rekapTanggalFilter;
+      setLoadingRiwayat(true);
+      fetch(`/api/ujian/riwayat?tanggal=${encodeURIComponent(targetDate)}&gender=${encodeURIComponent(gender)}`)
+        .then((r) => r.json())
+        .then((data) => {
+          setRiwayat(Array.isArray(data.riwayat) ? data.riwayat : []);
+          setSusulan(Array.isArray(data.susulan) ? data.susulan : []);
+          if (Array.isArray(data.availableDates)) {
+            setAvailableRekapDates(data.availableDates);
+          }
+        })
+        .catch(() => {})
+        .finally(() => setLoadingRiwayat(false));
+    },
+    [rekapTanggalFilter, gender],
+  );
 
   useEffect(() => {
-    if (subTab === 'susulan') loadRiwayatDanSusulan();
-  }, [subTab, loadRiwayatDanSusulan]);
+    loadRiwayatDanSusulan();
+  }, [loadRiwayatDanSusulan]);
+
+  // Live attendance breakdown for active Berita Acara form
+  const baLiveStats = useMemo(() => {
+    const total = siswaUjian.length;
+    const hadir = siswaUjian.filter((s) => s.status === 'H' || s.status === 'T').length;
+    const sakit = siswaUjian.filter((s) => s.status === 'S').length;
+    const izin = siswaUjian.filter((s) => s.status === 'I').length;
+    const alfa = siswaUjian.filter((s) => s.status === 'A').length;
+    const tidakHadir = sakit + izin + alfa;
+    const persen = total > 0 ? Math.round((hadir / total) * 1000) / 10 : 0;
+    return { total, hadir, sakit, izin, alfa, tidakHadir, persen };
+  }, [siswaUjian]);
+
+  // Filtered Rekap Berita Acara & Susulan
+  const filteredRiwayat = useMemo(() => {
+    const q = rekapSearch.trim().toUpperCase();
+    return riwayat.filter((r) => {
+      if (rekapJenisFilter && r.jenisUjian !== rekapJenisFilter) return false;
+      if (q) {
+        const hay = `${r.tanggal} ${r.ruang} ${r.kelas} ${r.mapel} ${r.pengawas} ${r.pengawas2} ${r.jenisUjian} ${r.kondisiUjian} ${r.catatanKejadian}`.toUpperCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [riwayat, rekapJenisFilter, rekapSearch]);
+
+  const filteredSusulan = useMemo(() => {
+    const q = rekapSearch.trim().toUpperCase();
+    return susulan.filter((s) => {
+      if (rekapJenisFilter && s.jenis !== rekapJenisFilter) return false;
+      if (q) {
+        const hay = `${s.tgl} ${s.nama} ${s.kelas} ${s.mapel} ${s.ruang || ''} ${s.pengawas || ''} ${s.keterangan}`.toUpperCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [susulan, rekapJenisFilter, rekapSearch]);
+
+  const rekapKpi = useMemo(() => {
+    const totalRuang = filteredRiwayat.length;
+    const totalSiswa = filteredRiwayat.reduce((sum, r) => sum + r.totalSiswa, 0);
+    const totalHadir = filteredRiwayat.reduce((sum, r) => sum + r.hadir, 0);
+    const totalSakit = filteredRiwayat.reduce((sum, r) => sum + r.sakit, 0);
+    const totalIzin = filteredRiwayat.reduce((sum, r) => sum + r.izin, 0);
+    const totalAlfa = filteredRiwayat.reduce((sum, r) => sum + r.alfa, 0);
+    const totalTidakHadir = totalSakit + totalIzin + totalAlfa;
+    const persenHadir = totalSiswa > 0 ? Math.round((totalHadir / totalSiswa) * 1000) / 10 : 0;
+    return { totalRuang, totalSiswa, totalHadir, totalSakit, totalIzin, totalAlfa, totalTidakHadir, persenHadir };
+  }, [filteredRiwayat]);
+
+  const rekapJenisOptions = useMemo(() => {
+    return Array.from(new Set(riwayat.map((r) => r.jenisUjian).filter(Boolean))).sort();
+  }, [riwayat]);
 
   const fetchRoster = async (params: {
     tgl: string;
     kls: string;
     mpl: string;
     gdr: Gender;
+    rg?: string;
   }) => {
     setLoading(true);
     try {
-      const res = await fetch(
-        `/api/ujian/siswa?tanggal=${encodeURIComponent(params.tgl)}&kelas=${encodeURIComponent(params.kls)}&mapel=${encodeURIComponent(params.mpl)}&gender=${encodeURIComponent(params.gdr)}`,
-      );
+      const qs = new URLSearchParams({
+        tanggal: params.tgl,
+        kelas: params.kls,
+        mapel: params.mpl,
+        gender: params.gdr,
+      });
+      if (params.rg) qs.set('ruangan', params.rg);
+      const res = await fetch(`/api/ujian/siswa?${qs.toString()}`);
       const data = await res.json();
       setSiswaUjian(data.siswa || []);
-      notify(`${(data.siswa || []).length} peserta ujian dimuat.`, 'success');
+      if (data.isEdit && data.beritaAcaraMeta) {
+        const meta = data.beritaAcaraMeta;
+        if (meta.jam) setJam(meta.jam);
+        if (meta.sesi) setSesi(meta.sesi);
+        if (meta.jenisUjian) setJenisUjian(meta.jenisUjian);
+        if (meta.pengawas1) setPengawas1(meta.pengawas1);
+        setPengawas2(meta.pengawas2 || '');
+        if (meta.kondisiUjian) setKondisiUjian(meta.kondisiUjian);
+        setCatatanKejadian(meta.catatanKejadian || 'Ujian berlangsung tertib, aman, dan lancar tanpa kendala.');
+        setSavedBaTimestamp(meta.timestamp || 'Tersimpan');
+      } else {
+        setSavedBaTimestamp(null);
+      }
+      notify(
+        data.isEdit
+          ? `${(data.siswa || []).length} peserta & Berita Acara tersimpan dimuat.`
+          : `${(data.siswa || []).length} peserta ujian dimuat.`,
+        'success',
+      );
     } catch {
       notify('Gagal menarik daftar peserta ujian.', 'error');
     } finally {
@@ -346,13 +667,15 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
       notify('Lengkapi Ruang, Kelas, Mata Pelajaran, dan Pengawas 1.', 'error');
       return;
     }
-    await fetchRoster({ tgl: tanggal, kls: kelas, mpl: mapel, gdr: gender });
+    await fetchRoster({ tgl: tanggal, kls: kelas, mpl: mapel, gdr: gender, rg: ruangan });
   };
 
   const applyScheduleAndLoad = async (sc: ExamScheduleItem) => {
     setSelectedScheduleId(sc.id);
     setGender(sc.gender);
     setTanggal(sc.tanggal);
+    setJam(sc.jam || '07:30 - 09:00');
+    setSesi(sc.sesi || 'Sesi 1');
     setJenisUjian(sc.jenisUjian);
     setRuangan(sc.ruangan);
     setKelas(sc.kelas);
@@ -360,17 +683,24 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
     setMapel(sc.mapel);
     setPengawas1(sc.pengawas1);
     setPengawas2(sc.pengawas2 || '');
+    setKondisiUjian('Tertib & Lancar');
+    setCatatanKejadian(sc.catatan ? sc.catatan : 'Ujian berlangsung tertib, aman, dan lancar tanpa kendala.');
     setSubTab('pelaksanaan');
     await fetchRoster({
       tgl: sc.tanggal,
       kls: sc.kelas,
       mpl: sc.mapel,
       gdr: sc.gender,
+      rg: sc.ruangan,
     });
   };
 
   const handleSaveUjian = async () => {
     if (siswaUjian.length === 0) return;
+    if (!ruangan.trim() || !kelas.trim() || !mapel.trim() || !pengawas1.trim()) {
+      notify('Harap lengkapi Ruang, Kelas, Mata Pelajaran, dan Pengawas 1 sebelum menyimpan Berita Acara.', 'error');
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch('/api/ujian/simpan', {
@@ -379,21 +709,35 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
         body: JSON.stringify({
           gender,
           tanggal,
+          jam: jam.trim() || '07:30 - 09:00',
+          sesi: sesi.trim() || 'Sesi 1',
           jenisUjian,
           ruangan,
           kelas,
           mapel,
           pengawas1,
           pengawas2,
+          kondisiUjian: kondisiUjian.trim() || 'Tertib & Lancar',
+          catatanKejadian: catatanKejadian.trim(),
           siswa: siswaUjian,
         }),
       });
       const data = await res.json();
+      setSavedBaTimestamp(new Date().toISOString().replace('T', ' ').slice(0, 19));
       emitDataMutated();
       onDataUpdated?.();
-      notify(data.message || 'Kehadiran ujian disimpan.', 'success');
+      loadRiwayatDanSusulan();
+      if (auth.currentUser) {
+        fetch('/api/firebase/snapshot')
+          .then((r) => (r.ok ? r.json() : null))
+          .then((snap) =>
+            snap ? syncExamDataToFirestore({ examLogs: snap.examLogs || [] }) : null,
+          )
+          .catch(() => {});
+      }
+      notify(data.message || 'Berita Acara & kehadiran ujian berhasil disimpan dan terekap.', 'success');
     } catch {
-      notify('Gagal menyimpan kehadiran ujian.', 'error');
+      notify('Gagal menyimpan Berita Acara ujian.', 'error');
     } finally {
       setSaving(false);
     }
@@ -401,64 +745,189 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
 
   const handlePrintBeritaAcara = () => {
     if (siswaUjian.length === 0) return;
-    const hadir = siswaUjian.filter((s) => s.status === 'H' || s.status === 'T').length;
-    const absenList = siswaUjian.filter((s) => s.status !== 'H' && s.status !== 'T');
+    const absenList = siswaUjian
+      .filter((s) => s.status !== 'H' && s.status !== 'T')
+      .map((s) => ({
+        nama: s.nama,
+        kelas: s.kelasAsli,
+        status: s.status,
+        keterangan: s.keterangan || '-',
+      }));
 
-    downloadTableReportPdf({
-      filename: `Berita_Acara_Wilayah_${gender}_${ruangan}_${mapel}`,
-      title: `BERITA ACARA PELAKSANAAN UJIAN (${jenisUjian}) · WILAYAH ${gender.toUpperCase()}`,
-      subtitle: `${formatTanggalIndo(tanggal)} · ${ruangan} · ${kelas}`,
-      metaRows: [
-        { label: 'Wilayah / Hari, Tanggal', value: `Wilayah ${gender} · ${formatTanggalIndo(tanggal)}` },
-        { label: 'Mata Pelajaran', value: mapel.toUpperCase() },
-        { label: 'Kelas / Ruang', value: `${kelas.toUpperCase()} / ${ruangan.toUpperCase()}` },
-        { label: 'Jumlah Peserta', value: `${siswaUjian.length} Orang (Hadir: ${hadir} · Tidak Hadir: ${absenList.length})` },
-      ],
-      headers: ['No', 'Nama Peserta Tidak Hadir', 'Kelas', 'Status', 'Keterangan'],
-      rows:
-        absenList.length === 0
-          ? [['-', 'NIHIL / SELURUH PESERTA HADIR', kelas, 'H', '-']]
-          : absenList.map((s, i) => [
-              String(i + 1),
-              s.nama,
-              s.kelasAsli,
-              s.status,
-              s.keterangan || '-',
-            ]),
-      signatures: [
-        { role: 'Pengawas 1', name: pengawas1.toUpperCase() },
-        { role: 'Pengawas 2', name: (pengawas2 || '-').toUpperCase() },
-      ],
+    generateOfficialBeritaAcaraPdf({
+      gender,
+      tanggal,
+      jam: jam.trim() || '07:30 - 09:00',
+      sesi: sesi.trim() || 'Sesi 1',
+      jenisUjian,
+      ruangan: ruangan || '-',
+      kelas: kelas || '-',
+      mapel: mapel || '-',
+      pengawas1: pengawas1 || '-',
+      pengawas2: pengawas2 || '-',
+      kondisiUjian: kondisiUjian || 'Tertib & Lancar',
+      catatanKejadian,
+      totalSiswa: baLiveStats.total,
+      hadir: baLiveStats.hadir,
+      sakit: baLiveStats.sakit,
+      izin: baLiveStats.izin,
+      alfa: baLiveStats.alfa,
+      tidakHadirList: absenList,
     });
-    notify('File PDF Berita Acara Ujian berhasil diunduh.', 'success');
+    notify('PDF Berita Acara Resmi berhasil diunduh.', 'success');
+  };
+
+  const handlePrintRekapItemBaPdf = (item: BeritaAcaraRekapItem) => {
+    generateOfficialBeritaAcaraPdf({
+      gender,
+      tanggal: item.tanggal,
+      jam: item.jam || '07:30 - 09:00',
+      sesi: item.sesi || 'Sesi 1',
+      jenisUjian: item.jenisUjian,
+      ruangan: item.ruang,
+      kelas: item.kelas,
+      mapel: item.mapel,
+      pengawas1: item.pengawas,
+      pengawas2: item.pengawas2,
+      kondisiUjian: item.kondisiUjian || 'Tertib & Lancar',
+      catatanKejadian: item.catatanKejadian || '',
+      totalSiswa: item.totalSiswa,
+      hadir: item.hadir,
+      sakit: item.sakit,
+      izin: item.izin,
+      alfa: item.alfa,
+      tidakHadirList: item.tidakHadirList || [],
+    });
+    notify(`PDF Berita Acara ${item.ruang} (${item.mapel}) berhasil diunduh.`, 'success');
   };
 
   const handleDownloadRekapUjianPdf = () => {
-    downloadTableReportPdf({
-      filename: `Laporan_Ujian_Susulan_${gender}_${tanggal}`,
-      title: `LAPORAN PELAKSANAAN & SUSULAN UJIAN · WILAYAH ${gender.toUpperCase()}`,
-      subtitle: `Tanggal: ${formatTanggalIndo(tanggal)} · Ruang Tersimpan: ${riwayat.length} · Peserta Susulan: ${susulan.length}`,
-      headers: ['No', 'Kategori', 'Ruang / Santri', 'Kelas & Mapel', 'Pengawas / Status', 'Kehadiran / Keterangan'],
-      rows: [
-        ...riwayat.map((item, i) => [
-          String(i + 1),
-          'Pelaksanaan Ruang',
-          item.ruang,
-          `${item.kelas} · ${item.mapel}`,
-          item.pengawas,
-          `${item.hadir}/${item.totalSiswa} Hadir`,
-        ]),
-        ...susulan.map((s, i) => [
-          String(riwayat.length + i + 1),
-          `Susulan (${s.jenis})`,
+    if (filteredRiwayat.length === 0 && filteredSusulan.length === 0) {
+      notify('Belum ada data Berita Acara tersimpan untuk diunduh.', 'error');
+      return;
+    }
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.text(`REKAP PENGISIAN BERITA ACARA & SUSULAN UJIAN · WILAYAH ${gender.toUpperCase()}`, 148, 13, { align: 'center' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    const periodeLabel = rekapTanggalFilter ? formatTanggalIndo(rekapTanggalFilter) : 'Semua Tanggal';
+    doc.text(
+      `Periode: ${periodeLabel} · BA Terisi: ${rekapKpi.totalRuang} ruang · Total Peserta: ${rekapKpi.totalSiswa} · Hadir: ${rekapKpi.totalHadir} (${rekapKpi.persenHadir}%) · Tidak Hadir: ${rekapKpi.totalTidakHadir} (S:${rekapKpi.totalSakit}, I:${rekapKpi.totalIzin}, A:${rekapKpi.totalAlfa})`,
+      148,
+      19,
+      { align: 'center' },
+    );
+
+    autoTable(doc, {
+      startY: 24,
+      head: [['No', 'Tanggal & Jam', 'Jenis', 'Ruangan', 'Kelas', 'Mata Pelajaran', 'Pengawas 1 & 2', 'H/S/I/A', '% Hadir', 'Kondisi & Catatan BA']],
+      body: filteredRiwayat.map((item, idx) => [
+        String(idx + 1),
+        `${item.tanggal}\n${item.sesi ? `${item.sesi} (${item.jam})` : item.jam}`,
+        item.jenisUjian,
+        item.ruang,
+        item.kelas,
+        item.mapel,
+        item.pengawas2 && item.pengawas2 !== '-' ? `${item.pengawas}\n2. ${item.pengawas2}` : item.pengawas,
+        `${item.hadir} / ${item.sakit} / ${item.izin} / ${item.alfa}`,
+        `${item.persenHadir}%`,
+        `${item.kondisiUjian}${item.catatanKejadian ? ` — ${item.catatanKejadian}` : ''}`,
+      ]),
+      theme: 'grid',
+      headStyles: { fillColor: [13, 148, 136], textColor: 255, fontSize: 7.8 },
+      styles: { fontSize: 7.5, cellPadding: 2 },
+    });
+
+    if (filteredSusulan.length > 0) {
+      const nextY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || 110) + 8;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text(`DAFTAR PESERTA TIDAK HADIR / SUSULAN (${filteredSusulan.length} Santri)`, 14, nextY);
+      autoTable(doc, {
+        startY: nextY + 3,
+        head: [['No', 'Tanggal', 'Jenis Ujian', 'Ruangan', 'Nama Santri', 'Kelas', 'Mata Pelajaran', 'Status', 'Keterangan']],
+        body: filteredSusulan.map((s, idx) => [
+          String(idx + 1),
+          s.tgl,
+          s.jenis,
+          s.ruang || '-',
           s.nama,
-          `${s.kelas} · ${s.mapel}`,
+          s.kelas,
+          s.mapel,
           s.status,
           s.keterangan || '-',
         ]),
-      ],
-    });
-    notify('File PDF Laporan Ujian & Susulan berhasil diunduh.', 'success');
+        theme: 'grid',
+        headStyles: { fillColor: [185, 28, 28], textColor: 255, fontSize: 7.8 },
+        styles: { fontSize: 7.5, cellPadding: 2 },
+      });
+    }
+
+    doc.save(`Rekap_Berita_Acara_Ujian_${gender}_${rekapTanggalFilter || 'Semua'}.pdf`);
+    notify('File PDF Rekap Berita Acara & Susulan berhasil diunduh.', 'success');
+  };
+
+  const handleDownloadRekapCsv = () => {
+    if (filteredRiwayat.length === 0) {
+      notify('Belum ada data Rekap Berita Acara untuk diekspor.', 'error');
+      return;
+    }
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const headers = [
+      'Tanggal',
+      'Sesi',
+      'Jam',
+      'Jenis Ujian',
+      'Wilayah',
+      'Ruangan',
+      'Kelas',
+      'Mata Pelajaran',
+      'Pengawas 1',
+      'Pengawas 2',
+      'Total Peserta',
+      'Hadir',
+      'Sakit',
+      'Izin',
+      'Alfa',
+      'Tidak Hadir',
+      'Persen Hadir (%)',
+      'Kondisi Pelaksanaan',
+      'Catatan Kejadian',
+      'Daftar Tidak Hadir',
+    ];
+    const rows = filteredRiwayat.map((r) => [
+      r.tanggal,
+      r.sesi,
+      r.jam,
+      r.jenisUjian,
+      gender,
+      r.ruang,
+      r.kelas,
+      r.mapel,
+      r.pengawas,
+      r.pengawas2 || '-',
+      r.totalSiswa,
+      r.hadir,
+      r.sakit,
+      r.izin,
+      r.alfa,
+      r.tidakHadir,
+      r.persenHadir,
+      r.kondisiUjian,
+      r.catatanKejadian,
+      (r.tidakHadirList || []).map((x) => `${x.nama} (${x.status}: ${x.keterangan})`).join('; ') || 'NIHIL',
+    ]);
+    const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows.map((row) => row.map(esc).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Rekap_Berita_Acara_Ujian_${gender}_${rekapTanggalFilter || 'Semua'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify('File Rekap Berita Acara (CSV/Excel) berhasil diunduh.', 'success');
   };
 
   const handleDownloadJadwalPdf = () => {
@@ -500,14 +969,22 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
     notify('PDF Jadwal Ujian berhasil diunduh.', 'success');
   };
 
-  const openFromHistory = async (item: (typeof riwayat)[number]) => {
+  const openFromHistory = async (item: BeritaAcaraRekapItem) => {
+    setTanggal(item.tanggal);
+    setJam(item.jam || '07:30 - 09:00');
+    setSesi(item.sesi || 'Sesi 1');
+    setJenisUjian(item.jenisUjian);
     setRuangan(item.ruang);
     setKelas(item.kelas);
+    setCustomMapelMode(false);
     setMapel(item.mapel);
     setPengawas1(item.pengawas);
     setPengawas2(item.pengawas2 === '-' ? '' : item.pengawas2);
+    setKondisiUjian(item.kondisiUjian || 'Tertib & Lancar');
+    setCatatanKejadian(item.catatanKejadian || 'Ujian berlangsung tertib, aman, dan lancar tanpa kendala.');
+    setSavedBaTimestamp(item.timestamp || 'Tersimpan');
     setSubTab('pelaksanaan');
-    await fetchRoster({ tgl: tanggal, kls: item.kelas, mpl: item.mapel, gdr: gender });
+    await fetchRoster({ tgl: item.tanggal, kls: item.kelas, mpl: item.mapel, gdr: gender, rg: item.ruang });
   };
 
   const jenisOptions = useMemo(() => {
@@ -559,7 +1036,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                 : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
             }`}
           >
-            Rekap &amp; Susulan
+            Rekap BA &amp; Susulan ({riwayat.length})
           </button>
         </div>
 
@@ -641,6 +1118,34 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                 onChange={(e) => setTanggal(e.target.value)}
                 className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-xs font-mono-num"
               />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Sesi</label>
+                <input
+                  type="text"
+                  value={sesi}
+                  onChange={(e) => setSesi(e.target.value)}
+                  placeholder="Sesi 1"
+                  className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-xs font-medium"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Jam Ujian</label>
+                <input
+                  type="text"
+                  list="ujian-jam-presets"
+                  value={jam}
+                  onChange={(e) => setJam(e.target.value)}
+                  placeholder="07:30 - 09:00"
+                  className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-xs font-mono-num"
+                />
+                <datalist id="ujian-jam-presets">
+                  {JAM_UJIAN_PRESETS.map((p) => (
+                    <option key={p} value={p} />
+                  ))}
+                </datalist>
+              </div>
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Jenis Ujian</label>
@@ -823,18 +1328,68 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
             )}
 
             <div className="rounded-xl border border-slate-200 bg-white">
-              <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 px-5 py-4">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    Peserta Ujian {kelas ? `· ${kelas}` : ''}
-                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Peserta Ujian {kelas ? `· ${kelas}` : ''}
+                    </h3>
+                    {savedBaTimestamp && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        <CheckCircle2 className="h-3 w-3" />
+                        BA Tersimpan ({savedBaTimestamp})
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-slate-500">
-                    {ruangan || 'Belum pilih ruang'} · {mapel || '-'} · Pengawas: {pengawas1 || '-'}
+                    {ruangan || 'Belum pilih ruang'} · {mapel || '-'} · {sesi || 'Sesi 1'} ({jam || '-'}) · Pengawas: {pengawas1 || '-'}
                     {pengawas2 ? ` & ${pengawas2}` : ''}
                   </p>
                 </div>
-                <span className="font-mono-num text-xs text-slate-600">{siswaUjian.length} peserta</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {siswaUjian.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSiswaUjian((prev) => prev.map((item) => ({ ...item, status: 'H', keterangan: '' })))
+                      }
+                      className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                    >
+                      Tandai Semua Hadir
+                    </button>
+                  )}
+                  <span className="font-mono-num text-xs font-semibold text-slate-700">{siswaUjian.length} peserta</span>
+                </div>
               </div>
+
+              {siswaUjian.length > 0 && (
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 border-b border-slate-100 bg-slate-50/70 px-5 py-3 text-center">
+                  <div className="rounded-lg border border-slate-200 bg-white py-1.5 px-2">
+                    <div className="text-[10px] font-semibold uppercase text-slate-500">Terdaftar</div>
+                    <div className="font-mono-num text-sm font-bold text-slate-900">{baLiveStats.total}</div>
+                  </div>
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 py-1.5 px-2">
+                    <div className="text-[10px] font-semibold uppercase text-emerald-700">Hadir (H)</div>
+                    <div className="font-mono-num text-sm font-bold text-emerald-800">{baLiveStats.hadir}</div>
+                  </div>
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/60 py-1.5 px-2">
+                    <div className="text-[10px] font-semibold uppercase text-amber-700">Sakit (S)</div>
+                    <div className="font-mono-num text-sm font-bold text-amber-800">{baLiveStats.sakit}</div>
+                  </div>
+                  <div className="rounded-lg border border-sky-200 bg-sky-50/60 py-1.5 px-2">
+                    <div className="text-[10px] font-semibold uppercase text-sky-700">Izin (I)</div>
+                    <div className="font-mono-num text-sm font-bold text-sky-800">{baLiveStats.izin}</div>
+                  </div>
+                  <div className="rounded-lg border border-rose-200 bg-rose-50/60 py-1.5 px-2">
+                    <div className="text-[10px] font-semibold uppercase text-rose-700">Alfa (A)</div>
+                    <div className="font-mono-num text-sm font-bold text-rose-800">{baLiveStats.alfa}</div>
+                  </div>
+                  <div className="rounded-lg border border-teal-200 bg-teal-50/60 py-1.5 px-2">
+                    <div className="text-[10px] font-semibold uppercase text-teal-700">Kehadiran</div>
+                    <div className="font-mono-num text-sm font-bold text-teal-800">{baLiveStats.persen}%</div>
+                  </div>
+                </div>
+              )}
 
               <div className="p-5">
                 {siswaUjian.length === 0 ? (
@@ -913,6 +1468,70 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
               </div>
             </div>
 
+            {/* FORMULIR BERITA ACARA PELAKSANAAN UJIAN */}
+            <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-teal-700" />
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-900">
+                      Formulir Berita Acara Pelaksanaan Ujian
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Lengkapi kondisi pelaksanaan &amp; catatan kejadian agar otomatis terekap di tab Rekap BA dan tercetak rapi pada PDF Berita Acara Resmi.
+                    </p>
+                  </div>
+                </div>
+                <span className="text-[11px] font-semibold text-slate-600">
+                  {formatTanggalIndo(tanggal)} · {sesi || 'Sesi 1'} ({jam || '-'})
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-12">
+                <div className="md:col-span-4">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Kondisi Pelaksanaan Ujian
+                  </label>
+                  <select
+                    value={kondisiUjian}
+                    onChange={(e) => setKondisiUjian(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-900"
+                  >
+                    {KONDISI_UJIAN_OPTIONS.map((k) => (
+                      <option key={k} value={k}>
+                        {k}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="md:col-span-8 space-y-1.5">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Catatan Kejadian Selama Ujian
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={catatanKejadian}
+                    onChange={(e) => setCatatanKejadian(e.target.value)}
+                    placeholder="Tuliskan situasi ruang ujian, kelengkapan naskah soal, atau kendala bila ada..."
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {CATATAN_BA_PRESETS.map((preset, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setCatatanKejadian(preset)}
+                        className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800"
+                      >
+                        Template {idx + 1}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div className="flex flex-col gap-3 sm:flex-row">
               <button
                 type="button"
@@ -921,7 +1540,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                 className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-3 text-xs font-semibold text-white hover:bg-teal-800 disabled:bg-slate-300"
               >
                 <Save className="h-4 w-4" />
-                {saving ? 'Menyimpan...' : 'Simpan Kehadiran Ujian'}
+                {saving ? 'Menyimpan Berita Acara...' : 'Simpan Berita Acara & Kehadiran'}
               </button>
               <button
                 type="button"
@@ -930,7 +1549,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                 className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-3 text-xs font-semibold text-white hover:bg-slate-800 disabled:bg-slate-300"
               >
                 <Printer className="h-4 w-4" />
-                Cetak Berita Acara (PDF)
+                Cetak Berita Acara Resmi (PDF)
               </button>
             </div>
           </div>
@@ -1042,32 +1661,131 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
           )}
         </div>
       ) : (
-        /* Rekap Tersimpan & Daftar Susulan */
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        /* Rekap Hasil Pengisian Berita Acara & Daftar Susulan */
+        <div className="space-y-5">
+          {/* KPI Ringkasan Rekap Berita Acara */}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Berita Acara Terisi
+              </div>
+              <div className="mt-1 font-mono-num text-2xl font-bold text-slate-900">
+                {rekapKpi.totalRuang}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500">
+                Sesi / ruang terekap ({gender})
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Total Peserta Diuji
+              </div>
+              <div className="mt-1 font-mono-num text-2xl font-bold text-slate-900">
+                {rekapKpi.totalSiswa}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-500">
+                Akumulasi peserta sesuai filter
+              </div>
+            </div>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+                Peserta Hadir
+              </div>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className="font-mono-num text-2xl font-bold text-emerald-800">
+                  {rekapKpi.totalHadir}
+                </span>
+                <span className="font-mono-num text-xs font-bold text-emerald-700">
+                  ({rekapKpi.persenHadir}%)
+                </span>
+              </div>
+              <div className="mt-0.5 text-[11px] text-emerald-700">
+                Mengikuti ujian sesuai jadwal
+              </div>
+            </div>
+            <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-rose-700">
+                Tidak Hadir / Susulan
+              </div>
+              <div className="mt-1 font-mono-num text-2xl font-bold text-rose-800">
+                {rekapKpi.totalTidakHadir}
+              </div>
+              <div className="mt-0.5 text-[11px] font-medium text-rose-700">
+                Sakit: {rekapKpi.totalSakit} · Izin: {rekapKpi.totalIzin} · Alfa: {rekapKpi.totalAlfa}
+              </div>
+            </div>
+          </div>
+
+          {/* Tabel Rekap Hasil Pengisian Berita Acara */}
           <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+            <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
-                  Data Ujian Tersimpan ({formatTanggalIndo(tanggal)})
+                  Rekap Hasil Pengisian Berita Acara Ujian · Wilayah {gender} ({filteredRiwayat.length} BA)
                 </h3>
-                <p className="text-xs text-slate-500">Klik Buka BA untuk mencetak Berita Acara</p>
+                <p className="text-xs text-slate-500">
+                  Seluruh Berita Acara yang telah disimpan otomatis terekap di sini. Klik <b>Edit BA</b> untuk meninjau/mengubah atau <b>PDF BA</b> untuk langsung mencetak dokumen resmi.
+                </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={rekapTanggalFilter}
+                  onChange={(e) => setRekapTanggalFilter(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
+                >
+                  <option value="">Semua Tanggal</option>
+                  {availableRekapDates.map((d) => (
+                    <option key={d} value={d}>
+                      {formatTanggalIndo(d)} ({d})
+                    </option>
+                  ))}
+                </select>
+                {rekapJenisOptions.length > 0 && (
+                  <select
+                    value={rekapJenisFilter}
+                    onChange={(e) => setRekapJenisFilter(e.target.value)}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
+                  >
+                    <option value="">Semua Jenis</option>
+                    {rekapJenisOptions.map((j) => (
+                      <option key={j} value={j}>
+                        {j}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={rekapSearch}
+                    onChange={(e) => setRekapSearch(e.target.value)}
+                    placeholder="Cari ruang / mapel / pengawas..."
+                    className="w-44 rounded-lg border border-slate-200 bg-white pl-8 pr-2.5 py-1.5 text-xs text-slate-800"
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={handleDownloadRekapUjianPdf}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                 >
                   <FileDown className="h-3.5 w-3.5" />
-                  Unduh PDF Ujian
+                  Rekap PDF
                 </button>
                 <button
                   type="button"
-                  onClick={loadRiwayatDanSusulan}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  onClick={handleDownloadRekapCsv}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  Excel / CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => loadRiwayatDanSusulan()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${loadingRiwayat ? 'animate-spin' : ''}`} />
-                  Muat Ulang
                 </button>
               </div>
             </div>
@@ -1075,40 +1793,79 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                   <tr>
-                    <th className="px-4 py-3 font-semibold">Kelas &amp; Mapel</th>
-                    <th className="px-3 py-3 font-semibold">Ruang &amp; Pengawas</th>
-                    <th className="px-4 py-3 text-right font-semibold">Kehadiran</th>
+                    <th className="px-4 py-3 font-semibold">Tanggal &amp; Jam</th>
+                    <th className="px-3 py-3 font-semibold">Ruang &amp; Kelas</th>
+                    <th className="px-3 py-3 font-semibold">Mapel &amp; Jenis</th>
+                    <th className="px-3 py-3 font-semibold">Pengawas 1 &amp; 2</th>
+                    <th className="px-3 py-3 font-semibold">Kehadiran (H/S/I/A)</th>
+                    <th className="px-3 py-3 font-semibold">Kondisi &amp; Catatan BA</th>
+                    <th className="px-4 py-3 text-right font-semibold">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {riwayat.length === 0 ? (
+                  {filteredRiwayat.length === 0 ? (
                     <tr>
-                      <td colSpan={3} className="px-4 py-8 text-center text-slate-500">
-                        Belum ada data ujian tersimpan untuk tanggal dan gender ini.
+                      <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
+                        Belum ada Berita Acara ujian tersimpan untuk filter &amp; wilayah ini. Silakan isi dan simpan pada tab <b>Pelaksanaan Ujian</b>.
                       </td>
                     </tr>
                   ) : (
-                    riwayat.map((item, i) => (
-                      <tr key={i} className="hover:bg-slate-50">
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-slate-900">{item.kelas}</div>
-                          <div className="text-slate-600">{item.mapel}</div>
+                    filteredRiwayat.map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-50/80 align-top">
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <div className="font-semibold text-slate-900">{item.tglIndo || formatTanggalIndo(item.tanggal)}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {item.sesi ? `${item.sesi} · ` : ''}{item.jam || '-'}
+                          </div>
                         </td>
                         <td className="px-3 py-3">
-                          <div className="font-medium text-slate-800">{item.ruang}</div>
-                          <div className="text-[11px] text-slate-500">{item.pengawas}</div>
+                          <div className="font-bold text-teal-800 whitespace-nowrap">{item.ruang}</div>
+                          <div className="text-[11px] font-medium text-slate-700">{item.kelas}</div>
                         </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="font-mono-num font-semibold text-emerald-700 mb-1">
-                            {item.hadir}/{item.totalSiswa} Hadir
+                        <td className="px-3 py-3">
+                          <div className="font-semibold text-slate-900">{item.mapel}</div>
+                          <div className="text-[11px] text-slate-500">{item.jenisUjian}</div>
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="font-medium text-slate-900">{item.pengawas}</div>
+                          {item.pengawas2 && item.pengawas2 !== '-' && (
+                            <div className="text-[11px] text-slate-500">2. {item.pengawas2}</div>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <div className="font-mono-num font-bold text-emerald-700">
+                            {item.hadir}/{item.totalSiswa} ({item.persenHadir}%)
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => openFromHistory(item)}
-                            className="rounded bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
-                          >
-                            Buka BA
-                          </button>
+                          <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-semibold">
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">S:{item.sakit}</span>
+                            <span className="rounded bg-sky-100 px-1.5 py-0.5 text-sky-800">I:{item.izin}</span>
+                            <span className="rounded bg-rose-100 px-1.5 py-0.5 text-rose-800">A:{item.alfa}</span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 max-w-xs">
+                          <div className="font-semibold text-slate-800">{item.kondisiUjian || 'Tertib & Lancar'}</div>
+                          {item.catatanKejadian && (
+                            <div className="text-[11px] text-slate-600 line-clamp-2">{item.catatanKejadian}</div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openFromHistory(item)}
+                              className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100"
+                            >
+                              Edit BA
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handlePrintRekapItemBaPdf(item)}
+                              className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                            >
+                              <Printer className="h-3 w-3" />
+                              PDF BA
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -1118,13 +1875,14 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
             </div>
           </div>
 
+          {/* Tabel Daftar Susulan Ujian Otomatis */}
           <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
             <div className="border-b border-slate-200 px-5 py-4">
               <h3 className="text-sm font-semibold text-slate-900">
-                Daftar Susulan Ujian Otomatis ({gender})
+                Daftar Susulan Ujian Otomatis · Wilayah {gender} ({filteredSusulan.length} Santri)
               </h3>
               <p className="text-xs text-slate-500">
-                Santri dengan status Sakit, Izin, atau Alfa otomatis terdeteksi di sini.
+                Santri dengan status Sakit (S), Izin (I), atau Alfa (A) pada Berita Acara otomatis terekap sebagai peserta ujian susulan.
               </p>
             </div>
             <div className="overflow-x-auto">
@@ -1133,30 +1891,49 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                   <tr>
                     <th className="px-4 py-3 font-semibold">Tanggal &amp; Jenis</th>
                     <th className="px-3 py-3 font-semibold">Nama Santri</th>
-                    <th className="px-3 py-3 font-semibold">Kelas &amp; Mapel</th>
-                    <th className="px-4 py-3 font-semibold">Keterangan</th>
+                    <th className="px-3 py-3 font-semibold">Kelas &amp; Ruang</th>
+                    <th className="px-3 py-3 font-semibold">Mata Pelajaran</th>
+                    <th className="px-3 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3 font-semibold">Keterangan &amp; Pengawas</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {susulan.length === 0 ? (
+                  {filteredSusulan.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
-                        Tidak ada santri susulan yang tercatat.
+                      <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                        Tidak ada santri susulan yang tercatat pada filter ini.
                       </td>
                     </tr>
                   ) : (
-                    susulan.map((s, i) => (
+                    filteredSusulan.map((s, i) => (
                       <tr key={i} className="hover:bg-slate-50">
                         <td className="px-4 py-3 whitespace-nowrap">
-                          <div className="font-mono-num font-medium">{s.tgl}</div>
+                          <div className="font-mono-num font-medium text-slate-900">{s.tgl}</div>
                           <div className="text-[11px] text-slate-500">{s.jenis}</div>
                         </td>
                         <td className="px-3 py-3 font-semibold text-slate-900">{s.nama}</td>
                         <td className="px-3 py-3">
-                          <div>{s.kelas}</div>
-                          <div className="text-[11px] font-medium text-rose-700">{s.mapel}</div>
+                          <div className="font-medium text-slate-800">{s.kelas}</div>
+                          {s.ruang && <div className="text-[11px] text-teal-700">{s.ruang}</div>}
                         </td>
-                        <td className="px-4 py-3 text-rose-700">{s.keterangan}</td>
+                        <td className="px-3 py-3 font-semibold text-slate-800">{s.mapel}</td>
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <span
+                            className={`inline-flex rounded px-2 py-0.5 text-[11px] font-bold ${
+                              s.status === 'S'
+                                ? 'bg-amber-100 text-amber-800'
+                                : s.status === 'I'
+                                ? 'bg-sky-100 text-sky-800'
+                                : 'bg-rose-100 text-rose-800'
+                            }`}
+                          >
+                            {s.status === 'S' ? 'Sakit (S)' : s.status === 'I' ? 'Izin (I)' : 'Alfa (A)'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="text-rose-700 font-medium">{s.keterangan || '-'}</div>
+                          {s.pengawas && <div className="text-[11px] text-slate-500">Pengawas: {s.pengawas}</div>}
+                        </td>
                       </tr>
                     ))
                   )}

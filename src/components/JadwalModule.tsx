@@ -37,6 +37,7 @@ import {
   triggerExcelDownloadFromSpec,
 } from '../utils/excelParser';
 import { downloadOnePageMasterTimetablePdf } from '../utils/exportHelpers';
+import { ALL_STANDARD_MAPEL } from '../utils/mapelCatalog';
 import { emitDataMutated, loadSubTab, saveSubTab } from '../utils/sessionPersistence';
 
 interface JadwalModuleProps {
@@ -1267,11 +1268,17 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Mata Pelajaran / Agenda *</label>
                 <input
                   type="text"
+                  list="jadwal-mapel-datalist"
                   value={formMapel}
                   onChange={(e) => setFormMapel(e.target.value)}
                   placeholder={formKategori === 'Al-Quran' ? "Contoh: TAHFIDZ AL-QUR'AN" : 'Contoh: MATEMATIKA'}
                   className="h-9 w-full rounded-lg border border-slate-300 px-3 text-xs font-medium focus:border-teal-600 focus:outline-none"
                 />
+                <datalist id="jadwal-mapel-datalist">
+                  {ALL_STANDARD_MAPEL.map((m) => (
+                    <option key={m} value={m} />
+                  ))}
+                </datalist>
               </div>
 
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">

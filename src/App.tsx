@@ -465,6 +465,10 @@ export default function App() {
           (Array.isArray(snapshot.students) ? snapshot.students.length : 0) +
           (Array.isArray(snapshot.teachers) ? snapshot.teachers.length : 0) +
           (Array.isArray(snapshot.rooms) ? snapshot.rooms.length : 0) +
+          (Array.isArray(snapshot.ruanganUjian) ? snapshot.ruanganUjian.length : 0) +
+          (Array.isArray(snapshot.examSchedules) ? snapshot.examSchedules.length : 0) +
+          (Array.isArray(snapshot.examLogs) ? snapshot.examLogs.length : 0) +
+          (Array.isArray(snapshot.teacherAbsences) ? snapshot.teacherAbsences.length : 0) +
           (Array.isArray(snapshot.schedules) ? snapshot.schedules.length : 0) +
           (Array.isArray(snapshot.attendanceLogs) ? snapshot.attendanceLogs.length : 0) +
           (Array.isArray(snapshot.pembinaanRecords) ? snapshot.pembinaanRecords.length : 0);
@@ -473,7 +477,7 @@ export default function App() {
         await fetch('/api/firebase/mark-synced', { method: 'POST' }).catch(() => {});
         if (!opts?.silent) {
           notify(
-            `Tersimpan ke Firebase: ${summary.studentsSynced} santri, ${summary.staffSynced} pegawai, ${summary.schedulesSynced} jadwal, ${summary.attendanceSynced} presensi.`,
+            `Tersimpan ke Firebase: ${summary.studentsSynced} santri, ${summary.staffSynced} pegawai, ${summary.schedulesSynced} jadwal, ${summary.examRoomsSynced} ruang ujian, ${summary.examSchedulesSynced} jadwal ujian, ${summary.attendanceSynced} presensi.`,
             'success'
           );
         }
@@ -509,16 +513,27 @@ export default function App() {
           cloudData.students.length +
           cloudData.teachers.length +
           cloudData.rooms.length +
+          cloudData.ruanganUjian.length +
+          cloudData.examSchedules.length +
+          cloudData.examLogs.length +
+          cloudData.teacherAbsences.length +
           cloudData.schedules.length +
           cloudData.attendanceLogs.length +
           cloudData.pembinaanRecords.length;
 
         const serverCounts = bootRes?.counts;
-        const serverHasData = scoreCounts(serverCounts) > 0;
+        const serverExamRoomsCount = bootRes?.options?.ruanganUjian?.length || 0;
+        const serverExamSchedulesCount = bootRes?.examSchedules?.length || 0;
+        const serverHasData =
+          scoreCounts(serverCounts) > 0 || serverExamRoomsCount > 0 || serverExamSchedulesCount > 0;
         const cloudHasMoreData =
           cloudData.students.length > (serverCounts?.students || 0) ||
           cloudData.schedules.length > (serverCounts?.schedules || 0) ||
           cloudData.rooms.length > (serverCounts?.rooms || 0) ||
+          cloudData.ruanganUjian.length > serverExamRoomsCount ||
+          cloudData.examSchedules.length > serverExamSchedulesCount ||
+          cloudData.examLogs.length > (serverCounts?.examLogs || 0) ||
+          cloudData.teacherAbsences.length > 0 ||
           cloudData.attendanceLogs.length > (serverCounts?.attendanceLogs || 0) ||
           cloudData.pembinaanRecords.length > (serverCounts?.pembinaanRecords || 0);
 
@@ -526,6 +541,9 @@ export default function App() {
           (serverCounts?.students || 0) > cloudData.students.length ||
           (serverCounts?.schedules || 0) > cloudData.schedules.length ||
           (serverCounts?.rooms || 0) > cloudData.rooms.length ||
+          serverExamRoomsCount > cloudData.ruanganUjian.length ||
+          serverExamSchedulesCount > cloudData.examSchedules.length ||
+          (serverCounts?.examLogs || 0) > cloudData.examLogs.length ||
           (serverCounts?.attendanceLogs || 0) > cloudData.attendanceLogs.length ||
           (serverCounts?.pembinaanRecords || 0) > cloudData.pembinaanRecords.length;
 
@@ -539,7 +557,7 @@ export default function App() {
           if (restoreRes.ok) {
             await loadBootstrap({ skipRestoreCheck: true });
             notify(
-              `Data dipulihkan otomatis dari Firebase (${cloudData.students.length} santri, ${cloudData.schedules.length} jadwal, ${cloudData.attendanceLogs.length} presensi).`,
+              `Data dipulihkan otomatis dari Firebase (${cloudData.students.length} santri, ${cloudData.schedules.length} jadwal, ${cloudData.ruanganUjian.length} ruang ujian, ${cloudData.examSchedules.length} jadwal ujian).`,
               'success'
             );
           }

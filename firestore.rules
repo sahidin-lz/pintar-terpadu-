@@ -248,6 +248,104 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidExamRoomDoc(data, examRoomId) {
+      return data.keys().hasAll(['id', 'nama', 'authorId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'nama', 'authorId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == examRoomId &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 100 &&
+        isValidId(data.authorId) && data.authorId == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExamScheduleDoc(data, examScheduleId) {
+      return data.keys().hasAll([
+          'id', 'tanggal', 'jam', 'sesi', 'jenisUjian', 'gender',
+          'ruangan', 'kelas', 'mapel', 'pengawas1', 'pengawas2', 'catatan',
+          'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'tanggal', 'jam', 'sesi', 'jenisUjian', 'gender',
+          'ruangan', 'kelas', 'mapel', 'pengawas1', 'pengawas2', 'catatan',
+          'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == examScheduleId &&
+        data.tanggal is string && data.tanggal.size() >= 10 && data.tanggal.size() <= 20 &&
+        data.jam is string && data.jam.size() >= 1 && data.jam.size() <= 40 &&
+        data.sesi is string && data.sesi.size() <= 40 &&
+        data.jenisUjian is string && data.jenisUjian.size() >= 1 && data.jenisUjian.size() <= 60 &&
+        data.gender is string && data.gender.size() >= 5 && data.gender.size() <= 16 &&
+        (data.gender == 'Putra' || data.gender == 'Putri') &&
+        data.ruangan is string && data.ruangan.size() >= 1 && data.ruangan.size() <= 100 &&
+        data.kelas is string && data.kelas.size() >= 1 && data.kelas.size() <= 120 &&
+        data.mapel is string && data.mapel.size() >= 1 && data.mapel.size() <= 120 &&
+        data.pengawas1 is string && data.pengawas1.size() >= 1 && data.pengawas1.size() <= 120 &&
+        data.pengawas2 is string && data.pengawas2.size() <= 120 &&
+        data.catatan is string && data.catatan.size() <= 250 &&
+        isValidId(data.authorId) && data.authorId == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExamLogDoc(data, examLogId) {
+      return data.keys().hasAll([
+          'id', 'tanggal', 'jam', 'sesi', 'jenisUjian', 'ruangan', 'pengawas1', 'pengawas2',
+          'kelas', 'mapel', 'namaSiswa', 'status', 'keterangan', 'kondisiUjian', 'catatanKejadian', 'gender',
+          'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'tanggal', 'jam', 'sesi', 'jenisUjian', 'ruangan', 'pengawas1', 'pengawas2',
+          'kelas', 'mapel', 'namaSiswa', 'status', 'keterangan', 'kondisiUjian', 'catatanKejadian', 'gender',
+          'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == examLogId &&
+        data.tanggal is string && data.tanggal.size() >= 10 && data.tanggal.size() <= 20 &&
+        data.jam is string && data.jam.size() <= 40 &&
+        data.sesi is string && data.sesi.size() <= 40 &&
+        data.jenisUjian is string && data.jenisUjian.size() >= 1 && data.jenisUjian.size() <= 60 &&
+        data.ruangan is string && data.ruangan.size() >= 1 && data.ruangan.size() <= 100 &&
+        data.pengawas1 is string && data.pengawas1.size() >= 1 && data.pengawas1.size() <= 120 &&
+        data.pengawas2 is string && data.pengawas2.size() <= 120 &&
+        data.kelas is string && data.kelas.size() >= 1 && data.kelas.size() <= 80 &&
+        data.mapel is string && data.mapel.size() >= 1 && data.mapel.size() <= 120 &&
+        data.namaSiswa is string && data.namaSiswa.size() >= 1 && data.namaSiswa.size() <= 120 &&
+        data.status is string && data.status.size() >= 1 && data.status.size() <= 8 &&
+        (data.status == 'H' || data.status == 'S' || data.status == 'I' || data.status == 'A' || data.status == 'T') &&
+        data.keterangan is string && data.keterangan.size() <= 250 &&
+        data.kondisiUjian is string && data.kondisiUjian.size() <= 80 &&
+        data.catatanKejadian is string && data.catatanKejadian.size() <= 500 &&
+        data.gender is string && data.gender.size() >= 5 && data.gender.size() <= 16 &&
+        (data.gender == 'Putra' || data.gender == 'Putri') &&
+        isValidId(data.authorId) && data.authorId == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTeacherAbsenceDoc(data, absenceId) {
+      return data.keys().hasAll([
+          'id', 'tanggal', 'namaGuru', 'status', 'keterangan',
+          'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'tanggal', 'namaGuru', 'status', 'keterangan',
+          'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) && data.id == absenceId &&
+        data.tanggal is string && data.tanggal.size() >= 10 && data.tanggal.size() <= 20 &&
+        data.namaGuru is string && data.namaGuru.size() >= 1 && data.namaGuru.size() <= 120 &&
+        data.status is string && data.status.size() >= 4 && data.status.size() <= 32 &&
+        (
+          data.status == 'Sakit' ||
+          data.status == 'Izin' ||
+          data.status == 'Dinas Luar' ||
+          data.status == 'Tanpa Keterangan'
+        ) &&
+        data.keterangan is string && data.keterangan.size() <= 250 &&
+        isValidId(data.authorId) && data.authorId == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // =========================================================
     // Collection Match Blocks
     // =========================================================
@@ -459,6 +557,103 @@ service cloud.firestore {
           )
         );
       allow delete: if isVerifiedUser() && isValidId(recordId) && isAdmin();
+    }
+
+    // 9. /exam_rooms/{examRoomId}
+    match /exam_rooms/{examRoomId} {
+      allow get: if isVerifiedUser() && isValidId(examRoomId) && (existing().authorId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.authorId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() && isValidId(examRoomId) &&
+        isValidExamRoomDoc(incoming(), examRoomId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(examRoomId) &&
+        isValidExamRoomDoc(incoming(), examRoomId) &&
+        incoming().id == existing().id &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().authorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(examRoomId) && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    // 10. /exam_schedules/{examScheduleId}
+    match /exam_schedules/{examScheduleId} {
+      allow get: if isVerifiedUser() && isValidId(examScheduleId) && (existing().authorId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.authorId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() && isValidId(examScheduleId) &&
+        isValidExamScheduleDoc(incoming(), examScheduleId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(examScheduleId) &&
+        isValidExamScheduleDoc(incoming(), examScheduleId) &&
+        incoming().id == existing().id &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().authorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'tanggal', 'jam', 'sesi', 'jenisUjian', 'gender',
+              'ruangan', 'kelas', 'mapel', 'pengawas1', 'pengawas2', 'catatan', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(examScheduleId) && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    // 11. /exam_logs/{examLogId}
+    match /exam_logs/{examLogId} {
+      allow get: if isVerifiedUser() && isValidId(examLogId) && (existing().authorId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.authorId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() && isValidId(examLogId) &&
+        isValidExamLogDoc(incoming(), examLogId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(examLogId) &&
+        isValidExamLogDoc(incoming(), examLogId) &&
+        incoming().id == existing().id &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().authorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'keterangan', 'jam', 'sesi', 'kondisiUjian', 'catatanKejadian', 'pengawas1', 'pengawas2', 'ruangan', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(examLogId) && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    // 12. /teacher_absences/{absenceId}
+    match /teacher_absences/{absenceId} {
+      allow get: if isVerifiedUser() && isValidId(absenceId) && (existing().authorId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.authorId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() && isValidId(absenceId) &&
+        isValidTeacherAbsenceDoc(incoming(), absenceId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(absenceId) &&
+        isValidTeacherAbsenceDoc(incoming(), absenceId) &&
+        incoming().id == existing().id &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().authorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'keterangan', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(absenceId) && (existing().authorId == request.auth.uid || isAdmin());
     }
   }
 }

@@ -575,6 +575,9 @@ class PintarStore {
       (parsed.attendanceLogs?.length || 0) * 8 +
       (parsed.pembinaanRecords?.length || 0) * 8 +
       (parsed.examLogs?.length || 0) * 6 +
+      (parsed.ruanganUjian?.length || 0) * 6 +
+      (parsed.examSchedules?.length || 0) * 6 +
+      (parsed.teacherAbsences?.length || 0) * 4 +
       (parsed.rooms?.length || 0) * 2
     );
   }
@@ -5350,13 +5353,14 @@ class PintarStore {
   // ==============================================================
   // UJIAN, PIKET & INVAL
   // ==============================================================
-  public getSiswaUjianForm(params: { tanggal: string; kelas: string; mapel: string; gender: Gender }) {
-    const { tanggal, kelas, mapel, gender } = params;
+  public getSiswaUjianForm(params: { tanggal: string; kelas: string; mapel: string; gender: Gender; ruangan?: string }) {
+    const { tanggal, kelas, mapel, gender, ruangan } = params;
     const reqKelasArr = kelas
       .split(',')
       .map((x) => x.trim().toUpperCase())
       .filter(Boolean);
     const reqMapel = mapel.trim().toUpperCase();
+    const reqRuangan = (ruangan || '').trim().toUpperCase();
 
     const asramaToday = this.db.attendanceLogs.filter(
       (l) => l.jenisPresensi === 'Asrama' && l.gender === gender && l.tanggal === tanggal
@@ -5389,13 +5393,47 @@ class PintarStore {
     }
 
     let isEdit = false;
-    for (const ex of this.db.examLogs) {
-      if (ex.gender !== gender || ex.tanggal !== tanggal || ex.mapel.toUpperCase() !== reqMapel) continue;
+    let matchedLogs = this.db.examLogs.filter(
+      (ex) => ex.gender === gender && ex.tanggal === tanggal && ex.mapel.toUpperCase() === reqMapel
+    );
+    if (reqRuangan) {
+      const roomScoped = matchedLogs.filter((ex) => ex.ruangan.toUpperCase() === reqRuangan);
+      if (roomScoped.length > 0) matchedLogs = roomScoped;
+    }
+
+    let beritaAcaraMeta:
+      | {
+          jam: string;
+          sesi: string;
+          jenisUjian: string;
+          ruangan: string;
+          pengawas1: string;
+          pengawas2: string;
+          kondisiUjian: string;
+          catatanKejadian: string;
+          timestamp: string;
+        }
+      | undefined;
+
+    for (const ex of matchedLogs) {
       const entry = mapSiswa.get(ex.namaSiswa);
       if (entry) {
         isEdit = true;
         entry.status = ex.status;
         entry.keterangan = ex.keterangan;
+        if (!beritaAcaraMeta) {
+          beritaAcaraMeta = {
+            jam: ex.jam || '',
+            sesi: ex.sesi || '',
+            jenisUjian: ex.jenisUjian || '',
+            ruangan: ex.ruangan || '',
+            pengawas1: ex.pengawas1 || '',
+            pengawas2: ex.pengawas2 === '-' ? '' : ex.pengawas2 || '',
+            kondisiUjian: ex.kondisiUjian || 'Tertib & Lancar',
+            catatanKejadian: ex.catatanKejadian || '',
+            timestamp: ex.timestamp || '',
+          };
+        }
       }
     }
 
@@ -5403,39 +5441,63 @@ class PintarStore {
       siswa: Array.from(mapSiswa.values()).sort((a, b) => a.kelasAsli.localeCompare(b.kelasAsli) || a.nama.localeCompare(b.nama)),
       isEdit,
       grupAktif: kelas.toUpperCase(),
+      beritaAcaraMeta,
     };
   }
 
   public simpanAbsenUjian(payload: {
     gender: Gender;
     tanggal: string;
+    jam?: string;
+    sesi?: string;
     jenisUjian: string;
     ruangan: string;
     kelas: string;
     mapel: string;
     pengawas1: string;
     pengawas2: string;
+    kondisiUjian?: string;
+    catatanKejadian?: string;
     siswa: StudentFormEntry[];
   }) {
     const reqMapel = payload.mapel.trim().toUpperCase();
     const reqKelas = payload.kelas.trim().toUpperCase();
+    const reqRuangan = payload.ruangan.trim().toUpperCase();
+    const reqJam = (payload.jam || '07:30 - 09:00').trim();
+    const reqSesi = (payload.sesi || 'Sesi 1').trim();
+    const reqKondisi = (payload.kondisiUjian || 'Tertib & Lancar').trim();
+    const reqCatatan = (payload.catatanKejadian || '').trim();
     const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const reqKelasParts = reqKelas
+      .split(',')
+      .map((x) => x.trim().toUpperCase())
+      .filter(Boolean);
 
     const before = this.db.examLogs.length;
     this.db.examLogs = this.db.examLogs.filter((ex) => {
       if (ex.gender !== payload.gender || ex.tanggal !== payload.tanggal || ex.mapel.toUpperCase() !== reqMapel) return true;
       const rowKls = ex.kelas.toUpperCase();
+      const rowRuang = ex.ruangan.toUpperCase();
+      const sameRoom = reqRuangan && rowRuang === reqRuangan;
+      const sameClass =
+        rowKls === reqKelas ||
+        reqKelasParts.some((p) => p === rowKls || matchGroupCode(rowKls, p));
+      if (sameRoom && sameClass) return false;
+      if (sameClass && !reqRuangan) return false;
       if (rowKls === reqKelas || reqKelas.includes(rowKls)) return false;
       return true;
     });
     const replaced = before !== this.db.examLogs.length;
 
+    const nowMs = Date.now();
     const newRows: ExamLog[] = payload.siswa.map((s, idx) => ({
-      id: `E_${Date.now()}_${idx}`,
+      id: `E_${nowMs}_${idx}`,
       timestamp,
       tanggal: payload.tanggal,
+      jam: reqJam,
+      sesi: reqSesi,
       jenisUjian: payload.jenisUjian.toUpperCase(),
-      ruangan: payload.ruangan.toUpperCase(),
+      ruangan: reqRuangan,
       pengawas1: payload.pengawas1.toUpperCase(),
       pengawas2: (payload.pengawas2 || '-').toUpperCase(),
       kelas: (s.kelasAsli || reqKelas).toUpperCase(),
@@ -5443,59 +5505,194 @@ class PintarStore {
       namaSiswa: s.nama,
       status: s.status,
       keterangan: s.keterangan || '',
+      kondisiUjian: reqKondisi,
+      catatanKejadian: reqCatatan,
       gender: payload.gender,
     }));
 
     this.db.examLogs.push(...newRows);
     this.batchedWrites++;
     this.persist();
-    return { message: replaced ? 'Data ujian berhasil diperbarui!' : 'Data ujian berhasil disimpan!' };
+
+    const hadir = newRows.filter((r) => r.status === 'H' || r.status === 'T').length;
+    const sakit = newRows.filter((r) => r.status === 'S').length;
+    const izin = newRows.filter((r) => r.status === 'I').length;
+    const alfa = newRows.filter((r) => r.status === 'A').length;
+
+    return {
+      message: replaced
+        ? 'Berita Acara & kehadiran ujian berhasil diperbarui dan terekap!'
+        : 'Berita Acara & kehadiran ujian berhasil disimpan dan terekap!',
+      beritaAcaraSummary: {
+        totalSiswa: newRows.length,
+        hadir,
+        sakit,
+        izin,
+        alfa,
+        tidakHadir: sakit + izin + alfa,
+      },
+    };
   }
 
   public getUjianRiwayatDanSusulan(tanggal: string, gender: Gender) {
+    const cleanTanggal = String(tanggal || '').trim();
+    const filterAllDates = !cleanTanggal || cleanTanggal.toUpperCase() === 'SEMUA';
+    const availableDatesSet = new Set<string>();
+
     const riwayatMap = new Map<
       string,
-      { ruang: string; pengawas: string; pengawas2: string; jenisUjian: string; kelas: string; mapel: string; totalSiswa: number; hadir: number }
+      {
+        id: string;
+        tanggal: string;
+        tglIndo: string;
+        timestamp: string;
+        jam: string;
+        sesi: string;
+        ruang: string;
+        pengawas: string;
+        pengawas2: string;
+        jenisUjian: string;
+        kelas: string;
+        mapel: string;
+        totalSiswa: number;
+        hadir: number;
+        sakit: number;
+        izin: number;
+        alfa: number;
+        tidakHadir: number;
+        persenHadir: number;
+        kondisiUjian: string;
+        catatanKejadian: string;
+        kelasSet: Set<string>;
+        tidakHadirList: Array<{ nama: string; kelas: string; status: AttendanceStatus; keterangan: string }>;
+      }
     >();
-    const susulan: Array<{ tgl: string; rawDate: string; jenis: string; nama: string; kelas: string; mapel: string; status: AttendanceStatus; keterangan: string }> = [];
+    const susulan: Array<{
+      tgl: string;
+      rawDate: string;
+      jenis: string;
+      ruang: string;
+      pengawas: string;
+      nama: string;
+      kelas: string;
+      mapel: string;
+      status: AttendanceStatus;
+      keterangan: string;
+    }> = [];
 
     for (const ex of this.db.examLogs) {
       if (ex.gender !== gender) continue;
-      if (ex.tanggal === tanggal) {
-        const key = `${ex.ruangan}|${ex.kelas}|${ex.mapel}`;
+      if (ex.tanggal) availableDatesSet.add(ex.tanggal);
+
+      const matchesDate = filterAllDates || ex.tanggal === cleanTanggal;
+      if (matchesDate) {
+        const key = `${ex.tanggal}|${ex.ruangan}|${ex.mapel}|${ex.jenisUjian}`;
         if (!riwayatMap.has(key)) {
           riwayatMap.set(key, {
+            id: key,
+            tanggal: ex.tanggal,
+            tglIndo: formatDateIndo(ex.tanggal),
+            timestamp: ex.timestamp || '',
+            jam: ex.jam || '07:30 - 09:00',
+            sesi: ex.sesi || 'Sesi 1',
             ruang: ex.ruangan,
             pengawas: ex.pengawas1,
-            pengawas2: ex.pengawas2,
+            pengawas2: ex.pengawas2 || '-',
             jenisUjian: ex.jenisUjian,
             kelas: ex.kelas,
             mapel: ex.mapel,
             totalSiswa: 0,
             hadir: 0,
+            sakit: 0,
+            izin: 0,
+            alfa: 0,
+            tidakHadir: 0,
+            persenHadir: 100,
+            kondisiUjian: ex.kondisiUjian || 'Tertib & Lancar',
+            catatanKejadian: ex.catatanKejadian || '',
+            kelasSet: new Set<string>(),
+            tidakHadirList: [],
           });
         }
         const obj = riwayatMap.get(key)!;
+        obj.kelasSet.add(ex.kelas);
         obj.totalSiswa++;
-        if (ex.status === 'H' || ex.status === 'T') obj.hadir++;
+        if (ex.status === 'H' || ex.status === 'T') {
+          obj.hadir++;
+        } else {
+          if (ex.status === 'S') obj.sakit++;
+          else if (ex.status === 'I') obj.izin++;
+          else if (ex.status === 'A') obj.alfa++;
+          obj.tidakHadir++;
+          obj.tidakHadirList.push({
+            nama: ex.namaSiswa,
+            kelas: ex.kelas,
+            status: ex.status,
+            keterangan: ex.keterangan || '-',
+          });
+        }
+        if (ex.timestamp && ex.timestamp > obj.timestamp) obj.timestamp = ex.timestamp;
+        if (ex.jam && (!obj.jam || obj.jam === '07:30 - 09:00')) obj.jam = ex.jam;
+        if (ex.sesi && (!obj.sesi || obj.sesi === 'Sesi 1')) obj.sesi = ex.sesi;
+        if (ex.kondisiUjian) obj.kondisiUjian = ex.kondisiUjian;
+        if (ex.catatanKejadian) obj.catatanKejadian = ex.catatanKejadian;
       }
 
-      if (ex.status === 'S' || ex.status === 'I' || ex.status === 'A') {
+      if (matchesDate && (ex.status === 'S' || ex.status === 'I' || ex.status === 'A')) {
         susulan.push({
           tgl: formatDateIndo(ex.tanggal),
           rawDate: ex.tanggal,
           jenis: ex.jenisUjian,
+          ruang: ex.ruangan,
+          pengawas: ex.pengawas1,
           nama: ex.namaSiswa,
           kelas: ex.kelas,
           mapel: ex.mapel,
           status: ex.status,
-          keterangan: `[${ex.status}] ${ex.keterangan || '-'}`,
+          keterangan: ex.keterangan || '-',
         });
       }
     }
 
+    const riwayat = Array.from(riwayatMap.values())
+      .map(({ kelasSet, ...rest }) => ({
+        ...rest,
+        kelas: Array.from(kelasSet)
+          .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))
+          .join(', '),
+        persenHadir: rest.totalSiswa > 0 ? Math.round((rest.hadir / rest.totalSiswa) * 1000) / 10 : 0,
+      }))
+      .sort(
+        (a, b) =>
+          b.tanggal.localeCompare(a.tanggal) ||
+          b.timestamp.localeCompare(a.timestamp) ||
+          a.ruang.localeCompare(b.ruang, 'id', { numeric: true }),
+      );
+
     susulan.sort((a, b) => b.rawDate.localeCompare(a.rawDate) || a.mapel.localeCompare(b.mapel) || a.nama.localeCompare(b.nama));
-    return { riwayat: Array.from(riwayatMap.values()), susulan };
+
+    const totalSiswa = riwayat.reduce((acc, r) => acc + r.totalSiswa, 0);
+    const totalHadir = riwayat.reduce((acc, r) => acc + r.hadir, 0);
+    const totalSakit = riwayat.reduce((acc, r) => acc + r.sakit, 0);
+    const totalIzin = riwayat.reduce((acc, r) => acc + r.izin, 0);
+    const totalAlfa = riwayat.reduce((acc, r) => acc + r.alfa, 0);
+    const totalTidakHadir = totalSakit + totalIzin + totalAlfa;
+
+    return {
+      riwayat,
+      susulan,
+      availableDates: Array.from(availableDatesSet).sort((a, b) => b.localeCompare(a)),
+      summary: {
+        totalRuang: riwayat.length,
+        totalSiswa,
+        totalHadir,
+        totalSakit,
+        totalIzin,
+        totalAlfa,
+        totalTidakHadir,
+        persenHadir: totalSiswa > 0 ? Math.round((totalHadir / totalSiswa) * 1000) / 10 : 0,
+      },
+    };
   }
 
   public getPiketHariIni(tanggal: string): TeacherAbsenceLog[] {

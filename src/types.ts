@@ -169,6 +169,8 @@ export interface ExamLog {
   id: string;
   timestamp: string;
   tanggal: string;
+  jam?: string;
+  sesi?: string;
   jenisUjian: string;
   ruangan: string;
   pengawas1: string;
@@ -178,6 +180,8 @@ export interface ExamLog {
   namaSiswa: string;
   status: AttendanceStatus;
   keterangan: string;
+  kondisiUjian?: string;
+  catatanKejadian?: string;
   gender: Gender;
 }
 

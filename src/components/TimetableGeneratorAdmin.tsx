@@ -41,6 +41,7 @@ import {
 import { auth, pushSnapshotToFirestore } from '../firebase';
 import type { Gender, ScheduleItem, TeacherPublic } from '../types';
 import { downloadOnePageMasterTimetablePdf } from '../utils/exportHelpers';
+import { MASTER_MAPEL_AKADEMIK, MASTER_MAPEL_ALQURAN } from '../utils/mapelCatalog';
 import { emitDataMutated, getLocalMirrorSnapshot } from '../utils/sessionPersistence';
 import {
   DAY_NUMBER_TO_NAME,
@@ -690,7 +691,9 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
       });
     };
 
-    // Always include core Al-Qur'an subjects
+    // Always include complete school Akademik & Al-Qur'an subject catalog
+    MASTER_MAPEL_AKADEMIK.forEach((m) => addSubj(m, 'Akademik'));
+    MASTER_MAPEL_ALQURAN.forEach((m) => addSubj(m, 'Al-Quran'));
     addSubj("HALAQAH AL-QUR'AN", 'Al-Quran', 'HLQ', 'emerald');
     addSubj("KBM AL-QUR'AN", 'Al-Quran', 'QUR', 'emerald');
     addSubj("TAHFIDZ AL-QUR'AN", 'Al-Quran', 'THF', 'teal');

@@ -682,6 +682,369 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ExamRoomDoc": {
+      "title": "ExamRoomDoc",
+      "description": "Exam room master entry synced between Admin and Exam module.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique sanitized exam room ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nama": {
+          "type": "string",
+          "description": "Exam room name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "authorId": {
+          "type": "string",
+          "description": "UID of the user/admin who synced the exam room.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["id", "nama", "authorId", "createdAt", "updatedAt"]
+    },
+    "ExamScheduleDoc": {
+      "title": "ExamScheduleDoc",
+      "description": "Scheduled exam session with room, class, subject, and supervisors.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique exam schedule ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tanggal": {
+          "type": "string",
+          "description": "Exam date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 20
+        },
+        "jam": {
+          "type": "string",
+          "description": "Exam time slot.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "sesi": {
+          "type": "string",
+          "description": "Optional session label.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "jenisUjian": {
+          "type": "string",
+          "description": "Exam type label.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "gender": {
+          "type": "string",
+          "description": "Territory (Putra or Putri).",
+          "enum": ["Putra", "Putri"],
+          "minLength": 5,
+          "maxLength": 16
+        },
+        "ruangan": {
+          "type": "string",
+          "description": "Assigned exam room name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "kelas": {
+          "type": "string",
+          "description": "Exam participating class.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "mapel": {
+          "type": "string",
+          "description": "Exam subject name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "pengawas1": {
+          "type": "string",
+          "description": "Primary supervisor teacher name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "pengawas2": {
+          "type": "string",
+          "description": "Secondary supervisor teacher name.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "catatan": {
+          "type": "string",
+          "description": "Optional exam notes.",
+          "minLength": 0,
+          "maxLength": 250
+        },
+        "authorId": {
+          "type": "string",
+          "description": "UID of the user/admin who synced the exam schedule.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "tanggal",
+        "jam",
+        "sesi",
+        "jenisUjian",
+        "gender",
+        "ruangan",
+        "kelas",
+        "mapel",
+        "pengawas1",
+        "pengawas2",
+        "catatan",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExamLogDoc": {
+      "title": "ExamLogDoc",
+      "description": "Student exam attendance record.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique exam attendance log ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tanggal": {
+          "type": "string",
+          "description": "Exam date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 20
+        },
+        "jam": {
+          "type": "string",
+          "description": "Exam session time window.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "sesi": {
+          "type": "string",
+          "description": "Exam session label.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "jenisUjian": {
+          "type": "string",
+          "description": "Exam type label.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "ruangan": {
+          "type": "string",
+          "description": "Exam room name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "pengawas1": {
+          "type": "string",
+          "description": "Primary supervisor.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "pengawas2": {
+          "type": "string",
+          "description": "Secondary supervisor.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "kelas": {
+          "type": "string",
+          "description": "Student class.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "mapel": {
+          "type": "string",
+          "description": "Subject name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "namaSiswa": {
+          "type": "string",
+          "description": "Student name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "description": "Exam attendance status.",
+          "enum": ["H", "S", "I", "A", "T"],
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "keterangan": {
+          "type": "string",
+          "description": "Optional student note.",
+          "minLength": 0,
+          "maxLength": 250
+        },
+        "kondisiUjian": {
+          "type": "string",
+          "description": "Exam execution condition summary for Berita Acara.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "catatanKejadian": {
+          "type": "string",
+          "description": "Official Berita Acara incident or execution notes.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "gender": {
+          "type": "string",
+          "description": "Territory (Putra or Putri).",
+          "enum": ["Putra", "Putri"],
+          "minLength": 5,
+          "maxLength": 16
+        },
+        "authorId": {
+          "type": "string",
+          "description": "UID of recording user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "tanggal",
+        "jam",
+        "sesi",
+        "jenisUjian",
+        "ruangan",
+        "pengawas1",
+        "pengawas2",
+        "kelas",
+        "mapel",
+        "namaSiswa",
+        "status",
+        "keterangan",
+        "kondisiUjian",
+        "catatanKejadian",
+        "gender",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TeacherAbsenceDoc": {
+      "title": "TeacherAbsenceDoc",
+      "description": "Daily teacher absence record for Piket & Inval.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique teacher absence ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tanggal": {
+          "type": "string",
+          "description": "Date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 20
+        },
+        "namaGuru": {
+          "type": "string",
+          "description": "Teacher name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "description": "Absence status.",
+          "enum": ["Sakit", "Izin", "Dinas Luar", "Tanpa Keterangan"],
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "keterangan": {
+          "type": "string",
+          "description": "Optional note.",
+          "minLength": 0,
+          "maxLength": 250
+        },
+        "authorId": {
+          "type": "string",
+          "description": "UID of recording user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "tanggal",
+        "namaGuru",
+        "status",
+        "keterangan",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -716,6 +1079,22 @@
     "/pembinaan_records/{recordId}": {
       "schema": { "$ref": "#/entities/PembinaanDoc" },
       "description": "Mentoring and character follow-up records referencing students."
+    },
+    "/exam_rooms/{examRoomId}": {
+      "schema": { "$ref": "#/entities/ExamRoomDoc" },
+      "description": "Master exam rooms configured by Admin."
+    },
+    "/exam_schedules/{examScheduleId}": {
+      "schema": { "$ref": "#/entities/ExamScheduleDoc" },
+      "description": "Exam schedules and supervisor assignments."
+    },
+    "/exam_logs/{examLogId}": {
+      "schema": { "$ref": "#/entities/ExamLogDoc" },
+      "description": "Student exam attendance logs."
+    },
+    "/teacher_absences/{absenceId}": {
+      "schema": { "$ref": "#/entities/TeacherAbsenceDoc" },
+      "description": "Daily teacher absence records."
     }
   }
 }

@@ -11,6 +11,7 @@ import {
   type TemplateContext,
 } from './server/templates.ts';
 import type { Gender, PembinaanJalur, PresensiType, StatusTindakLanjut, TeacherPublic, UserRole, WilayahFilter } from './src/types';
+import { mergeAllMapelOptions } from './src/utils/mapelCatalog.ts';
 
 export const app = express();
 app.use(express.json({ limit: '15mb' }));
@@ -770,7 +771,8 @@ function registerApiRoutes() {
     const kelas = String(req.query.kelas || '');
     const mapel = String(req.query.mapel || '');
     const gender = String(req.query.gender || 'Putri') as Gender;
-    res.json(store.getSiswaUjianForm({ tanggal, kelas, mapel, gender }));
+    const ruangan = req.query.ruangan ? String(req.query.ruangan) : undefined;
+    res.json(store.getSiswaUjianForm({ tanggal, kelas, mapel, gender, ruangan }));
   });
 
   app.post('/api/ujian/simpan', (req, res) => {
@@ -790,21 +792,24 @@ function registerApiRoutes() {
     const gender = (genderRaw === 'Putra' || genderRaw === 'Putri' ? genderRaw : 'Semua') as Gender | 'Semua';
     const opts = store.getOptionsLaporan();
     const schedulesAll = store.getExamSchedules({ tanggal, gender });
-    const mapelList = Array.from(
-      new Set([
-        ...(opts.akademik?.mapel || []),
-        ...(opts.byWilayah?.Putra?.akademik?.mapel || []),
-        ...(opts.byWilayah?.Putri?.akademik?.mapel || []),
-        ...schedulesAll.map((s) => s.mapel.toUpperCase()),
-      ].filter(Boolean)),
-    ).sort((a, b) => a.localeCompare(b, 'id'));
+    const kbmSchedules = store.getSchedulesList();
+    const allKbmMapels = kbmSchedules.map((s) => s.mapel);
+    const putraKbmMapels = kbmSchedules.filter((s) => s.gender === 'Putra').map((s) => s.mapel);
+    const putriKbmMapels = kbmSchedules.filter((s) => s.gender === 'Putri').map((s) => s.mapel);
+    const mapelList = mergeAllMapelOptions(
+      opts.akademik?.mapel,
+      opts.byWilayah?.Putra?.akademik?.mapel,
+      opts.byWilayah?.Putri?.akademik?.mapel,
+      allKbmMapels,
+      schedulesAll.map((s) => s.mapel),
+    );
     res.json({
       examSchedules: schedulesAll,
       ruanganUjian: opts.ruanganUjian,
       mapelList,
       mapelByWilayah: {
-        Putra: opts.byWilayah?.Putra?.akademik?.mapel || [],
-        Putri: opts.byWilayah?.Putri?.akademik?.mapel || [],
+        Putra: mergeAllMapelOptions(opts.byWilayah?.Putra?.akademik?.mapel, putraKbmMapels),
+        Putri: mergeAllMapelOptions(opts.byWilayah?.Putri?.akademik?.mapel, putriKbmMapels),
       },
     });
   });
