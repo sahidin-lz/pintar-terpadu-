@@ -48,6 +48,26 @@ const JAM_PRESETS = [
   '13:30 - 15:00',
 ];
 
+const DEFAULT_MAPEL_LIST = [
+  'AL-QURAN / TAHFIDZ',
+  'BAHASA ARAB',
+  'BAHASA INDONESIA',
+  'BAHASA INGGRIS',
+  'BIOLOGI',
+  'EKONOMI',
+  'FISIKA',
+  'GEOGRAFI',
+  'KIMIA',
+  'MATEMATIKA',
+  'PAI',
+  'PJOK',
+  'PPKN / PENDIDIKAN PANCASILA',
+  'SEJARAH',
+  'SENI BUDAYA',
+  'SOSIOLOGI',
+  'TIK / INFORMATIKA',
+];
+
 function getTodayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -70,6 +90,12 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
   // Local synced state so Admin immediately sees updates even while bootstrap reloads
   const [localRuangan, setLocalRuangan] = useState<string[]>(ruanganUjian);
   const [localSchedules, setLocalSchedules] = useState<ExamScheduleItem[]>(examSchedulesProp);
+  const [liveMapelAll, setLiveMapelAll] = useState<string[]>([]);
+  const [liveMapelByWilayah, setLiveMapelByWilayah] = useState<{ Putra: string[]; Putri: string[] }>({
+    Putra: [],
+    Putri: [],
+  });
+  const [customMapelMode, setCustomMapelMode] = useState<boolean>(false);
   const [loadingSchedules, setLoadingSchedules] = useState<boolean>(false);
 
   useEffect(() => {
@@ -88,6 +114,13 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
         const data = await res.json();
         if (Array.isArray(data.examSchedules)) setLocalSchedules(data.examSchedules);
         if (Array.isArray(data.ruanganUjian)) setLocalRuangan(data.ruanganUjian);
+        if (Array.isArray(data.mapelList)) setLiveMapelAll(data.mapelList);
+        if (data.mapelByWilayah) {
+          setLiveMapelByWilayah({
+            Putra: Array.isArray(data.mapelByWilayah.Putra) ? data.mapelByWilayah.Putra : [],
+            Putri: Array.isArray(data.mapelByWilayah.Putri) ? data.mapelByWilayah.Putri : [],
+          });
+        }
       }
     } catch {
       // ignore transient error
@@ -148,12 +181,22 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
     return kelasList;
   }, [options, formGender, kelasList]);
 
-  // Subject options scoped by selected Wilayah
+  // Subject options from master DB + schedules (with standard SMA fallback if DB empty)
   const scopedMapelOptions = useMemo(() => {
-    const byWilayah = options?.byWilayah?.[formGender]?.akademik.mapel || [];
-    if (byWilayah.length > 0) return byWilayah;
-    return options?.akademik.mapel || [];
-  }, [options, formGender]);
+    const dbSubjects = [
+      ...(options?.byWilayah?.[formGender]?.akademik.mapel || []),
+      ...(options?.akademik.mapel || []),
+      ...(liveMapelByWilayah[formGender] || []),
+      ...liveMapelAll,
+      ...localSchedules.map((s) => s.mapel),
+    ]
+      .map((m) => String(m || '').trim().toUpperCase())
+      .filter(Boolean);
+    const merged = dbSubjects.length > 0 ? dbSubjects : DEFAULT_MAPEL_LIST;
+    return Array.from(
+      new Set([...merged, ...(formMapel ? [formMapel.trim().toUpperCase()] : [])].filter(Boolean)),
+    ).sort((a, b) => a.localeCompare(b, 'id'));
+  }, [options, formGender, liveMapelByWilayah, liveMapelAll, localSchedules, formMapel]);
 
   // Filtered exam schedules
   const filteredSchedules = useMemo(() => {
@@ -289,6 +332,7 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
     setEditingId(null);
     setFormKelas('');
     setFormMapel('');
+    setCustomMapelMode(false);
     setFormPengawas1('');
     setFormPengawas2('');
     setFormCatatan('');
@@ -351,6 +395,7 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
     setFormJam(item.jam || '07:30 - 09:00');
     setFormRuangan(item.ruangan);
     setFormKelas(item.kelas);
+    setCustomMapelMode(false);
     setFormMapel(item.mapel);
     setFormPengawas1(item.pengawas1);
     setFormPengawas2(item.pengawas2 || '');
@@ -366,6 +411,7 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
     setFormJam(item.jam || '07:30 - 09:00');
     setFormRuangan(item.ruangan);
     setFormKelas(item.kelas);
+    setCustomMapelMode(false);
     setFormMapel(item.mapel);
     setFormPengawas1(item.pengawas1);
     setFormPengawas2(item.pengawas2 || '');
@@ -776,22 +822,40 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
 
             <div>
               <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Mata Pelajaran
+                Mata Pelajaran ({scopedMapelOptions.length} mapel)
               </label>
-              <input
-                type="text"
-                required
-                list="admin-mapel-ujian-list"
-                value={formMapel}
-                onChange={(e) => setFormMapel(e.target.value)}
-                placeholder="Contoh: MATEMATIKA"
+              <select
+                required={!customMapelMode}
+                value={customMapelMode ? '__CUSTOM__' : formMapel}
+                onChange={(e) => {
+                  if (e.target.value === '__CUSTOM__') {
+                    setCustomMapelMode(true);
+                    setFormMapel('');
+                  } else {
+                    setCustomMapelMode(false);
+                    setFormMapel(e.target.value);
+                  }
+                }}
                 className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
-              />
-              <datalist id="admin-mapel-ujian-list">
+              >
+                <option value="">-- Pilih Mata Pelajaran --</option>
                 {scopedMapelOptions.map((m) => (
-                  <option key={m} value={m} />
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
                 ))}
-              </datalist>
+                <option value="__CUSTOM__">+ Ketik Mapel Lainnya...</option>
+              </select>
+              {customMapelMode && (
+                <input
+                  type="text"
+                  required
+                  value={formMapel}
+                  onChange={(e) => setFormMapel(e.target.value.toUpperCase())}
+                  placeholder="Ketik nama mata pelajaran..."
+                  className="mt-1.5 w-full rounded-lg border border-teal-300 bg-teal-50/30 px-3 py-2 text-xs text-slate-900"
+                />
+              )}
             </div>
 
             <div>

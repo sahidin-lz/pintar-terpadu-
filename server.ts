@@ -788,9 +788,24 @@ function registerApiRoutes() {
     const tanggal = req.query.tanggal ? String(req.query.tanggal) : undefined;
     const genderRaw = req.query.gender ? String(req.query.gender) : 'Semua';
     const gender = (genderRaw === 'Putra' || genderRaw === 'Putri' ? genderRaw : 'Semua') as Gender | 'Semua';
+    const opts = store.getOptionsLaporan();
+    const schedulesAll = store.getExamSchedules({ tanggal, gender });
+    const mapelList = Array.from(
+      new Set([
+        ...(opts.akademik?.mapel || []),
+        ...(opts.byWilayah?.Putra?.akademik?.mapel || []),
+        ...(opts.byWilayah?.Putri?.akademik?.mapel || []),
+        ...schedulesAll.map((s) => s.mapel.toUpperCase()),
+      ].filter(Boolean)),
+    ).sort((a, b) => a.localeCompare(b, 'id'));
     res.json({
-      examSchedules: store.getExamSchedules({ tanggal, gender }),
-      ruanganUjian: store.getOptionsLaporan().ruanganUjian,
+      examSchedules: schedulesAll,
+      ruanganUjian: opts.ruanganUjian,
+      mapelList,
+      mapelByWilayah: {
+        Putra: opts.byWilayah?.Putra?.akademik?.mapel || [],
+        Putri: opts.byWilayah?.Putri?.akademik?.mapel || [],
+      },
     });
   });
 

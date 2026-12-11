@@ -46,6 +46,26 @@ const JENIS_UJIAN_LIST = [
   'UJIAN PRAKTEK',
 ];
 
+const DEFAULT_MAPEL_LIST = [
+  'AL-QURAN / TAHFIDZ',
+  'BAHASA ARAB',
+  'BAHASA INDONESIA',
+  'BAHASA INGGRIS',
+  'BIOLOGI',
+  'EKONOMI',
+  'FISIKA',
+  'GEOGRAFI',
+  'KIMIA',
+  'MATEMATIKA',
+  'PAI',
+  'PJOK',
+  'PPKN / PENDIDIKAN PANCASILA',
+  'SEJARAH',
+  'SENI BUDAYA',
+  'SOSIOLOGI',
+  'TIK / INFORMATIKA',
+];
+
 function isPureSuperAdminPlaceholder(t: TeacherPublic): boolean {
   const n = (t.nama || '').trim().toUpperCase();
   return t.peran === 'Admin Super' && (n === 'ADMIN SUPER' || n === 'ADMINISTRATOR' || n === 'ADMIN');
@@ -77,6 +97,12 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
   const [liveTeachers, setLiveTeachers] = useState<TeacherPublic[]>(teachers);
   const [liveRuangan, setLiveRuangan] = useState<string[]>(ruanganUjian);
   const [liveSchedules, setLiveSchedules] = useState<ExamScheduleItem[]>(examSchedules);
+  const [liveMapelAll, setLiveMapelAll] = useState<string[]>([]);
+  const [liveMapelByWilayah, setLiveMapelByWilayah] = useState<{ Putra: string[]; Putri: string[] }>({
+    Putra: [],
+    Putri: [],
+  });
+  const [customMapelMode, setCustomMapelMode] = useState(false);
   const [loadingMaster, setLoadingMaster] = useState(false);
 
   useEffect(() => {
@@ -99,6 +125,13 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
         const data = await res.json();
         if (Array.isArray(data.examSchedules)) setLiveSchedules(data.examSchedules);
         if (Array.isArray(data.ruanganUjian)) setLiveRuangan(data.ruanganUjian);
+        if (Array.isArray(data.mapelList)) setLiveMapelAll(data.mapelList);
+        if (data.mapelByWilayah) {
+          setLiveMapelByWilayah({
+            Putra: Array.isArray(data.mapelByWilayah.Putra) ? data.mapelByWilayah.Putra : [],
+            Putri: Array.isArray(data.mapelByWilayah.Putri) ? data.mapelByWilayah.Putri : [],
+          });
+        }
       }
       if (teachers.length === 0) {
         const bootRes = await fetch('/api/bootstrap');
@@ -106,6 +139,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
           const boot = await bootRes.json();
           if (Array.isArray(boot.teachers)) setLiveTeachers(boot.teachers);
           if (Array.isArray(boot.options?.ruanganUjian)) setLiveRuangan(boot.options.ruanganUjian);
+          if (Array.isArray(boot.options?.akademik?.mapel)) setLiveMapelAll(boot.options.akademik.mapel);
           if (Array.isArray(boot.examSchedules)) setLiveSchedules(boot.examSchedules);
         }
       }
@@ -190,14 +224,22 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
     );
   }, [options, gender, kelasList, liveSchedules]);
 
-  // Subject suggestions from master schedule
+  // Subject list from master database + schedules (with standard SMA fallback if DB has no schedules yet)
   const scopedMapelList = useMemo(() => {
-    const fromOptions = options?.byWilayah?.[gender]?.akademik.mapel || options?.akademik.mapel || [];
-    const fromSchedules = liveSchedules.filter((s) => s.gender === gender).map((s) => s.mapel);
-    return Array.from(new Set([...fromOptions, ...fromSchedules].filter(Boolean))).sort((a, b) =>
-      a.localeCompare(b, 'id'),
+    const dbSubjects = [
+      ...(options?.byWilayah?.[gender]?.akademik.mapel || []),
+      ...(options?.akademik.mapel || []),
+      ...(liveMapelByWilayah[gender] || []),
+      ...liveMapelAll,
+      ...liveSchedules.map((s) => s.mapel),
+    ]
+      .map((m) => String(m || '').trim().toUpperCase())
+      .filter(Boolean);
+    const merged = dbSubjects.length > 0 ? dbSubjects : DEFAULT_MAPEL_LIST;
+    return Array.from(new Set([...merged, ...(mapel ? [mapel.trim().toUpperCase()] : [])].filter(Boolean))).sort(
+      (a, b) => a.localeCompare(b, 'id'),
     );
-  }, [options, gender, liveSchedules]);
+  }, [options, gender, liveMapelByWilayah, liveMapelAll, liveSchedules, mapel]);
 
   // Complete list of real teachers (prioritizing active Wilayah first, then all others)
   const orderedTeachers = useMemo(() => {
@@ -314,6 +356,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
     setJenisUjian(sc.jenisUjian);
     setRuangan(sc.ruangan);
     setKelas(sc.kelas);
+    setCustomMapelMode(false);
     setMapel(sc.mapel);
     setPengawas1(sc.pengawas1);
     setPengawas2(sc.pengawas2 || '');
@@ -652,20 +695,39 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Mata Pelajaran</label>
-              <input
-                type="text"
-                list="ujian-mapel-datalist"
-                value={mapel}
-                onChange={(e) => setMapel(e.target.value.toUpperCase())}
-                placeholder="Pilih atau ketik mata pelajaran..."
-                className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-xs font-medium"
-              />
-              <datalist id="ujian-mapel-datalist">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Mata Pelajaran ({scopedMapelList.length} mapel)
+              </label>
+              <select
+                value={customMapelMode ? '__CUSTOM__' : mapel}
+                onChange={(e) => {
+                  if (e.target.value === '__CUSTOM__') {
+                    setCustomMapelMode(true);
+                    setMapel('');
+                  } else {
+                    setCustomMapelMode(false);
+                    setMapel(e.target.value);
+                  }
+                }}
+                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-900"
+              >
+                <option value="">-- Pilih Mata Pelajaran --</option>
                 {scopedMapelList.map((m) => (
-                  <option key={m} value={m} />
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
                 ))}
-              </datalist>
+                <option value="__CUSTOM__">+ Ketik Mapel Lainnya...</option>
+              </select>
+              {customMapelMode && (
+                <input
+                  type="text"
+                  value={mapel}
+                  onChange={(e) => setMapel(e.target.value.toUpperCase())}
+                  placeholder="Ketik nama mata pelajaran..."
+                  className="mt-1.5 h-9 w-full rounded-lg border border-teal-300 bg-teal-50/30 px-2.5 text-xs font-medium"
+                />
+              )}
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">

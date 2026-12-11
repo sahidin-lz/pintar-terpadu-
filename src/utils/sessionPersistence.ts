@@ -1,5 +1,6 @@
 import type {
   DashboardStats,
+  ExamScheduleItem,
   ReportOptions,
   ReportOptionsScope,
   RoomMapping,
@@ -15,6 +16,7 @@ export interface InstantBootstrapPayload {
   options: ReportOptions;
   stats: DashboardStats;
   counts: SystemCounts;
+  examSchedules?: ExamScheduleItem[];
 }
 
 const SESSION_USER_KEY = 'pintar_unlocked_teacher_v1';
@@ -310,7 +312,7 @@ export function buildInstantBootstrapFromMirror(): InstantBootstrapPayload | nul
     const rooms = (Array.isArray(snap.rooms) ? snap.rooms : []) as RoomMapping[];
     const schedules = (Array.isArray(snap.schedules) ? snap.schedules : []) as ScheduleItem[];
     const ruanganUjian = (Array.isArray(snap.ruanganUjian) ? snap.ruanganUjian : []) as string[];
-    const examSchedules = (Array.isArray(snap.examSchedules) ? snap.examSchedules : []) as BootstrapPayload['examSchedules'];
+    const examSchedules = (Array.isArray(snap.examSchedules) ? snap.examSchedules : []) as ExamScheduleItem[];
     const attendanceLogs = Array.isArray(snap.attendanceLogs) ? snap.attendanceLogs : [];
     const examLogs = Array.isArray(snap.examLogs) ? snap.examLogs : [];
     const pembinaanRecords = Array.isArray(snap.pembinaanRecords) ? snap.pembinaanRecords : [];
