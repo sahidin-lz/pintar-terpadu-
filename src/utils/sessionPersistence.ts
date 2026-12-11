@@ -475,7 +475,14 @@ function mergeByKey<T extends Record<string, unknown>>(
       order.push(k);
       map.set(k, item);
     } else {
-      map.set(k, { ...map.get(k)!, ...item });
+      const prev = map.get(k)!;
+      const prevTs = typeof prev.timestamp === 'string' ? prev.timestamp : '';
+      const nextTs = typeof item.timestamp === 'string' ? item.timestamp : '';
+      if (prevTs && nextTs && prevTs > nextTs) {
+        map.set(k, { ...item, ...prev });
+      } else {
+        map.set(k, { ...prev, ...item });
+      }
     }
   }
   return order.map((k) => map.get(k)!);
@@ -540,7 +547,14 @@ export function mergeSnapshotsNonDestructive(
     attendanceLogs: pickOrMerge('attendanceLogs', (l) =>
       String(l.id || `${l.tanggal}|${l.jenisPresensi}|${l.kelas}|${l.mapel}|${l.namaSiswa}`),
     ),
-    examLogs: pickOrMerge('examLogs', (e) => String(e.id || `${e.tanggal}|${e.ruangan}|${e.kelas}|${e.mapel}|${e.namaSiswa}`)),
+    examLogs: pickOrMerge('examLogs', (e) => {
+      const g = e.gender === 'Putra' ? 'Putra' : 'Putri';
+      const tgl = String(e.tanggal || '').trim();
+      const rg = String(e.ruangan || '').trim().toUpperCase();
+      const mpl = String(e.mapel || '').trim().toUpperCase();
+      const nm = String(e.namaSiswa || '').trim().toUpperCase();
+      return tgl && mpl && nm ? `${g}|${tgl}|${rg}|${mpl}|${nm}` : String(e.id || '');
+    }),
     teacherAbsences: pickOrMerge('teacherAbsences', (t) => String(t.id || `${t.tanggal}|${t.namaGuru}`)),
     pembinaanRecords: pickOrMerge('pembinaanRecords', (p) => String(p.id || `${p.tanggal}|${p.namaSantri}|${p.kategori}`)),
     labkomBookings: pickOrMerge('labkomBookings', (l) => String(l.id || `${l.kampus}|${l.lab}|${l.tanggal}|${l.jamKe}`)),

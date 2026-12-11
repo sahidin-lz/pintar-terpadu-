@@ -19,6 +19,13 @@ import type {
   WilayahFilter,
 } from '../types';
 import type { DatabaseWorkbookSpec, WorkbookSheetSpec } from './excelParser';
+import {
+  drawOfficialKopFooterAllPages,
+  drawOfficialKopHeader,
+  getKopFooterReservedHeight,
+  KOP_FOOTER_URL,
+  KOP_HEADER_URL,
+} from './pdfKopHelper';
 
 export const NAMA_HARI = ['MINGGU', 'SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'] as const;
 
@@ -148,9 +155,10 @@ export function printHtmlDocument(title: string, htmlBody: string, landscape = f
       <style>
         @page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 14mm; }
         body { font-family: 'Times New Roman', Georgia, serif; color: #0f172a; margin: 0; font-size: 11px; line-height: 1.45; }
-        .kop { border-bottom: 3px double #0f172a; padding-bottom: 10px; margin-bottom: 14px; text-align: center; }
-        .kop h1 { font-size: 16px; margin: 0; letter-spacing: 0.5px; text-transform: uppercase; }
-        .kop p { font-size: 11px; margin: 2px 0 0 0; color: #334155; }
+        .kop { margin-bottom: 12px; text-align: center; border-bottom: 2px solid #1e3a5f; padding-bottom: 8px; }
+        .kop img { width: 100%; max-height: 110px; object-fit: contain; display: block; margin: 0 auto; }
+        .kop-footer { margin-top: 24px; padding-top: 8px; border-top: 1px solid #cbd5e1; text-align: center; page-break-inside: avoid; }
+        .kop-footer img { width: 100%; max-height: 82px; object-fit: contain; display: block; margin: 0 auto; }
         .doc-title { text-align: center; margin: 12px 0 14px 0; }
         .doc-title h2 { font-size: 14px; margin: 0; text-transform: uppercase; text-decoration: underline; }
         .doc-title div { font-size: 11px; margin-top: 4px; font-weight: bold; }
@@ -167,10 +175,12 @@ export function printHtmlDocument(title: string, htmlBody: string, landscape = f
     </head>
     <body>
       <div class="kop">
-        <h1>PINTAR TERINTEGRASI · BOARDING SCHOOL</h1>
-        <p>Sistem Presensi Asrama, Akademik, Al-Qur'an, Ujian & Pembinaan Wali Kelas Terpadu</p>
+        <img src="${KOP_HEADER_URL}" alt="Kop Header SMAIT As-Syifa Boarding School Wanareja - Subang" />
       </div>
       ${htmlBody}
+      <div class="kop-footer">
+        <img src="${KOP_FOOTER_URL}" alt="Kop Footer SMAIT As-Syifa Boarding School Wanareja - Subang" />
+      </div>
     </body>
     </html>
   `);
@@ -182,7 +192,7 @@ export function printHtmlDocument(title: string, htmlBody: string, landscape = f
     setTimeout(() => {
       document.body.removeChild(iframe);
     }, 1000);
-  }, 250);
+  }, 450);
 }
 
 // ==============================================================
@@ -196,39 +206,20 @@ function getFinalY(doc: jsPDF, fallback: number): number {
 
 function drawSchoolHeader(doc: jsPDF, reportTitle: string, subtitle: string): number {
   const pageWidth = doc.internal.pageSize.getWidth();
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.setTextColor(15, 23, 42);
-  doc.text('SIM PINTAR TERINTEGRASI · BOARDING SCHOOL', pageWidth / 2, 13, { align: 'center' });
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-  doc.text(
-    "Sistem Presensi Asrama, Akademik, Al-Qur'an, Ujian & Pembinaan Wali Kelas Terpadu (Wilayah Putra & Putri)",
-    pageWidth / 2,
-    18,
-    { align: 'center' },
-  );
-
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.6);
-  doc.line(14, 21, pageWidth - 14, 21);
-  doc.setLineWidth(0.2);
-  doc.line(14, 22, pageWidth - 14, 22);
+  let y = drawOfficialKopHeader(doc);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(15, 23, 42);
-  doc.text(reportTitle.toUpperCase(), pageWidth / 2, 28, { align: 'center' });
+  doc.text(reportTitle.toUpperCase(), pageWidth / 2, y, { align: 'center' });
+  y += 5;
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(51, 65, 85);
-  doc.text(subtitle, pageWidth / 2, 33, { align: 'center' });
+  doc.text(subtitle, pageWidth / 2, y, { align: 'center' });
 
-  return 37;
+  return y + 4;
 }
 
 function drawSignatureBlock(
@@ -241,11 +232,12 @@ function drawSignatureBlock(
 ) {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
+  const footerReserved = getKopFooterReservedHeight(doc);
   let y = startY + 8;
 
-  if (y + 32 > pageHeight - 10) {
+  if (y + 28 > pageHeight - footerReserved) {
     doc.addPage();
-    y = 20;
+    y = drawOfficialKopHeader(doc) + 4;
   }
 
   const leftX = 48;
@@ -254,7 +246,7 @@ function drawSignatureBlock(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(15, 23, 42);
-  doc.text(`Dicetak pada: ${formatTanggalIndo(getTodayDateStr())}`, rightX, y - 4, { align: 'center' });
+  doc.text(`Wanareja, Subang, ${formatTanggalIndo(getTodayDateStr())}`, rightX, y - 4, { align: 'center' });
 
   doc.setFont('helvetica', 'bold');
   doc.text(leftRole, leftX, y, { align: 'center' });
@@ -408,6 +400,7 @@ export function downloadWaliKelasMonthlyPdf(report: MonthlyWaliKelasReport) {
 
   const safeClass = meta.kelas.replace(/[^a-zA-Z0-9_-]/g, '_');
   const safeMonth = meta.bulanLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
+  drawOfficialKopFooterAllPages(doc);
   doc.save(`Ringkasan_Bulanan_Wali_Kelas_${safeClass}_${safeMonth}.pdf`);
 }
 
@@ -602,6 +595,7 @@ export function downloadAnalyticsDashboardPdf(
     '( ........................................ )',
   );
 
+  drawOfficialKopFooterAllPages(doc);
   doc.save(`Dasbor_Analisis_Data_${wilayah}_${analisis.tanggal}.pdf`);
 }
 
@@ -684,6 +678,7 @@ export function downloadTableReportPdf(params: {
     rightSig?.name || '( ........................................ )',
   );
 
+  drawOfficialKopFooterAllPages(doc);
   doc.save(params.filename.endsWith('.pdf') ? params.filename : `${params.filename}.pdf`);
 }
 
@@ -1499,6 +1494,7 @@ export function downloadLabkomRekapPdf(params: {
   }
 
   const filename = `Rekap_${tipeLabel}_${params.kampus}_${getTodayDateStr()}.pdf`;
+  drawOfficialKopFooterAllPages(doc);
   doc.save(filename);
   return filename;
 }
@@ -2446,6 +2442,7 @@ export function downloadPegawaiTokenTablePdf(
   );
 
   const filename = `Daftar_Token_Login_Pegawai_${(params.wilayahLabel || 'Semua').replace(/[^A-Za-z0-9]+/g, '_')}_${getTodayDateStr()}.pdf`;
+  drawOfficialKopFooterAllPages(doc);
   doc.save(filename);
   return filename;
 }
@@ -2755,6 +2752,7 @@ export function downloadPimpinanMasterPdf(report: PimpinanExecutiveReport, pimpi
   );
 
   const filename = `Laporan_Eksekutif_Pimpinan_Semua_Komponen_${report.wilayah}_${getTodayDateStr()}.pdf`;
+  drawOfficialKopFooterAllPages(doc);
   doc.save(filename);
   return filename;
 }

@@ -299,6 +299,7 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(() => auth.currentUser);
   const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [lastCloudSyncTime, setLastCloudSyncTime] = useState<string>('');
   const [dismissedVercelBanner, setDismissedVercelBanner] = useState(false);
   const isVercelHost =
     typeof window !== 'undefined' &&
@@ -306,7 +307,32 @@ export default function App() {
   const firebaseRestoredUidRef = useRef<string | null>(null);
   const cloudPushInFlightRef = useRef<boolean>(false);
   const cloudPushPendingRef = useRef<boolean>(false);
+  const cloudRetryCountRef = useRef<number>(0);
   const suppressCloudPushUntilRef = useRef<number>(0);
+  const lastHiddenAtRef = useRef<number>(0);
+
+  const CLOUD_DIRTY_KEY = 'pintar_cloud_dirty_v1';
+  const markCloudDirty = useCallback(() => {
+    try {
+      localStorage.setItem(CLOUD_DIRTY_KEY, '1');
+    } catch {
+      // ignore
+    }
+  }, []);
+  const clearCloudDirty = useCallback(() => {
+    try {
+      localStorage.removeItem(CLOUD_DIRTY_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
+  const isCloudDirty = useCallback(() => {
+    try {
+      return localStorage.getItem(CLOUD_DIRTY_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }, []);
 
   const persistSessionUser = useCallback((teacher: TeacherPublic | null) => {
     savePersistedUser(teacher);
@@ -479,16 +505,28 @@ export default function App() {
 
         // Always use non-destructive upsert (pruneRemoved: false) during automatic/general syncs
         const summary = await pushSnapshotToFirestore(snapshot, { pruneRemoved: false });
+        clearCloudDirty();
+        cloudRetryCountRef.current = 0;
+        const nowTime = new Date().toTimeString().slice(0, 5);
+        setLastCloudSyncTime(nowTime);
         await fetch('/api/firebase/mark-synced', { method: 'POST' }).catch(() => {});
         if (!opts?.silent) {
           notify(
-            `Tersimpan ke Firebase: ${summary.studentsSynced} santri, ${summary.staffSynced} pegawai, ${summary.schedulesSynced} jadwal, ${summary.examRoomsSynced} ruang ujian, ${summary.examSchedulesSynced} jadwal ujian, ${summary.examLogsSynced} BA ujian, ${summary.attendanceSynced} presensi.`,
+            `Tersimpan otomatis ke Firebase: ${summary.studentsSynced} santri, ${summary.staffSynced} pegawai, ${summary.schedulesSynced} jadwal, ${summary.examRoomsSynced} ruang ujian, ${summary.examSchedulesSynced} jadwal ujian, ${summary.examLogsSynced} BA ujian, ${summary.attendanceSynced} presensi.`,
             'success'
           );
         }
       } catch (err) {
+        markCloudDirty();
         if (!opts?.silent) {
           notify(`Gagal menyimpan ke Firebase: ${(err as Error).message}`, 'error');
+        } else if (cloudRetryCountRef.current < 3 && navigator.onLine !== false) {
+          cloudRetryCountRef.current += 1;
+          window.setTimeout(() => {
+            if (auth.currentUser && isCloudDirty()) {
+              pushCurrentDataToFirebase({ silent: true });
+            }
+          }, 6000);
         }
       } finally {
         cloudPushInFlightRef.current = false;
@@ -497,16 +535,16 @@ export default function App() {
           cloudPushPendingRef.current = false;
           window.setTimeout(() => {
             pushCurrentDataToFirebase({ silent: true });
-          }, 1200);
+          }, 700);
         }
       }
     },
-    [notify]
+    [clearCloudDirty, isCloudDirty, markCloudDirty, notify]
   );
 
   const reconcileWithFirebaseOnConnect = useCallback(
-    async (user: FirebaseUser) => {
-      if (firebaseRestoredUidRef.current === user.uid) return;
+    async (user: FirebaseUser, forceReconcile = false) => {
+      if (!forceReconcile && firebaseRestoredUidRef.current === user.uid) return;
       firebaseRestoredUidRef.current = user.uid;
       setCloudSyncing(true);
       try {
@@ -537,20 +575,26 @@ export default function App() {
         const serverExamSchedulesCount = bootRes?.examSchedules?.length || 0;
         const serverHasData =
           scoreCounts(serverCounts) > 0 || serverExamRoomsCount > 0 || serverExamSchedulesCount > 0;
-        const cloudHasMoreData =
-          cloudData.students.length > (serverCounts?.students || 0) ||
-          cloudData.schedules.length > (serverCounts?.schedules || 0) ||
-          cloudData.rooms.length > (serverCounts?.rooms || 0) ||
-          cloudData.ruanganUjian.length > serverExamRoomsCount ||
-          cloudData.examSchedules.length > serverExamSchedulesCount ||
-          cloudData.examLogs.length > (serverCounts?.examLogs || 0) ||
-          cloudData.teacherAbsences.length > 0 ||
-          cloudData.attendanceLogs.length > (serverCounts?.attendanceLogs || 0) ||
-          cloudData.pembinaanRecords.length > (serverCounts?.pembinaanRecords || 0);
 
         let authoritativeMerged: Record<string, unknown> | null = mergedWithMirror;
+        const mergedCount = (key: string) =>
+          authoritativeMerged && Array.isArray(authoritativeMerged[key])
+            ? (authoritativeMerged[key] as unknown[]).length
+            : 0;
 
-        if (cloudTotal > 0 && (!serverHasData || cloudHasMoreData)) {
+        const cloudOrMirrorHasMoreData =
+          Math.max(cloudData.students.length, mergedCount('students')) > (serverCounts?.students || 0) ||
+          Math.max(cloudData.schedules.length, mergedCount('schedules')) > (serverCounts?.schedules || 0) ||
+          Math.max(cloudData.rooms.length, mergedCount('rooms')) > (serverCounts?.rooms || 0) ||
+          Math.max(cloudData.ruanganUjian.length, mergedCount('ruanganUjian')) > serverExamRoomsCount ||
+          Math.max(cloudData.examSchedules.length, mergedCount('examSchedules')) > serverExamSchedulesCount ||
+          Math.max(cloudData.examLogs.length, mergedCount('examLogs')) > (serverCounts?.examLogs || 0) ||
+          Math.max(cloudData.teacherAbsences.length, mergedCount('teacherAbsences')) > 0 ||
+          Math.max(cloudData.attendanceLogs.length, mergedCount('attendanceLogs')) > (serverCounts?.attendanceLogs || 0) ||
+          Math.max(cloudData.pembinaanRecords.length, mergedCount('pembinaanRecords')) >
+            (serverCounts?.pembinaanRecords || 0);
+
+        if ((cloudTotal > 0 || Boolean(mergedWithMirror)) && (!serverHasData || cloudOrMirrorHasMoreData)) {
           suppressCloudPushUntilRef.current = Date.now() + 4000;
           const restoreRes = await fetch('/api/system/restore-snapshot', {
             method: 'POST',
@@ -565,10 +609,13 @@ export default function App() {
               );
             }
             await loadBootstrap({ skipRestoreCheck: true, skipMirrorWrite: true });
-            notify(
-              `Data dipulihkan otomatis dari Firebase (${cloudData.students.length} santri, ${cloudData.schedules.length} jadwal, ${cloudData.ruanganUjian.length} ruang ujian, ${cloudData.examSchedules.length} jadwal ujian, ${cloudData.examLogs.length} BA ujian).`,
-              'success'
-            );
+            window.dispatchEvent(new CustomEvent('pintar:data-restored'));
+            if (cloudTotal > 0 && !forceReconcile) {
+              notify(
+                `Data dipulihkan otomatis dari Firebase (${cloudData.students.length} santri, ${cloudData.schedules.length} jadwal, ${cloudData.ruanganUjian.length} ruang ujian, ${cloudData.examSchedules.length} jadwal ujian, ${cloudData.examLogs.length} BA ujian).`,
+                'success'
+              );
+            }
           }
         }
 
@@ -588,21 +635,26 @@ export default function App() {
           mergedLen('attendanceLogs') > cloudData.attendanceLogs.length ||
           mergedLen('pembinaanRecords') > cloudData.pembinaanRecords.length;
 
-        if ((serverHasData || mergedWithMirror) && (cloudTotal === 0 || localHasNewerRecords)) {
+        const hasPendingDirty = isCloudDirty();
+
+        if ((serverHasData || mergedWithMirror) && (cloudTotal === 0 || localHasNewerRecords || hasPendingDirty)) {
           await pushCurrentDataToFirebase({
             silent: true,
             snapshotOverride: authoritativeMerged
               ? (authoritativeMerged as unknown as CloudSyncSnapshotPayload)
               : undefined,
           });
+        } else if (cloudTotal > 0) {
+          setLastCloudSyncTime(new Date().toTimeString().slice(0, 5));
         }
-      } catch {
-        // Non-blocking: local mirror & manual sync in QuotaBridge remain available
+      } catch (err) {
+        firebaseRestoredUidRef.current = null;
+        console.warn('Reconcile Firebase tertunda:', err);
       } finally {
         setCloudSyncing(false);
       }
     },
-    [loadBootstrap, notify, pushCurrentDataToFirebase]
+    [isCloudDirty, loadBootstrap, notify, pushCurrentDataToFirebase]
   );
 
   // Track Firebase Google Auth session and automatically reconcile cloud data across updates
@@ -623,22 +675,26 @@ export default function App() {
       try {
         const res = await signInWithPopup(auth, googleProvider);
         setFbUser(res.user);
-        notify(`Terhubung ke Firebase (${res.user.email}). Sinkronisasi Cloud aktif permanen.`, 'success');
+        notify(`Terhubung ke Firebase (${res.user.email}). Sinkronisasi otomatis aktif tanpa perlu klik simpan manual.`, 'success');
       } catch (err) {
         notify(formatFirebaseAuthError(err), 'error');
       }
       return;
     }
+    await reconcileWithFirebaseOnConnect(fbUser, true);
     await pushCurrentDataToFirebase({ silent: false });
   };
 
-  // Sync browser mirror & Firebase Firestore whenever any module emits pintar:data-mutated
+  // Automatic mirror & Firebase Firestore sync whenever any module emits pintar:data-mutated
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let syncTimer: number | null = null;
     let cloudTimer: number | null = null;
 
     const scheduleMirrorSync = () => {
+      markCloudDirty();
+      cloudRetryCountRef.current = 0;
+
       if (syncTimer) window.clearTimeout(syncTimer);
       syncTimer = window.setTimeout(() => {
         syncBrowserMirror();
@@ -648,13 +704,38 @@ export default function App() {
         if (cloudTimer) window.clearTimeout(cloudTimer);
         cloudTimer = window.setTimeout(() => {
           pushCurrentDataToFirebase({ silent: true });
-        }, 1800);
+        }, 600);
       }
     };
 
-    const onVisibilityOrHide = () => {
+    const flushPendingIfNeeded = () => {
+      syncBrowserMirror();
+      if (auth.currentUser && isCloudDirty() && Date.now() > suppressCloudPushUntilRef.current) {
+        pushCurrentDataToFirebase({ silent: true });
+      }
+    };
+
+    const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        syncBrowserMirror();
+        lastHiddenAtRef.current = Date.now();
+        flushPendingIfNeeded();
+      } else if (document.visibilityState === 'visible' && auth.currentUser) {
+        if (isCloudDirty()) {
+          pushCurrentDataToFirebase({ silent: true });
+        } else if (lastHiddenAtRef.current > 0 && Date.now() - lastHiddenAtRef.current > 45_000) {
+          reconcileWithFirebaseOnConnect(auth.currentUser, true);
+        }
+      }
+    };
+
+    const onOnline = () => {
+      cloudRetryCountRef.current = 0;
+      if (auth.currentUser) {
+        if (isCloudDirty()) {
+          pushCurrentDataToFirebase({ silent: true });
+        } else {
+          reconcileWithFirebaseOnConnect(auth.currentUser, true);
+        }
       }
     };
 
@@ -665,17 +746,19 @@ export default function App() {
 
     window.addEventListener('pintar:data-mutated', scheduleMirrorSync);
     window.addEventListener('pintar:data-restored', onDataRestored);
-    window.addEventListener('pagehide', syncBrowserMirror);
-    document.addEventListener('visibilitychange', onVisibilityOrHide);
+    window.addEventListener('pagehide', flushPendingIfNeeded);
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('pintar:data-mutated', scheduleMirrorSync);
       window.removeEventListener('pintar:data-restored', onDataRestored);
-      window.removeEventListener('pagehide', syncBrowserMirror);
-      document.removeEventListener('visibilitychange', onVisibilityOrHide);
+      window.removeEventListener('pagehide', flushPendingIfNeeded);
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (syncTimer) window.clearTimeout(syncTimer);
       if (cloudTimer) window.clearTimeout(cloudTimer);
     };
-  }, [loadBootstrap, pushCurrentDataToFirebase, syncBrowserMirror]);
+  }, [isCloudDirty, loadBootstrap, markCloudDirty, pushCurrentDataToFirebase, reconcileWithFirebaseOnConnect, syncBrowserMirror]);
 
   const navGroups: Array<{
     group: string;
@@ -1098,8 +1181,8 @@ export default function App() {
               onClick={handleQuickFirebaseAction}
               title={
                 fbUser
-                  ? `Firebase Cloud aktif (${fbUser.email}) — Klik untuk simpan semua data sekarang`
-                  : 'Hubungkan Google Firebase agar semua data tersimpan permanen di Cloud (tidak hilang di Vercel)'
+                  ? `Sinkronisasi Firebase Otomatis aktif (${fbUser.email}${lastCloudSyncTime ? ` · terakhir ${lastCloudSyncTime}` : ''}) — semua perubahan otomatis tersimpan tanpa perlu klik manual`
+                  : 'Hubungkan Google Firebase sekali saja agar semua data tersinkronisasi otomatis ke Cloud'
               }
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
                 fbUser
@@ -1108,15 +1191,17 @@ export default function App() {
               }`}
             >
               {fbUser ? (
-                <CloudUpload className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
+                <CloudUpload className={`h-3.5 w-3.5 text-emerald-700 shrink-0 ${cloudSyncing ? 'animate-pulse' : ''}`} />
               ) : (
                 <Cloud className="h-3.5 w-3.5 text-amber-700 shrink-0" />
               )}
               <span className="hidden sm:inline">
                 {cloudSyncing
-                  ? 'Menyimpan...'
+                  ? 'Sinkronisasi...'
                   : fbUser
-                  ? 'Simpan Cloud'
+                  ? lastCloudSyncTime
+                    ? `Cloud Otomatis · ${lastCloudSyncTime}`
+                    : 'Cloud Otomatis'
                   : 'Hubungkan Firebase'}
               </span>
             </button>
@@ -1342,6 +1427,7 @@ export default function App() {
               kelasList={bootstrap?.options.akademik.kelas || []}
               options={bootstrap?.options || null}
               examSchedules={bootstrap?.examSchedules || []}
+              examLogsCount={bootstrap?.counts?.examLogs || 0}
               onDataUpdated={loadBootstrap}
               notify={notify}
             />

@@ -28,7 +28,20 @@ import {
 } from '../utils/exportHelpers';
 import { auth, syncExamDataToFirestore } from '../firebase';
 import { mergeAllMapelOptions } from '../utils/mapelCatalog';
-import { emitDataMutated, loadSubTab, saveSubTab } from '../utils/sessionPersistence';
+import {
+  drawOfficialKopFooterAllPages,
+  drawOfficialKopHeader,
+  getKopFooterReservedHeight,
+  preloadKopAssets,
+} from '../utils/pdfKopHelper';
+import {
+  emitDataMutated,
+  ensureServerHydratedFromMirror,
+  getLocalMirrorSnapshot,
+  loadSubTab,
+  mergeIntoLocalMirror,
+  saveSubTab,
+} from '../utils/sessionPersistence';
 
 interface UjianModuleProps {
   teachers: TeacherPublic[];
@@ -36,6 +49,7 @@ interface UjianModuleProps {
   kelasList: string[];
   options?: ReportOptions | null;
   examSchedules?: ExamScheduleItem[];
+  examLogsCount?: number;
   onDataUpdated?: () => void;
   notify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -108,7 +122,7 @@ interface SusulanUjianItem {
   keterangan: string;
 }
 
-function generateOfficialBeritaAcaraPdf(params: {
+async function generateOfficialBeritaAcaraPdf(params: {
   gender: Gender;
   tanggal: string;
   jam: string;
@@ -128,59 +142,45 @@ function generateOfficialBeritaAcaraPdf(params: {
   alfa: number;
   tidakHadirList: Array<{ nama: string; kelas: string; status: AttendanceStatus; keterangan: string }>;
 }) {
+  await preloadKopAssets();
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
   const marginX = 16;
   const contentW = pageW - marginX * 2;
+  const footerReserved = getKopFooterReservedHeight(doc);
   const tglIndo = formatTanggalIndo(params.tanggal);
   const tidakHadir = params.sakit + params.izin + params.alfa;
   const persen = params.totalSiswa > 0 ? Math.round((params.hadir / params.totalSiswa) * 1000) / 10 : 0;
 
-  // Kop / Header Resmi
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(71, 85, 105);
-  doc.text('YAYASAN BAITUL MUSLIM LAMPUNG TIMUR', pageW / 2, 15, { align: 'center' });
-
-  doc.setFontSize(13.5);
-  doc.setTextColor(15, 23, 42);
-  doc.text('SMA IT BAITUL MUSLIM', pageW / 2, 21.5, { align: 'center' });
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(100, 116, 139);
-  doc.text(`Sistem Informasi Manajemen Terpadu (SIM PINTAR) · Wilayah ${params.gender}`, pageW / 2, 26.5, { align: 'center' });
-
-  // Double divider line
-  doc.setDrawColor(13, 148, 136);
-  doc.setLineWidth(0.9);
-  doc.line(marginX, 29.5, pageW - marginX, 29.5);
-  doc.setLineWidth(0.3);
-  doc.line(marginX, 31, pageW - marginX, 31);
+  // Kop / Header Resmi SMAIT As-Syifa Boarding School Wanareja - Subang
+  let currentY = drawOfficialKopHeader(doc);
 
   // Title
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.setTextColor(15, 23, 42);
-  doc.text('BERITA ACARA PELAKSANAAN UJIAN', pageW / 2, 38.5, { align: 'center' });
+  doc.text('BERITA ACARA PELAKSANAAN UJIAN', pageW / 2, currentY, { align: 'center' });
+  currentY += 5;
   doc.setFontSize(9.5);
   doc.setTextColor(13, 148, 136);
-  doc.text(`${params.jenisUjian.toUpperCase()} · WILAYAH ${params.gender.toUpperCase()}`, pageW / 2, 43.5, { align: 'center' });
+  doc.text(`${params.jenisUjian.toUpperCase()} · WILAYAH ${params.gender.toUpperCase()}`, pageW / 2, currentY, { align: 'center' });
+  currentY += 7;
 
   // Formal Opening Narrative
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
+  doc.setFontSize(9.2);
   doc.setTextColor(30, 41, 59);
   const sesiText = params.sesi ? `${params.sesi}, ` : '';
   const opening = `Pada hari ini, ${tglIndo}, telah diselenggarakan ${params.jenisUjian.toUpperCase()} Mata Pelajaran ${params.mapel.toUpperCase()} untuk Wilayah ${params.gender} bertempat di ${params.ruangan.toUpperCase()} pada pukul ${params.jam || '07:30 - 09:00'} (${sesiText}Kelas ${params.kelas.toUpperCase()}), dengan rincian pelaksanaan sebagai berikut:`;
   const openingLines = doc.splitTextToSize(opening, contentW);
-  doc.text(openingLines, marginX, 51.5);
-  let currentY = 51.5 + openingLines.length * 4.6 + 3;
+  doc.text(openingLines, marginX, currentY);
+  currentY += openingLines.length * 4.5 + 3;
 
   // Section 1: Detail Pelaksanaan & Statistik Kehadiran
   autoTable(doc, {
     startY: currentY,
-    margin: { left: marginX, right: marginX },
+    margin: { left: marginX, right: marginX, bottom: footerReserved },
     theme: 'grid',
     head: [['IDENTITAS PELAKSANAAN', 'KETERANGAN', 'STATISTIK PESERTA', 'JUMLAH']],
     body: [
@@ -191,8 +191,8 @@ function generateOfficialBeritaAcaraPdf(params: {
       ['Mata Pelajaran', params.mapel.toUpperCase(), 'Alfa / Tanpa Ket. (A)', `${params.alfa} Orang`],
       ['Kondisi Pelaksanaan', params.kondisiUjian || 'Tertib & Lancar', 'Total Tidak Hadir', `${tidakHadir} Orang`],
     ],
-    headStyles: { fillColor: [13, 148, 136], textColor: 255, fontSize: 8, fontStyle: 'bold' },
-    styles: { fontSize: 8.2, cellPadding: 2.3, textColor: [15, 23, 42] },
+    headStyles: { fillColor: [30, 58, 95], textColor: 255, fontSize: 8, fontStyle: 'bold' },
+    styles: { fontSize: 8.1, cellPadding: 2.2, textColor: [15, 23, 42] },
     columnStyles: {
       0: { fontStyle: 'bold', cellWidth: 34, fillColor: [248, 250, 252] },
       1: { cellWidth: 66 },
@@ -201,9 +201,13 @@ function generateOfficialBeritaAcaraPdf(params: {
     },
   });
 
-  currentY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || currentY + 45) + 7;
+  currentY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || currentY + 45) + 6;
 
   // Section 2: Daftar Peserta Tidak Hadir
+  if (currentY > pageH - footerReserved - 28) {
+    doc.addPage();
+    currentY = drawOfficialKopHeader(doc);
+  }
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(15, 23, 42);
@@ -212,7 +216,7 @@ function generateOfficialBeritaAcaraPdf(params: {
 
   autoTable(doc, {
     startY: currentY,
-    margin: { left: marginX, right: marginX },
+    margin: { left: marginX, right: marginX, bottom: footerReserved },
     theme: 'grid',
     head: [['No', 'Nama Peserta', 'Kelas', 'Status', 'Keterangan']],
     body:
@@ -226,7 +230,7 @@ function generateOfficialBeritaAcaraPdf(params: {
             s.keterangan || '-',
           ]),
     headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 8, fontStyle: 'bold' },
-    styles: { fontSize: 8.2, cellPadding: 2.3, textColor: [15, 23, 42] },
+    styles: { fontSize: 8.1, cellPadding: 2.2, textColor: [15, 23, 42] },
     columnStyles: {
       0: { cellWidth: 10, halign: 'center' },
       1: { cellWidth: 62 },
@@ -236,12 +240,12 @@ function generateOfficialBeritaAcaraPdf(params: {
     },
   });
 
-  currentY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || currentY + 25) + 7;
+  currentY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || currentY + 25) + 6;
 
   // Section 3: Catatan Kejadian Selama Ujian
-  if (currentY > 225) {
+  if (currentY > pageH - footerReserved - 52) {
     doc.addPage();
-    currentY = 20;
+    currentY = drawOfficialKopHeader(doc);
   }
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
@@ -253,7 +257,7 @@ function generateOfficialBeritaAcaraPdf(params: {
     params.catatanKejadian.trim() ||
     'Ujian berlangsung dengan tertib, aman, dan lancar. Tidak terdapat pelanggaran tata tertib maupun kendala berarti selama ujian berlangsung.';
   const catatanLines = doc.splitTextToSize(catatanText, contentW - 6);
-  const boxH = Math.max(16, catatanLines.length * 4.8 + 6);
+  const boxH = Math.max(15, catatanLines.length * 4.6 + 6);
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
   doc.roundedRect(marginX, currentY, contentW, boxH, 1.5, 1.5, 'FD');
@@ -261,12 +265,12 @@ function generateOfficialBeritaAcaraPdf(params: {
   doc.setFontSize(8.8);
   doc.setTextColor(30, 41, 59);
   doc.text(catatanLines, marginX + 3, currentY + 5.5);
-  currentY += boxH + 7;
+  currentY += boxH + 6;
 
   // Closing & Signatures
-  if (currentY > 240) {
+  if (currentY > pageH - footerReserved - 44) {
     doc.addPage();
-    currentY = 22;
+    currentY = drawOfficialKopHeader(doc);
   }
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
@@ -277,10 +281,10 @@ function generateOfficialBeritaAcaraPdf(params: {
     currentY,
     { maxWidth: contentW },
   );
-  currentY += 10;
+  currentY += 9;
 
   doc.setFontSize(8.8);
-  doc.text(`Way Jepara, ${tglIndo}`, pageW - marginX, currentY, { align: 'right' });
+  doc.text(`Wanareja, Subang, ${tglIndo}`, pageW - marginX, currentY, { align: 'right' });
   currentY += 6;
 
   const col1X = marginX + contentW * 0.17;
@@ -293,7 +297,7 @@ function generateOfficialBeritaAcaraPdf(params: {
   doc.text('Mengetahui,', col3X, currentY, { align: 'center' });
   doc.text('Ketua Panitia Ujian', col3X, currentY + 4.2, { align: 'center' });
 
-  const sigLineY = currentY + 23;
+  const sigLineY = currentY + 21;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.text((params.pengawas1 || '-').toUpperCase(), col1X, sigLineY, { align: 'center', maxWidth: 54 });
@@ -308,6 +312,9 @@ function generateOfficialBeritaAcaraPdf(params: {
   doc.line(col1X - 24, sigLineY + 1.5, col1X + 24, sigLineY + 1.5);
   doc.line(col2X - 24, sigLineY + 1.5, col2X + 24, sigLineY + 1.5);
   doc.line(col3X - 24, sigLineY + 1.5, col3X + 24, sigLineY + 1.5);
+
+  // Stamp official KOP Footer on every page
+  drawOfficialKopFooterAllPages(doc);
 
   const safeFile = `Berita_Acara_${params.gender}_${params.tanggal}_${params.ruangan}_${params.mapel}`
     .replace(/[^a-zA-Z0-9_-]+/g, '_')
@@ -326,6 +333,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
   kelasList,
   options = null,
   examSchedules = [],
+  examLogsCount = 0,
   onDataUpdated,
   notify,
 }) => {
@@ -435,6 +443,10 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
 
   const [riwayat, setRiwayat] = useState<BeritaAcaraRekapItem[]>([]);
   const [susulan, setSusulan] = useState<SusulanUjianItem[]>([]);
+  const [countsByGender, setCountsByGender] = useState<{ Putra: number; Putri: number }>({
+    Putra: 0,
+    Putri: 0,
+  });
   const [loadingRiwayat, setLoadingRiwayat] = useState(false);
 
   // Merge rooms from Admin + rooms referenced by exam schedules
@@ -542,27 +554,62 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
   }, [orderedTeachers, pengawas1]);
 
   const loadRiwayatDanSusulan = useCallback(
-    (overrideDate?: string) => {
+    async (overrideDate?: string, allowMirrorRetry = true) => {
       const targetDate = overrideDate !== undefined ? overrideDate : rekapTanggalFilter;
       setLoadingRiwayat(true);
-      fetch(`/api/ujian/riwayat?tanggal=${encodeURIComponent(targetDate)}&gender=${encodeURIComponent(gender)}`)
-        .then((r) => r.json())
-        .then((data) => {
-          setRiwayat(Array.isArray(data.riwayat) ? data.riwayat : []);
-          setSusulan(Array.isArray(data.susulan) ? data.susulan : []);
-          if (Array.isArray(data.availableDates)) {
-            setAvailableRekapDates(data.availableDates);
+      try {
+        const res = await fetch(
+          `/api/ujian/riwayat?tanggal=${encodeURIComponent(targetDate)}&gender=${encodeURIComponent(gender)}`,
+        );
+        const data = await res.json();
+        const nextRiwayat = Array.isArray(data.riwayat) ? data.riwayat : [];
+        const nextCounts = {
+          Putra: Number(data.countsByGender?.Putra || 0),
+          Putri: Number(data.countsByGender?.Putri || 0),
+        };
+
+        // If server returned 0 Berita Acara (e.g. cold Vercel container or locked fetch environment)
+        // while browser localStorage mirror still holds saved examLogs, hydrate server and retry once.
+        if (allowMirrorRetry && nextCounts.Putra === 0 && nextCounts.Putri === 0) {
+          const mirrorSnap = getLocalMirrorSnapshot();
+          const mirrorExamLogs = Array.isArray(mirrorSnap?.examLogs) ? mirrorSnap.examLogs : [];
+          if (mirrorExamLogs.length > 0) {
+            const hydrated = await ensureServerHydratedFromMirror(true, 'merge');
+            if (hydrated) {
+              setLoadingRiwayat(false);
+              await loadRiwayatDanSusulan(overrideDate, false);
+              return;
+            }
           }
-        })
-        .catch(() => {})
-        .finally(() => setLoadingRiwayat(false));
+        }
+
+        setRiwayat(nextRiwayat);
+        setSusulan(Array.isArray(data.susulan) ? data.susulan : []);
+        setCountsByGender(nextCounts);
+        if (Array.isArray(data.availableDates)) {
+          setAvailableRekapDates(data.availableDates);
+        }
+      } catch {
+        // ignore transient network error
+      } finally {
+        setLoadingRiwayat(false);
+      }
     },
     [rekapTanggalFilter, gender],
   );
 
   useEffect(() => {
     loadRiwayatDanSusulan();
-  }, [loadRiwayatDanSusulan]);
+  }, [loadRiwayatDanSusulan, examLogsCount]);
+
+  useEffect(() => {
+    const handleRestored = () => {
+      syncMasterFromServer();
+      loadRiwayatDanSusulan(undefined, false);
+    };
+    window.addEventListener('pintar:data-restored', handleRestored);
+    return () => window.removeEventListener('pintar:data-restored', handleRestored);
+  }, [syncMasterFromServer, loadRiwayatDanSusulan]);
 
   // Live attendance breakdown for active Berita Acara form
   const baLiveStats = useMemo(() => {
@@ -723,22 +770,49 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
         }),
       });
       const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Gagal menyimpan Berita Acara ujian.');
+      }
+
+      // Immediately merge non-destructively into local browser mirror (works even when window.fetch is read-only)
+      let allMergedExamLogs = Array.isArray(data?.examLogs) ? data.examLogs : [];
+      if (allMergedExamLogs.length > 0) {
+        const mergedSnap = mergeIntoLocalMirror({ examLogs: allMergedExamLogs });
+        if (mergedSnap && Array.isArray(mergedSnap.examLogs)) {
+          allMergedExamLogs = mergedSnap.examLogs;
+        }
+      }
+
       setSavedBaTimestamp(new Date().toISOString().replace('T', ' ').slice(0, 19));
       emitDataMutated();
       onDataUpdated?.();
-      loadRiwayatDanSusulan();
-      if (auth.currentUser && Array.isArray(data?.examLogs)) {
-        syncExamDataToFirestore({ examLogs: data.examLogs }, { pruneRemoved: false }).catch(() => {});
+      await loadRiwayatDanSusulan(undefined, false);
+
+      if (auth.currentUser && allMergedExamLogs.length > 0) {
+        try {
+          await syncExamDataToFirestore({ examLogs: allMergedExamLogs }, { pruneRemoved: false });
+          notify('Berita Acara & kehadiran ujian berhasil disimpan dan tersinkron ke Firebase!', 'success');
+        } catch (fbErr) {
+          notify(
+            `Tersimpan lokal, namun sinkron Firebase tertunda: ${(fbErr as Error).message}`,
+            'error',
+          );
+        }
+      } else {
+        notify(
+          data.message ||
+            'Berita Acara tersimpan! Hubungkan Firebase di pojok kanan atas agar data aman di semua perangkat.',
+          'success',
+        );
       }
-      notify(data.message || 'Berita Acara & kehadiran ujian berhasil disimpan dan terekap.', 'success');
-    } catch {
-      notify('Gagal menyimpan Berita Acara ujian.', 'error');
+    } catch (err) {
+      notify((err as Error).message || 'Gagal menyimpan Berita Acara ujian.', 'error');
     } finally {
       setSaving(false);
     }
   };
 
-  const handlePrintBeritaAcara = () => {
+  const handlePrintBeritaAcara = async () => {
     if (siswaUjian.length === 0) return;
     const absenList = siswaUjian
       .filter((s) => s.status !== 'H' && s.status !== 'T')
@@ -749,7 +823,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
         keterangan: s.keterangan || '-',
       }));
 
-    generateOfficialBeritaAcaraPdf({
+    await generateOfficialBeritaAcaraPdf({
       gender,
       tanggal,
       jam: jam.trim() || '07:30 - 09:00',
@@ -772,8 +846,8 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
     notify('PDF Berita Acara Resmi berhasil diunduh.', 'success');
   };
 
-  const handlePrintRekapItemBaPdf = (item: BeritaAcaraRekapItem) => {
-    generateOfficialBeritaAcaraPdf({
+  const handlePrintRekapItemBaPdf = async (item: BeritaAcaraRekapItem) => {
+    await generateOfficialBeritaAcaraPdf({
       gender,
       tanggal: item.tanggal,
       jam: item.jam || '07:30 - 09:00',
@@ -796,27 +870,34 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
     notify(`PDF Berita Acara ${item.ruang} (${item.mapel}) berhasil diunduh.`, 'success');
   };
 
-  const handleDownloadRekapUjianPdf = () => {
+  const handleDownloadRekapUjianPdf = async () => {
     if (filteredRiwayat.length === 0 && filteredSusulan.length === 0) {
       notify('Belum ada data Berita Acara tersimpan untuk diunduh.', 'error');
       return;
     }
+    await preloadKopAssets();
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const footerReserved = getKopFooterReservedHeight(doc);
+    let y = drawOfficialKopHeader(doc);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
-    doc.text(`REKAP PENGISIAN BERITA ACARA & SUSULAN UJIAN · WILAYAH ${gender.toUpperCase()}`, 148, 13, { align: 'center' });
+    doc.setFontSize(12);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`REKAP PENGISIAN BERITA ACARA & SUSULAN UJIAN · WILAYAH ${gender.toUpperCase()}`, 148.5, y, { align: 'center' });
+    y += 5;
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
+    doc.setFontSize(8.8);
+    doc.setTextColor(51, 65, 85);
     const periodeLabel = rekapTanggalFilter ? formatTanggalIndo(rekapTanggalFilter) : 'Semua Tanggal';
     doc.text(
       `Periode: ${periodeLabel} · BA Terisi: ${rekapKpi.totalRuang} ruang · Total Peserta: ${rekapKpi.totalSiswa} · Hadir: ${rekapKpi.totalHadir} (${rekapKpi.persenHadir}%) · Tidak Hadir: ${rekapKpi.totalTidakHadir} (S:${rekapKpi.totalSakit}, I:${rekapKpi.totalIzin}, A:${rekapKpi.totalAlfa})`,
-      148,
-      19,
+      148.5,
+      y,
       { align: 'center' },
     );
 
     autoTable(doc, {
-      startY: 24,
+      startY: y + 4,
+      margin: { left: 14, right: 14, bottom: footerReserved },
       head: [['No', 'Tanggal & Jam', 'Jenis', 'Ruangan', 'Kelas', 'Mata Pelajaran', 'Pengawas 1 & 2', 'H/S/I/A', '% Hadir', 'Kondisi & Catatan BA']],
       body: filteredRiwayat.map((item, idx) => [
         String(idx + 1),
@@ -831,17 +912,19 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
         `${item.kondisiUjian}${item.catatanKejadian ? ` — ${item.catatanKejadian}` : ''}`,
       ]),
       theme: 'grid',
-      headStyles: { fillColor: [13, 148, 136], textColor: 255, fontSize: 7.8 },
+      headStyles: { fillColor: [30, 58, 95], textColor: 255, fontSize: 7.8 },
       styles: { fontSize: 7.5, cellPadding: 2 },
     });
 
     if (filteredSusulan.length > 0) {
-      const nextY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || 110) + 8;
+      const nextY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || 110) + 7;
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(10);
+      doc.setFontSize(9.5);
+      doc.setTextColor(15, 23, 42);
       doc.text(`DAFTAR PESERTA TIDAK HADIR / SUSULAN (${filteredSusulan.length} Santri)`, 14, nextY);
       autoTable(doc, {
         startY: nextY + 3,
+        margin: { left: 14, right: 14, bottom: footerReserved },
         head: [['No', 'Tanggal', 'Jenis Ujian', 'Ruangan', 'Nama Santri', 'Kelas', 'Mata Pelajaran', 'Status', 'Keterangan']],
         body: filteredSusulan.map((s, idx) => [
           String(idx + 1),
@@ -860,6 +943,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
       });
     }
 
+    drawOfficialKopFooterAllPages(doc);
     doc.save(`Rekap_Berita_Acara_Ujian_${gender}_${rekapTanggalFilter || 'Semua'}.pdf`);
     notify('File PDF Rekap Berita Acara & Susulan berhasil diunduh.', 'success');
   };
@@ -925,25 +1009,32 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
     notify('File Rekap Berita Acara (CSV/Excel) berhasil diunduh.', 'success');
   };
 
-  const handleDownloadJadwalPdf = () => {
+  const handleDownloadJadwalPdf = async () => {
     if (filteredJadwalTab.length === 0) {
       notify('Belum ada jadwal ujian untuk dicetak.', 'error');
       return;
     }
+    await preloadKopAssets();
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-    doc.setFontSize(13);
+    const footerReserved = getKopFooterReservedHeight(doc);
+    let y = drawOfficialKopHeader(doc);
+    doc.setFontSize(12);
     doc.setFont('helvetica', 'bold');
-    doc.text(`JADWAL UJIAN & PENGAWAS · WILAYAH ${gender.toUpperCase()}`, 148, 14, { align: 'center' });
-    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`JADWAL UJIAN & PENGAWAS · WILAYAH ${gender.toUpperCase()}`, 148.5, y, { align: 'center' });
+    y += 5;
+    doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
+    doc.setTextColor(51, 65, 85);
     doc.text(
       `Tanggal: ${jadwalDateFilter ? formatTanggalIndo(jadwalDateFilter) : 'Semua Tanggal'} · Total Sesi: ${filteredJadwalTab.length}`,
-      148,
-      20,
+      148.5,
+      y,
       { align: 'center' },
     );
     autoTable(doc, {
-      startY: 25,
+      startY: y + 4,
+      margin: { left: 14, right: 14, bottom: footerReserved },
       head: [['No', 'Tanggal', 'Jam / Sesi', 'Jenis', 'Ruangan', 'Kelas', 'Mata Pelajaran', 'Pengawas 1', 'Pengawas 2']],
       body: filteredJadwalTab.map((s, idx) => [
         String(idx + 1),
@@ -957,9 +1048,10 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
         s.pengawas2 || '-',
       ]),
       theme: 'grid',
-      headStyles: { fillColor: [13, 148, 136], textColor: 255, fontSize: 8.5 },
+      headStyles: { fillColor: [30, 58, 95], textColor: 255, fontSize: 8.5 },
       styles: { fontSize: 8, cellPadding: 2.2 },
     });
+    drawOfficialKopFooterAllPages(doc);
     doc.save(`Jadwal_Ujian_Wilayah_${gender}_${jadwalDateFilter || 'Semua'}.pdf`);
     notify('PDF Jadwal Ujian berhasil diunduh.', 'success');
   };
@@ -1061,6 +1153,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                 }`}
               >
                 Wilayah {g}
+                {countsByGender[g] > 0 ? ` (${countsByGender[g]} BA)` : ''}
               </button>
             ))}
           </div>

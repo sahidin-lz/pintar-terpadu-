@@ -20,6 +20,12 @@ import autoTable from 'jspdf-autotable';
 import type { ExamScheduleItem, Gender, ReportOptions, TeacherPublic } from '../types';
 import { auth, syncExamDataToFirestore } from '../firebase';
 import { mergeAllMapelOptions } from '../utils/mapelCatalog';
+import {
+  drawOfficialKopFooterAllPages,
+  drawOfficialKopHeader,
+  getKopFooterReservedHeight,
+  preloadKopAssets,
+} from '../utils/pdfKopHelper';
 import { emitDataMutated } from '../utils/sessionPersistence';
 
 interface AdminUjianPanelProps {
@@ -454,26 +460,33 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
     }
   };
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
     if (filteredSchedules.length === 0) {
       notify('Belum ada jadwal ujian untuk dicetak.', 'error');
       return;
     }
+    await preloadKopAssets();
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-    doc.setFontSize(13);
+    const footerReserved = getKopFooterReservedHeight(doc);
+    let y = drawOfficialKopHeader(doc);
+    doc.setFontSize(12);
     doc.setFont('helvetica', 'bold');
-    doc.text('JADWAL PELAKSANAAN & PENGAWAS UJIAN — SMA IT BAITUL MUSLIM', 148, 14, { align: 'center' });
-    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('JADWAL PELAKSANAAN & PENGAWAS UJIAN', 148.5, y, { align: 'center' });
+    y += 5;
+    doc.setFontSize(9);
     doc.setFont('helvetica', 'normal');
+    doc.setTextColor(51, 65, 85);
     doc.text(
       `Wilayah: ${filterGender === 'Semua' ? 'Putra & Putri' : filterGender} | Tanggal: ${filterTanggal || 'Semua Tanggal'} | Total Sesi: ${filteredSchedules.length}`,
-      148,
-      20,
+      148.5,
+      y,
       { align: 'center' },
     );
 
     autoTable(doc, {
-      startY: 25,
+      startY: y + 4,
+      margin: { left: 14, right: 14, bottom: footerReserved },
       head: [['No', 'Tanggal', 'Jam / Sesi', 'Wilayah', 'Jenis', 'Ruangan', 'Kelas', 'Mata Pelajaran', 'Pengawas 1', 'Pengawas 2']],
       body: filteredSchedules.map((s, idx) => [
         String(idx + 1),
@@ -488,10 +501,11 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
         s.pengawas2 || '-',
       ]),
       theme: 'grid',
-      headStyles: { fillColor: [13, 148, 136], textColor: 255, fontSize: 8.5 },
+      headStyles: { fillColor: [30, 58, 95], textColor: 255, fontSize: 8.5 },
       styles: { fontSize: 8, cellPadding: 2.2 },
     });
 
+    drawOfficialKopFooterAllPages(doc);
     doc.save(`Jadwal_Ujian_${filterGender}_${filterTanggal || 'Semua'}.pdf`);
     notify('PDF Jadwal Ujian berhasil diunduh.', 'success');
   };

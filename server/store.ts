@@ -4579,17 +4579,31 @@ class PintarStore {
       }
 
       if (Array.isArray(snapshot.examLogs)) {
+        const examSig = (e: ExamLog) =>
+          `${e.gender === 'Putra' ? 'Putra' : 'Putri'}|${String(e.tanggal || '').trim()}|${String(e.ruangan || '').trim().toUpperCase()}|${String(e.mapel || '').trim().toUpperCase()}|${String(e.namaSiswa || '').trim().toUpperCase()}`;
         const examIdxById = new Map<string, number>();
-        this.db.examLogs.forEach((e, idx) => examIdxById.set(e.id, idx));
+        const examIdxBySig = new Map<string, number>();
+        this.db.examLogs.forEach((e, idx) => {
+          if (e.id) examIdxById.set(e.id, idx);
+          examIdxBySig.set(examSig(e), idx);
+        });
         for (const ex of snapshot.examLogs) {
-          if (!ex?.id) continue;
-          const existingIdx = examIdxById.get(ex.id);
+          if (!ex?.namaSiswa) continue;
+          const sig = examSig(ex);
+          const existingIdx = (ex.id ? examIdxById.get(ex.id) : undefined) ?? examIdxBySig.get(sig);
           if (existingIdx === undefined) {
-            examIdxById.set(ex.id, this.db.examLogs.length);
+            const nextIdx = this.db.examLogs.length;
+            if (ex.id) examIdxById.set(ex.id, nextIdx);
+            examIdxBySig.set(sig, nextIdx);
             this.db.examLogs.push(ex);
             examRestored++;
           } else {
-            this.db.examLogs[existingIdx] = { ...this.db.examLogs[existingIdx], ...ex };
+            const cur = this.db.examLogs[existingIdx];
+            if (cur.timestamp && ex.timestamp && cur.timestamp > ex.timestamp) {
+              this.db.examLogs[existingIdx] = { ...ex, ...cur };
+            } else {
+              this.db.examLogs[existingIdx] = { ...cur, ...ex };
+            }
           }
         }
       }
@@ -5525,41 +5539,58 @@ class PintarStore {
       .filter(Boolean);
 
     const before = this.db.examLogs.length;
+    const payloadStudentNames = new Set(payload.siswa.map((s) => String(s.nama || '').trim().toUpperCase()));
     this.db.examLogs = this.db.examLogs.filter((ex) => {
       if (ex.gender !== payload.gender || ex.tanggal !== payload.tanggal || ex.mapel.toUpperCase() !== reqMapel) return true;
       const rowKls = ex.kelas.toUpperCase();
       const rowRuang = ex.ruangan.toUpperCase();
-      const sameRoom = reqRuangan && rowRuang === reqRuangan;
+      // NEVER delete another exam room's Berita Acara!
+      if (reqRuangan && rowRuang && rowRuang !== reqRuangan) return true;
+      const sameRoom = Boolean(reqRuangan && rowRuang === reqRuangan);
       const sameClass =
         rowKls === reqKelas ||
         reqKelasParts.some((p) => p === rowKls || matchGroupCode(rowKls, p));
-      if (sameRoom && sameClass) return false;
-      if (sameClass && !reqRuangan) return false;
-      if (rowKls === reqKelas || reqKelas.includes(rowKls)) return false;
+      if (sameRoom && (sameClass || payloadStudentNames.has(ex.namaSiswa.trim().toUpperCase()))) return false;
+      if (!reqRuangan && sameClass) return false;
       return true;
     });
     const replaced = before !== this.db.examLogs.length;
 
-    const nowMs = Date.now();
-    const newRows: ExamLog[] = payload.siswa.map((s, idx) => ({
-      id: `E_${nowMs}_${idx}`,
-      timestamp,
-      tanggal: payload.tanggal,
-      jam: reqJam,
-      sesi: reqSesi,
-      jenisUjian: payload.jenisUjian.toUpperCase(),
-      ruangan: reqRuangan,
-      pengawas1: payload.pengawas1.toUpperCase(),
-      pengawas2: (payload.pengawas2 || '-').toUpperCase(),
-      kelas: (s.kelasAsli || reqKelas).toUpperCase(),
-      mapel: reqMapel,
-      namaSiswa: s.nama,
-      status: s.status,
-      keterangan: s.keterangan || '',
-      kondisiUjian: reqKondisi,
-      catatanKejadian: reqCatatan,
-      gender: payload.gender,
-    }));
+    const hashExamKey = (raw: string): string => {
+      let h1 = 0x811c9dc5;
+      let h2 = 0x9e3779b9;
+      for (let i = 0; i < raw.length; i++) {
+        const c = raw.charCodeAt(i);
+        h1 ^= c;
+        h1 = Math.imul(h1, 0x01000193);
+        h2 ^= c + i;
+        h2 = Math.imul(h2, 0x85ebca6b);
+      }
+      return `${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}`;
+    };
+
+    const newRows: ExamLog[] = payload.siswa.map((s) => {
+      const detKey = `${payload.gender}|${payload.tanggal}|${reqRuangan}|${reqMapel}|${String(s.nama || '').trim().toUpperCase()}`;
+      return {
+        id: `EX_${hashExamKey(detKey)}`,
+        timestamp,
+        tanggal: payload.tanggal,
+        jam: reqJam,
+        sesi: reqSesi,
+        jenisUjian: payload.jenisUjian.toUpperCase(),
+        ruangan: reqRuangan,
+        pengawas1: payload.pengawas1.toUpperCase(),
+        pengawas2: (payload.pengawas2 || '-').toUpperCase(),
+        kelas: (s.kelasAsli || reqKelas).toUpperCase(),
+        mapel: reqMapel,
+        namaSiswa: s.nama,
+        status: s.status,
+        keterangan: s.keterangan || '',
+        kondisiUjian: reqKondisi,
+        catatanKejadian: reqCatatan,
+        gender: payload.gender,
+      };
+    });
 
     this.db.examLogs.push(...newRows);
     this.batchedWrites++;
@@ -5631,13 +5662,18 @@ class PintarStore {
       keterangan: string;
     }> = [];
 
+    const genderKeys = { Putra: new Set<string>(), Putri: new Set<string>() };
     for (const ex of this.db.examLogs) {
+      const baKey = `${ex.tanggal}|${ex.ruangan}|${ex.mapel}|${ex.jenisUjian}`;
+      if (ex.gender === 'Putra') genderKeys.Putra.add(baKey);
+      else genderKeys.Putri.add(baKey);
+
       if (ex.gender !== gender) continue;
       if (ex.tanggal) availableDatesSet.add(ex.tanggal);
 
       const matchesDate = filterAllDates || ex.tanggal === cleanTanggal;
       if (matchesDate) {
-        const key = `${ex.tanggal}|${ex.ruangan}|${ex.mapel}|${ex.jenisUjian}`;
+        const key = baKey;
         if (!riwayatMap.has(key)) {
           riwayatMap.set(key, {
             id: key,
@@ -5733,6 +5769,10 @@ class PintarStore {
       riwayat,
       susulan,
       availableDates: Array.from(availableDatesSet).sort((a, b) => b.localeCompare(a)),
+      countsByGender: {
+        Putra: genderKeys.Putra.size,
+        Putri: genderKeys.Putri.size,
+      },
       summary: {
         totalRuang: riwayat.length,
         totalSiswa,

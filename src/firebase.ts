@@ -2,9 +2,11 @@
 import { initializeApp } from 'firebase/app';
 import { getAnalytics, isSupported, type Analytics } from 'firebase/analytics';
 import {
+  browserLocalPersistence,
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  setPersistence,
   signInWithPopup,
   signOut,
   type User,
@@ -69,6 +71,13 @@ function createFirestoreClient(): Firestore {
 export const db: Firestore = createFirestoreClient();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+
+// Keep Google Auth session persisted automatically across browser refreshes & restarts
+if (typeof window !== 'undefined') {
+  setPersistence(auth, browserLocalPersistence).catch(() => {
+    // Fallback to default persistence in restricted browser modes
+  });
+}
 
 // Initialize Firebase Analytics safely only when measurementId is configured
 export let analytics: Analytics | null = null;
@@ -733,7 +742,210 @@ export async function pushSnapshotToFirestore(
     }
   }
 
-  // 5. Attendance Logs (only for students confirmed to exist in Firestore per Global Consistency Invariant)
+  // 5. Exam Rooms (ruanganUjian) — prioritized early so exam data is never blocked by downstream collections
+  let examRoomsSynced = 0;
+  if (Array.isArray(snapshot.ruanganUjian)) {
+    const existingExamRooms = await fetchExistingDocMetaMap('exam_rooms', authorId, isBootstrappedAdmin);
+    const activeExamRoomIds = new Set<string>();
+    const cleanRooms = Array.from(
+      new Set(snapshot.ruanganUjian.map((r) => clampStr(r, 100)).filter(Boolean).map((r) => r.toUpperCase())),
+    );
+    const chunkSize = 400;
+    for (let i = 0; i < cleanRooms.length; i += chunkSize) {
+      const chunk = cleanRooms.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      let chunkCount = 0;
+      for (const namaRuang of chunk) {
+        const roomDocId = sanitizeDocId(`EXR_${namaRuang}`, 'EXR');
+        activeExamRoomIds.add(roomDocId);
+        const existingMeta = existingExamRooms.get(roomDocId);
+        if (existingMeta?.authorId && existingMeta.authorId !== authorId) continue;
+        batch.set(doc(db, 'exam_rooms', roomDocId), {
+          id: roomDocId,
+          nama: clampStr(namaRuang, 100, 'RUANG'),
+          authorId,
+          createdAt: existingMeta?.createdAt ?? serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        chunkCount++;
+        examRoomsSynced++;
+      }
+      if (chunkCount > 0) {
+        try {
+          await batch.commit();
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, 'exam_rooms');
+        }
+      }
+    }
+    if (pruneRemoved) {
+      await deleteStaleDocs('exam_rooms', existingExamRooms.keys(), activeExamRoomIds);
+    }
+  }
+
+  // 6. Exam Schedules (examSchedules)
+  let examSchedulesSynced = 0;
+  if (Array.isArray(snapshot.examSchedules)) {
+    const existingExamSchedules = await fetchExistingDocMetaMap('exam_schedules', authorId, isBootstrappedAdmin);
+    const activeExamScheduleIds = new Set<string>();
+    const seenScIds = new Set<string>();
+    const uniqueExamSchedules = snapshot.examSchedules.filter((sc) => {
+      const scId = sanitizeDocId(sc.id, 'EXSC');
+      if (seenScIds.has(scId)) return false;
+      seenScIds.add(scId);
+      return true;
+    });
+    const chunkSize = 400;
+    for (let i = 0; i < uniqueExamSchedules.length; i += chunkSize) {
+      const chunk = uniqueExamSchedules.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      let chunkCount = 0;
+      for (const sc of chunk) {
+        const scId = sanitizeDocId(sc.id, 'EXSC');
+        activeExamScheduleIds.add(scId);
+        const existingMeta = existingExamSchedules.get(scId);
+        if (existingMeta?.authorId && existingMeta.authorId !== authorId) continue;
+        batch.set(doc(db, 'exam_schedules', scId), {
+          id: scId,
+          tanggal: clampDateStr(sc.tanggal),
+          jam: clampStr(sc.jam, 40, '07:30 - 09:00'),
+          sesi: clampStr(sc.sesi, 40, ''),
+          jenisUjian: clampStr(sc.jenisUjian, 60, 'ASTS GANJIL'),
+          gender: sc.gender === 'Putra' ? 'Putra' : 'Putri',
+          ruangan: clampStr(sc.ruangan, 100, 'RUANG 01'),
+          kelas: clampStr(sc.kelas, 120, 'UMUM'),
+          mapel: clampStr(sc.mapel, 120, 'MAPEL'),
+          pengawas1: clampStr(sc.pengawas1, 120, 'PENGAWAS'),
+          pengawas2: clampStr(sc.pengawas2, 120, ''),
+          catatan: clampStr(sc.catatan, 250, ''),
+          authorId,
+          createdAt: existingMeta?.createdAt ?? serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        chunkCount++;
+        examSchedulesSynced++;
+      }
+      if (chunkCount > 0) {
+        try {
+          await batch.commit();
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, 'exam_schedules');
+        }
+      }
+    }
+    if (pruneRemoved) {
+      await deleteStaleDocs('exam_schedules', existingExamSchedules.keys(), activeExamScheduleIds);
+    }
+  }
+
+  // 7. Exam Attendance & Berita Acara Logs (examLogs)
+  let examLogsSynced = 0;
+  const examLogs = Array.isArray(snapshot.examLogs) ? snapshot.examLogs : [];
+  if (examLogs.length > 0) {
+    const existingExamLogs = await fetchExistingDocMetaMap('exam_logs', authorId, isBootstrappedAdmin);
+    const activeExamLogIds = new Set<string>();
+    const seenExLogIds = new Set<string>();
+    const recentExamLogs = examLogs.slice(-2000).filter((ex) => {
+      const exId = sanitizeDocId(ex.id, 'EXLOG');
+      if (seenExLogIds.has(exId)) return false;
+      seenExLogIds.add(exId);
+      return true;
+    });
+    const chunkSize = 400;
+    for (let i = 0; i < recentExamLogs.length; i += chunkSize) {
+      const chunk = recentExamLogs.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      let chunkCount = 0;
+      for (const ex of chunk) {
+        const exId = sanitizeDocId(ex.id, 'EXLOG');
+        activeExamLogIds.add(exId);
+        const existingMeta = existingExamLogs.get(exId);
+        if (existingMeta?.authorId && existingMeta.authorId !== authorId) continue;
+        const status = ['H', 'S', 'I', 'A', 'T'].includes(ex.status) ? ex.status : 'H';
+        batch.set(doc(db, 'exam_logs', exId), {
+          id: exId,
+          tanggal: clampDateStr(ex.tanggal),
+          jam: clampStr(ex.jam, 40, ''),
+          sesi: clampStr(ex.sesi, 40, ''),
+          jenisUjian: clampStr(ex.jenisUjian, 60, 'ASTS GANJIL'),
+          ruangan: clampStr(ex.ruangan, 100, 'RUANG'),
+          pengawas1: clampStr(ex.pengawas1, 120, 'PENGAWAS'),
+          pengawas2: clampStr(ex.pengawas2, 120, ''),
+          kelas: clampStr(ex.kelas, 80, 'UMUM'),
+          mapel: clampStr(ex.mapel, 120, 'MAPEL'),
+          namaSiswa: clampStr(ex.namaSiswa, 120, 'SANTRI'),
+          status,
+          keterangan: clampStr(ex.keterangan, 250, ''),
+          kondisiUjian: clampStr(ex.kondisiUjian, 80, ''),
+          catatanKejadian: clampStr(ex.catatanKejadian, 500, ''),
+          gender: ex.gender === 'Putra' ? 'Putra' : 'Putri',
+          authorId,
+          createdAt: existingMeta?.createdAt ?? serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        chunkCount++;
+        examLogsSynced++;
+      }
+      if (chunkCount > 0) {
+        try {
+          await batch.commit();
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, 'exam_logs');
+        }
+      }
+    }
+    if (pruneRemoved) {
+      await deleteStaleDocs('exam_logs', existingExamLogs.keys(), activeExamLogIds);
+    }
+  }
+
+  // 8. Teacher Absences (teacherAbsences)
+  let teacherAbsencesSynced = 0;
+  const teacherAbsences = Array.isArray(snapshot.teacherAbsences) ? snapshot.teacherAbsences : [];
+  if (teacherAbsences.length > 0) {
+    const existingTA = await fetchExistingDocMetaMap('teacher_absences', authorId, isBootstrappedAdmin);
+    const seenTaIds = new Set<string>();
+    const recentTA = teacherAbsences.slice(-1000).filter((ta) => {
+      const taId = sanitizeDocId(ta.id, 'TABS');
+      if (seenTaIds.has(taId)) return false;
+      seenTaIds.add(taId);
+      return true;
+    });
+    const validTAStatus = new Set(['Sakit', 'Izin', 'Dinas Luar', 'Tanpa Keterangan']);
+    const chunkSize = 400;
+    for (let i = 0; i < recentTA.length; i += chunkSize) {
+      const chunk = recentTA.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      let chunkCount = 0;
+      for (const ta of chunk) {
+        const taId = sanitizeDocId(ta.id, 'TABS');
+        const existingMeta = existingTA.get(taId);
+        if (existingMeta?.authorId && existingMeta.authorId !== authorId) continue;
+        const status = validTAStatus.has(ta.status) ? ta.status : 'Izin';
+        batch.set(doc(db, 'teacher_absences', taId), {
+          id: taId,
+          tanggal: clampDateStr(ta.tanggal),
+          namaGuru: clampStr(ta.namaGuru, 120, 'GURU'),
+          status,
+          keterangan: clampStr(ta.keterangan, 250, ''),
+          authorId,
+          createdAt: existingMeta?.createdAt ?? serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        chunkCount++;
+        teacherAbsencesSynced++;
+      }
+      if (chunkCount > 0) {
+        try {
+          await batch.commit();
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, 'teacher_absences');
+        }
+      }
+    }
+  }
+
+  // 9. Attendance Logs (only for students confirmed to exist in Firestore per Global Consistency Invariant)
   let attendanceSynced = 0;
   const attendanceLogs = Array.isArray(snapshot.attendanceLogs) ? snapshot.attendanceLogs : [];
   if (confirmedFirestoreStudentIds.size > 0 && attendanceLogs.length > 0) {
@@ -801,7 +1013,7 @@ export async function pushSnapshotToFirestore(
     }
   }
 
-  // 6. Pembinaan Records (only for students confirmed to exist in Firestore per Global Consistency Invariant)
+  // 10. Pembinaan Records (only for students confirmed to exist in Firestore per Global Consistency Invariant)
   let pembinaanSynced = 0;
   const pembinaanRecords = Array.isArray(snapshot.pembinaanRecords)
     ? snapshot.pembinaanRecords
@@ -871,209 +1083,6 @@ export async function pushSnapshotToFirestore(
           await batch.commit();
         } catch (error) {
           handleFirestoreError(error, OperationType.WRITE, 'pembinaan_records');
-        }
-      }
-    }
-  }
-
-  // 7. Exam Rooms (ruanganUjian) — synced for both admins and verified authors
-  let examRoomsSynced = 0;
-  if (Array.isArray(snapshot.ruanganUjian)) {
-    const existingExamRooms = await fetchExistingDocMetaMap('exam_rooms', authorId, isBootstrappedAdmin);
-    const activeExamRoomIds = new Set<string>();
-    const cleanRooms = Array.from(
-      new Set(snapshot.ruanganUjian.map((r) => clampStr(r, 100)).filter(Boolean).map((r) => r.toUpperCase())),
-    );
-    const chunkSize = 400;
-    for (let i = 0; i < cleanRooms.length; i += chunkSize) {
-      const chunk = cleanRooms.slice(i, i + chunkSize);
-      const batch = writeBatch(db);
-      let chunkCount = 0;
-      for (const namaRuang of chunk) {
-        const roomDocId = sanitizeDocId(`EXR_${namaRuang}`, 'EXR');
-        activeExamRoomIds.add(roomDocId);
-        const existingMeta = existingExamRooms.get(roomDocId);
-        if (existingMeta?.authorId && existingMeta.authorId !== authorId) continue;
-        batch.set(doc(db, 'exam_rooms', roomDocId), {
-          id: roomDocId,
-          nama: clampStr(namaRuang, 100, 'RUANG'),
-          authorId,
-          createdAt: existingMeta?.createdAt ?? serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        chunkCount++;
-        examRoomsSynced++;
-      }
-      if (chunkCount > 0) {
-        try {
-          await batch.commit();
-        } catch (error) {
-          handleFirestoreError(error, OperationType.WRITE, 'exam_rooms');
-        }
-      }
-    }
-    if (pruneRemoved) {
-      await deleteStaleDocs('exam_rooms', existingExamRooms.keys(), activeExamRoomIds);
-    }
-  }
-
-  // 8. Exam Schedules (examSchedules)
-  let examSchedulesSynced = 0;
-  if (Array.isArray(snapshot.examSchedules)) {
-    const existingExamSchedules = await fetchExistingDocMetaMap('exam_schedules', authorId, isBootstrappedAdmin);
-    const activeExamScheduleIds = new Set<string>();
-    const seenScIds = new Set<string>();
-    const uniqueExamSchedules = snapshot.examSchedules.filter((sc) => {
-      const scId = sanitizeDocId(sc.id, 'EXSC');
-      if (seenScIds.has(scId)) return false;
-      seenScIds.add(scId);
-      return true;
-    });
-    const chunkSize = 400;
-    for (let i = 0; i < uniqueExamSchedules.length; i += chunkSize) {
-      const chunk = uniqueExamSchedules.slice(i, i + chunkSize);
-      const batch = writeBatch(db);
-      let chunkCount = 0;
-      for (const sc of chunk) {
-        const scId = sanitizeDocId(sc.id, 'EXSC');
-        activeExamScheduleIds.add(scId);
-        const existingMeta = existingExamSchedules.get(scId);
-        if (existingMeta?.authorId && existingMeta.authorId !== authorId) continue;
-        batch.set(doc(db, 'exam_schedules', scId), {
-          id: scId,
-          tanggal: clampDateStr(sc.tanggal),
-          jam: clampStr(sc.jam, 40, '07:30 - 09:00'),
-          sesi: clampStr(sc.sesi, 40, ''),
-          jenisUjian: clampStr(sc.jenisUjian, 60, 'ASTS GANJIL'),
-          gender: sc.gender === 'Putra' ? 'Putra' : 'Putri',
-          ruangan: clampStr(sc.ruangan, 100, 'RUANG 01'),
-          kelas: clampStr(sc.kelas, 120, 'UMUM'),
-          mapel: clampStr(sc.mapel, 120, 'MAPEL'),
-          pengawas1: clampStr(sc.pengawas1, 120, 'PENGAWAS'),
-          pengawas2: clampStr(sc.pengawas2, 120, ''),
-          catatan: clampStr(sc.catatan, 250, ''),
-          authorId,
-          createdAt: existingMeta?.createdAt ?? serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        chunkCount++;
-        examSchedulesSynced++;
-      }
-      if (chunkCount > 0) {
-        try {
-          await batch.commit();
-        } catch (error) {
-          handleFirestoreError(error, OperationType.WRITE, 'exam_schedules');
-        }
-      }
-    }
-    if (pruneRemoved) {
-      await deleteStaleDocs('exam_schedules', existingExamSchedules.keys(), activeExamScheduleIds);
-    }
-  }
-
-  // 9. Exam Attendance & Berita Acara Logs (examLogs)
-  let examLogsSynced = 0;
-  const examLogs = Array.isArray(snapshot.examLogs) ? snapshot.examLogs : [];
-  if (examLogs.length > 0) {
-    const existingExamLogs = await fetchExistingDocMetaMap('exam_logs', authorId, isBootstrappedAdmin);
-    const activeExamLogIds = new Set<string>();
-    const seenExLogIds = new Set<string>();
-    const recentExamLogs = examLogs.slice(-2000).filter((ex) => {
-      const exId = sanitizeDocId(ex.id, 'EXLOG');
-      if (seenExLogIds.has(exId)) return false;
-      seenExLogIds.add(exId);
-      return true;
-    });
-    const chunkSize = 400;
-    for (let i = 0; i < recentExamLogs.length; i += chunkSize) {
-      const chunk = recentExamLogs.slice(i, i + chunkSize);
-      const batch = writeBatch(db);
-      let chunkCount = 0;
-      for (const ex of chunk) {
-        const exId = sanitizeDocId(ex.id, 'EXLOG');
-        activeExamLogIds.add(exId);
-        const existingMeta = existingExamLogs.get(exId);
-        if (existingMeta?.authorId && existingMeta.authorId !== authorId) continue;
-        const status = ['H', 'S', 'I', 'A', 'T'].includes(ex.status) ? ex.status : 'H';
-        batch.set(doc(db, 'exam_logs', exId), {
-          id: exId,
-          tanggal: clampDateStr(ex.tanggal),
-          jam: clampStr(ex.jam, 40, ''),
-          sesi: clampStr(ex.sesi, 40, ''),
-          jenisUjian: clampStr(ex.jenisUjian, 60, 'ASTS GANJIL'),
-          ruangan: clampStr(ex.ruangan, 100, 'RUANG'),
-          pengawas1: clampStr(ex.pengawas1, 120, 'PENGAWAS'),
-          pengawas2: clampStr(ex.pengawas2, 120, ''),
-          kelas: clampStr(ex.kelas, 80, 'UMUM'),
-          mapel: clampStr(ex.mapel, 120, 'MAPEL'),
-          namaSiswa: clampStr(ex.namaSiswa, 120, 'SANTRI'),
-          status,
-          keterangan: clampStr(ex.keterangan, 250, ''),
-          kondisiUjian: clampStr(ex.kondisiUjian, 80, ''),
-          catatanKejadian: clampStr(ex.catatanKejadian, 500, ''),
-          gender: ex.gender === 'Putra' ? 'Putra' : 'Putri',
-          authorId,
-          createdAt: existingMeta?.createdAt ?? serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        chunkCount++;
-        examLogsSynced++;
-      }
-      if (chunkCount > 0) {
-        try {
-          await batch.commit();
-        } catch (error) {
-          handleFirestoreError(error, OperationType.WRITE, 'exam_logs');
-        }
-      }
-    }
-    if (pruneRemoved) {
-      await deleteStaleDocs('exam_logs', existingExamLogs.keys(), activeExamLogIds);
-    }
-  }
-
-  // 10. Teacher Absences (teacherAbsences)
-  let teacherAbsencesSynced = 0;
-  const teacherAbsences = Array.isArray(snapshot.teacherAbsences) ? snapshot.teacherAbsences : [];
-  if (teacherAbsences.length > 0) {
-    const existingTA = await fetchExistingDocMetaMap('teacher_absences', authorId, isBootstrappedAdmin);
-    const seenTaIds = new Set<string>();
-    const recentTA = teacherAbsences.slice(-1000).filter((ta) => {
-      const taId = sanitizeDocId(ta.id, 'TABS');
-      if (seenTaIds.has(taId)) return false;
-      seenTaIds.add(taId);
-      return true;
-    });
-    const validTAStatus = new Set(['Sakit', 'Izin', 'Dinas Luar', 'Tanpa Keterangan']);
-    const chunkSize = 400;
-    for (let i = 0; i < recentTA.length; i += chunkSize) {
-      const chunk = recentTA.slice(i, i + chunkSize);
-      const batch = writeBatch(db);
-      let chunkCount = 0;
-      for (const ta of chunk) {
-        const taId = sanitizeDocId(ta.id, 'TABS');
-        const existingMeta = existingTA.get(taId);
-        if (existingMeta?.authorId && existingMeta.authorId !== authorId) continue;
-        const status = validTAStatus.has(ta.status) ? ta.status : 'Izin';
-        batch.set(doc(db, 'teacher_absences', taId), {
-          id: taId,
-          tanggal: clampDateStr(ta.tanggal),
-          namaGuru: clampStr(ta.namaGuru, 120, 'GURU'),
-          status,
-          keterangan: clampStr(ta.keterangan, 250, ''),
-          authorId,
-          createdAt: existingMeta?.createdAt ?? serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        chunkCount++;
-        teacherAbsencesSynced++;
-      }
-      if (chunkCount > 0) {
-        try {
-          await batch.commit();
-        } catch (error) {
-          handleFirestoreError(error, OperationType.WRITE, 'teacher_absences');
         }
       }
     }

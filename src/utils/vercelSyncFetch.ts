@@ -91,13 +91,15 @@ async function captureMutationIntoMirror(pathname: string, method: string, respo
     const isDelete = method === 'DELETE';
 
     if (Array.isArray(data.ruanganUjian)) {
-      patchLocalMirrorCollection('ruanganUjian', data.ruanganUjian, true);
+      // Only replace on DELETE or PUT (rename); POST on a cold container must merge non-destructively
+      patchLocalMirrorCollection('ruanganUjian', data.ruanganUjian, isDelete || method === 'PUT');
     }
     if (Array.isArray(data.examSchedules)) {
-      patchLocalMirrorCollection('examSchedules', data.examSchedules, true);
+      patchLocalMirrorCollection('examSchedules', data.examSchedules, isDelete);
     }
     if (Array.isArray(data.examLogs)) {
-      patchLocalMirrorCollection('examLogs', data.examLogs, isDelete || pathname === '/api/ujian/simpan');
+      // NEVER replace on POST /api/ujian/simpan — a cold Vercel container only returns its own rows!
+      patchLocalMirrorCollection('examLogs', data.examLogs, isDelete);
     }
     if (Array.isArray(data.teachers)) {
       patchLocalMirrorCollection('teachers', data.teachers, isDelete);
@@ -145,7 +147,7 @@ async function captureMutationIntoMirror(pathname: string, method: string, respo
  *    shows fewer records than the browser's authoritative mirror, it auto-hydrates that
  *    container via /api/system/restore-snapshot and retries the GET once seamlessly.
  * 2. Whenever any POST/PUT/DELETE succeeds, it immediately captures returned collections
- *    into the local mirror so subsequent requests (even to another container) stay consistent.
+ *    into the local mirror non-destructively and hydrates the container if it was cold.
  */
 export function installVercelSyncFetch(): void {
   if (typeof window === 'undefined' || installed) return;
@@ -173,6 +175,14 @@ export function installVercelSyncFetch(): void {
     // After any write, capture exact authoritative arrays from this same container
     if (method !== 'GET' && method !== 'HEAD') {
       await captureMutationIntoMirror(pathname, method, response);
+      // If the container that handled this POST was cold/behind our mirror, push the full merged mirror back
+      if (response.ok && method === 'POST') {
+        const postServerCounts = parseServerCountsHeader(response.headers.get('X-Pintar-Counts'));
+        const updatedMirrorCounts = getMirrorCounts();
+        if (postServerCounts && updatedMirrorCounts && isServerBehindMirror(postServerCounts, updatedMirrorCounts)) {
+          hydrateStaleServerContainer().catch(() => {});
+        }
+      }
       return response;
     }
 
