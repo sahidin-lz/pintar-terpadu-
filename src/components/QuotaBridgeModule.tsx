@@ -14,6 +14,7 @@ import {
 import {
   auth,
   firebaseConfig,
+  formatFirebaseAuthError,
   googleProvider,
   onAuthStateChanged,
   pullSnapshotFromFirestore,
@@ -24,7 +25,7 @@ import {
   type User,
 } from '../firebase';
 import type { QuotaMetrics } from '../types';
-import { emitDataMutated } from '../utils/sessionPersistence';
+import { emitDataMutated, mergeIntoLocalMirror } from '../utils/sessionPersistence';
 
 interface QuotaBridgeModuleProps {
   notify: (msg: string, type?: 'success' | 'error' | 'info') => void;
@@ -95,7 +96,7 @@ export const QuotaBridgeModule: React.FC<QuotaBridgeModuleProps> = ({ notify }) 
       setFbUser(res.user);
       notify(`Terhubung ke Firebase (${firebaseConfig.projectId}) sebagai ${res.user.email}.`, 'success');
     } catch (err) {
-      notify(`Gagal masuk Google Firebase: ${(err as Error).message}`, 'error');
+      notify(formatFirebaseAuthError(err), 'error');
     }
   };
 
@@ -115,7 +116,7 @@ export const QuotaBridgeModule: React.FC<QuotaBridgeModuleProps> = ({ notify }) 
       const snapRes = await fetch('/api/firebase/snapshot');
       if (!snapRes.ok) throw new Error('Gagal mengambil snapshot lokal.');
       const snapshot = await snapRes.json();
-      const summary = await pushSnapshotToFirestore(snapshot);
+      const summary = await pushSnapshotToFirestore(snapshot, { pruneRemoved: false });
       setLastCloudSummary(summary);
       const markRes = await fetch('/api/firebase/mark-synced', { method: 'POST' });
       if (markRes.ok) {
@@ -123,7 +124,7 @@ export const QuotaBridgeModule: React.FC<QuotaBridgeModuleProps> = ({ notify }) 
         setMetrics(nextMetrics);
       }
       notify(
-        `Berhasil sinkron ke Firebase (${firebaseConfig.projectId}): ${summary.studentsSynced} santri, ${summary.staffSynced} pegawai, ${summary.roomsSynced} kamar, ${summary.schedulesSynced} jadwal, ${summary.attendanceSynced} presensi, ${summary.pembinaanSynced} pembinaan.`,
+        `Berhasil sinkron ke Firebase (${firebaseConfig.projectId}): ${summary.studentsSynced} santri, ${summary.staffSynced} pegawai, ${summary.roomsSynced} kamar, ${summary.schedulesSynced} jadwal, ${summary.examRoomsSynced} ruang ujian, ${summary.examSchedulesSynced} jadwal ujian, ${summary.examLogsSynced} BA ujian, ${summary.attendanceSynced} presensi.`,
         'success'
       );
     } catch (err) {
@@ -145,6 +146,10 @@ export const QuotaBridgeModule: React.FC<QuotaBridgeModuleProps> = ({ notify }) 
         cloudData.students.length +
         cloudData.teachers.length +
         cloudData.rooms.length +
+        cloudData.ruanganUjian.length +
+        cloudData.examSchedules.length +
+        cloudData.examLogs.length +
+        cloudData.teacherAbsences.length +
         cloudData.schedules.length +
         cloudData.attendanceLogs.length +
         cloudData.pembinaanRecords.length;
@@ -152,6 +157,7 @@ export const QuotaBridgeModule: React.FC<QuotaBridgeModuleProps> = ({ notify }) 
         notify('Belum ada dokumen data di Firestore untuk akun ini.', 'info');
         return;
       }
+      mergeIntoLocalMirror(cloudData as unknown as Record<string, unknown>);
       const restoreRes = await fetch('/api/system/restore-snapshot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -167,7 +173,7 @@ export const QuotaBridgeModule: React.FC<QuotaBridgeModuleProps> = ({ notify }) 
       loadMetrics();
       window.dispatchEvent(new CustomEvent('pintar:data-restored'));
       notify(
-        `Berhasil memulihkan dari Firebase: ${cloudData.students.length} santri, ${cloudData.teachers.length} pegawai, ${cloudData.rooms.length} kamar, ${cloudData.schedules.length} jadwal, ${cloudData.attendanceLogs.length} presensi, ${cloudData.pembinaanRecords.length} pembinaan.`,
+        `Berhasil memulihkan dari Firebase: ${cloudData.students.length} santri, ${cloudData.teachers.length} pegawai, ${cloudData.schedules.length} jadwal, ${cloudData.ruanganUjian.length} ruang ujian, ${cloudData.examSchedules.length} jadwal ujian, ${cloudData.examLogs.length} BA ujian, ${cloudData.attendanceLogs.length} presensi.`,
         'success'
       );
     } catch (err) {

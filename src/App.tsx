@@ -31,11 +31,13 @@ import {
 } from 'lucide-react';
 import {
   auth,
+  formatFirebaseAuthError,
   googleProvider,
   onAuthStateChanged,
   pullSnapshotFromFirestore,
   pushSnapshotToFirestore,
   signInWithPopup,
+  type CloudSyncSnapshotPayload,
   type User as FirebaseUser,
 } from './firebase';
 import { AkunGuruModule } from './components/AkunGuruModule';
@@ -72,13 +74,15 @@ import {
   buildInstantBootstrapFromMirror,
   cleanGuruDisplayName,
   ensureServerHydratedFromMirror,
+  getLocalMirrorSnapshot,
   loadPersistedModule,
   loadPersistedQuickGuru,
   loadPersistedUser,
+  mergeIntoLocalMirror,
+  mergeSnapshotsNonDestructive,
   savePersistedModule,
   savePersistedQuickGuru,
   savePersistedUser,
-  saveSnapshotToLocalMirror,
   scoreSnapshotObject,
 } from './utils/sessionPersistence';
 
@@ -295,7 +299,10 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(() => auth.currentUser);
   const [cloudSyncing, setCloudSyncing] = useState(false);
-  const restoredOnceRef = useRef<boolean>(false);
+  const [dismissedVercelBanner, setDismissedVercelBanner] = useState(false);
+  const isVercelHost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname.endsWith('.vercel.app') || window.location.hostname.includes('vercel'));
   const firebaseRestoredUidRef = useRef<string | null>(null);
   const cloudPushInFlightRef = useRef<boolean>(false);
   const cloudPushPendingRef = useRef<boolean>(false);
@@ -333,32 +340,9 @@ export default function App() {
       const serverSnapScore = scoreSnapshotObject(snap);
       if (serverSnapScore <= 0) return;
 
-      // Never overwrite a richer local mirror with a smaller/empty snapshot from a cold serverless instance
-      try {
-        const existingRaw =
-          localStorage.getItem(DB_MIRROR_KEY) || localStorage.getItem(LEGACY_BUNDLED_MIRROR_KEY);
-        if (existingRaw) {
-          const existingSnap = JSON.parse(existingRaw) as Record<string, unknown>;
-          const existingStudents = Array.isArray(existingSnap.students) ? existingSnap.students.length : 0;
-          const serverStudents = Array.isArray(snap.students) ? snap.students.length : 0;
-          const existingSchedules = Array.isArray(existingSnap.schedules) ? existingSnap.schedules.length : 0;
-          const serverSchedules = Array.isArray(snap.schedules) ? snap.schedules.length : 0;
-          const existingTeachers = Array.isArray(existingSnap.teachers) ? existingSnap.teachers.length : 0;
-          const serverTeachers = Array.isArray(snap.teachers) ? snap.teachers.length : 0;
-
-          if (
-            (existingStudents > 0 && serverStudents === 0) ||
-            (existingSchedules > 0 && serverSchedules === 0) ||
-            (existingTeachers > 1 && serverTeachers <= 1)
-          ) {
-            return;
-          }
-        }
-      } catch {
-        // Proceed with save
-      }
-
-      saveSnapshotToLocalMirror(snap);
+      // Always merge non-destructively so a cold Vercel serverless container can NEVER wipe
+      // rooms, exam rooms, exam schedules, Berita Acara logs, attendance, or pembinaan saved locally.
+      mergeIntoLocalMirror(snap);
     } catch {
       // Ignore localStorage quota or transient network errors
     }
@@ -380,25 +364,33 @@ export default function App() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as BootstrapPayload;
 
-      // Whenever a Vercel/GitHub deployment or dev server restarts empty (or with fewer records than the user's uploaded template mirror),
-      // automatically restore the user's uploaded template data to the server.
-      const serverScore = scoreCounts(data.counts);
-      if (!options?.skipRestoreCheck && (!restoredOnceRef.current || serverScore === 0 || (data.counts.schedules || 0) === 0)) {
-        restoredOnceRef.current = true;
-        try {
-          const mirrorRaw =
-            localStorage.getItem(DB_MIRROR_KEY) || localStorage.getItem(LEGACY_BUNDLED_MIRROR_KEY);
-          if (mirrorRaw) {
-            const mirrorSnap = JSON.parse(mirrorRaw) as Record<string, unknown>;
-            const mirrorScore = scoreSnapshotObject(mirrorSnap);
-            const mirrorHasLogs =
-              (Array.isArray(mirrorSnap.schedules) && mirrorSnap.schedules.length > (data.counts.schedules || 0)) ||
-              (Array.isArray(mirrorSnap.attendanceLogs) && mirrorSnap.attendanceLogs.length > (data.counts.attendanceLogs || 0)) ||
-              (Array.isArray(mirrorSnap.pembinaanRecords) && mirrorSnap.pembinaanRecords.length > (data.counts.pembinaanRecords || 0)) ||
-              (Array.isArray(mirrorSnap.examLogs) && mirrorSnap.examLogs.length > (data.counts.examLogs || 0));
+      // Whenever a Vercel serverless container wakes up cold or lags behind our local mirror,
+      // automatically hydrate that container before displaying data.
+      const serverScore =
+        scoreCounts(data.counts) +
+        (data.options?.ruanganUjian?.length || 0) * 4 +
+        (data.examSchedules?.length || 0) * 4 +
+        (data.counts?.labkomBookings || 0) * 2;
 
-            if (mirrorScore > serverScore || mirrorHasLogs) {
-              const restored = await ensureServerHydratedFromMirror(true);
+      if (!options?.skipRestoreCheck) {
+        try {
+          const mirrorSnap = getLocalMirrorSnapshot();
+          if (mirrorSnap) {
+            const mirrorScore = scoreSnapshotObject(mirrorSnap);
+            const arrLen = (v: unknown) => (Array.isArray(v) ? v.length : 0);
+            const mirrorHasMore =
+              arrLen(mirrorSnap.students) > (data.counts.students || 0) ||
+              arrLen(mirrorSnap.schedules) > (data.counts.schedules || 0) ||
+              arrLen(mirrorSnap.rooms) > (data.counts.rooms || 0) ||
+              arrLen(mirrorSnap.ruanganUjian) > (data.options?.ruanganUjian?.length || 0) ||
+              arrLen(mirrorSnap.examSchedules) > (data.examSchedules?.length || 0) ||
+              arrLen(mirrorSnap.attendanceLogs) > (data.counts.attendanceLogs || 0) ||
+              arrLen(mirrorSnap.pembinaanRecords) > (data.counts.pembinaanRecords || 0) ||
+              arrLen(mirrorSnap.examLogs) > (data.counts.examLogs || 0) ||
+              arrLen(mirrorSnap.labkomBookings) > (data.counts.labkomBookings || 0);
+
+            if (mirrorScore > serverScore || mirrorHasMore) {
+              const restored = await ensureServerHydratedFromMirror(true, 'merge');
               if (restored) {
                 const refreshed = await fetch('/api/bootstrap');
                 if (refreshed.ok) {
@@ -429,7 +421,7 @@ export default function App() {
         }
         return prev;
       });
-      if (!options?.skipMirrorWrite && scoreCounts(data.counts) > 0) {
+      if (!options?.skipMirrorWrite && serverScore > 0) {
         syncBrowserMirror();
       }
     } catch {
@@ -449,7 +441,7 @@ export default function App() {
   }, [loadBootstrap]);
 
   const pushCurrentDataToFirebase = useCallback(
-    async (opts?: { silent?: boolean }) => {
+    async (opts?: { silent?: boolean; snapshotOverride?: CloudSyncSnapshotPayload }) => {
       if (!auth.currentUser) return;
       if (cloudPushInFlightRef.current) {
         cloudPushPendingRef.current = true;
@@ -458,9 +450,20 @@ export default function App() {
       cloudPushInFlightRef.current = true;
       setCloudSyncing(true);
       try {
-        const snapRes = await fetch('/api/firebase/snapshot');
-        if (!snapRes.ok) return;
-        const snapshot = await snapRes.json();
+        let baseSnapshot: Record<string, unknown> | null = opts?.snapshotOverride
+          ? (opts.snapshotOverride as unknown as Record<string, unknown>)
+          : null;
+
+        if (!baseSnapshot) {
+          const snapRes = await fetch('/api/firebase/snapshot');
+          const serverSnap = snapRes.ok ? ((await snapRes.json()) as Record<string, unknown>) : null;
+          const mirrorSnap = getLocalMirrorSnapshot();
+          // Merge local mirror + server snapshot non-destructively so a cold Vercel container
+          // can never push an incomplete snapshot to Firebase.
+          baseSnapshot = mergeSnapshotsNonDestructive(mirrorSnap, serverSnap);
+        }
+
+        const snapshot = baseSnapshot as unknown as CloudSyncSnapshotPayload;
         const totalLocal =
           (Array.isArray(snapshot.students) ? snapshot.students.length : 0) +
           (Array.isArray(snapshot.teachers) ? snapshot.teachers.length : 0) +
@@ -473,11 +476,13 @@ export default function App() {
           (Array.isArray(snapshot.attendanceLogs) ? snapshot.attendanceLogs.length : 0) +
           (Array.isArray(snapshot.pembinaanRecords) ? snapshot.pembinaanRecords.length : 0);
         if (totalLocal === 0) return;
-        const summary = await pushSnapshotToFirestore(snapshot);
+
+        // Always use non-destructive upsert (pruneRemoved: false) during automatic/general syncs
+        const summary = await pushSnapshotToFirestore(snapshot, { pruneRemoved: false });
         await fetch('/api/firebase/mark-synced', { method: 'POST' }).catch(() => {});
         if (!opts?.silent) {
           notify(
-            `Tersimpan ke Firebase: ${summary.studentsSynced} santri, ${summary.staffSynced} pegawai, ${summary.schedulesSynced} jadwal, ${summary.examRoomsSynced} ruang ujian, ${summary.examSchedulesSynced} jadwal ujian, ${summary.attendanceSynced} presensi.`,
+            `Tersimpan ke Firebase: ${summary.studentsSynced} santri, ${summary.staffSynced} pegawai, ${summary.schedulesSynced} jadwal, ${summary.examRoomsSynced} ruang ujian, ${summary.examSchedulesSynced} jadwal ujian, ${summary.examLogsSynced} BA ujian, ${summary.attendanceSynced} presensi.`,
             'success'
           );
         }
@@ -521,6 +526,12 @@ export default function App() {
           cloudData.attendanceLogs.length +
           cloudData.pembinaanRecords.length;
 
+        // First, immediately merge Cloud data into local browser mirror so it's protected against any cold container
+        const mergedWithMirror =
+          cloudTotal > 0
+            ? mergeIntoLocalMirror(cloudData as unknown as Record<string, unknown>)
+            : getLocalMirrorSnapshot();
+
         const serverCounts = bootRes?.counts;
         const serverExamRoomsCount = bootRes?.options?.ruanganUjian?.length || 0;
         const serverExamSchedulesCount = bootRes?.examSchedules?.length || 0;
@@ -537,36 +548,56 @@ export default function App() {
           cloudData.attendanceLogs.length > (serverCounts?.attendanceLogs || 0) ||
           cloudData.pembinaanRecords.length > (serverCounts?.pembinaanRecords || 0);
 
-        const serverHasMoreData =
-          (serverCounts?.students || 0) > cloudData.students.length ||
-          (serverCounts?.schedules || 0) > cloudData.schedules.length ||
-          (serverCounts?.rooms || 0) > cloudData.rooms.length ||
-          serverExamRoomsCount > cloudData.ruanganUjian.length ||
-          serverExamSchedulesCount > cloudData.examSchedules.length ||
-          (serverCounts?.examLogs || 0) > cloudData.examLogs.length ||
-          (serverCounts?.attendanceLogs || 0) > cloudData.attendanceLogs.length ||
-          (serverCounts?.pembinaanRecords || 0) > cloudData.pembinaanRecords.length;
+        let authoritativeMerged: Record<string, unknown> | null = mergedWithMirror;
 
         if (cloudTotal > 0 && (!serverHasData || cloudHasMoreData)) {
           suppressCloudPushUntilRef.current = Date.now() + 4000;
           const restoreRes = await fetch('/api/system/restore-snapshot', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ snapshot: cloudData, mode: 'merge' }),
+            body: JSON.stringify({ snapshot: mergedWithMirror || cloudData, mode: 'merge' }),
           });
           if (restoreRes.ok) {
-            await loadBootstrap({ skipRestoreCheck: true });
+            const restoredJson = await restoreRes.json().catch(() => null);
+            if (restoredJson?.snapshot && typeof restoredJson.snapshot === 'object') {
+              authoritativeMerged = mergeIntoLocalMirror(
+                restoredJson.snapshot as Record<string, unknown>,
+              );
+            }
+            await loadBootstrap({ skipRestoreCheck: true, skipMirrorWrite: true });
             notify(
-              `Data dipulihkan otomatis dari Firebase (${cloudData.students.length} santri, ${cloudData.schedules.length} jadwal, ${cloudData.ruanganUjian.length} ruang ujian, ${cloudData.examSchedules.length} jadwal ujian).`,
+              `Data dipulihkan otomatis dari Firebase (${cloudData.students.length} santri, ${cloudData.schedules.length} jadwal, ${cloudData.ruanganUjian.length} ruang ujian, ${cloudData.examSchedules.length} jadwal ujian, ${cloudData.examLogs.length} BA ujian).`,
               'success'
             );
           }
         }
-        if (serverHasData && (cloudTotal === 0 || serverHasMoreData)) {
-          await pushCurrentDataToFirebase({ silent: true });
+
+        const mergedLen = (key: string) =>
+          authoritativeMerged && Array.isArray(authoritativeMerged[key])
+            ? (authoritativeMerged[key] as unknown[]).length
+            : 0;
+
+        const localHasNewerRecords =
+          mergedLen('students') > cloudData.students.length ||
+          mergedLen('schedules') > cloudData.schedules.length ||
+          mergedLen('rooms') > cloudData.rooms.length ||
+          mergedLen('ruanganUjian') > cloudData.ruanganUjian.length ||
+          mergedLen('examSchedules') > cloudData.examSchedules.length ||
+          mergedLen('examLogs') > cloudData.examLogs.length ||
+          mergedLen('teacherAbsences') > cloudData.teacherAbsences.length ||
+          mergedLen('attendanceLogs') > cloudData.attendanceLogs.length ||
+          mergedLen('pembinaanRecords') > cloudData.pembinaanRecords.length;
+
+        if ((serverHasData || mergedWithMirror) && (cloudTotal === 0 || localHasNewerRecords)) {
+          await pushCurrentDataToFirebase({
+            silent: true,
+            snapshotOverride: authoritativeMerged
+              ? (authoritativeMerged as unknown as CloudSyncSnapshotPayload)
+              : undefined,
+          });
         }
       } catch {
-        // Non-blocking: local data & manual sync in QuotaBridge remain available
+        // Non-blocking: local mirror & manual sync in QuotaBridge remain available
       } finally {
         setCloudSyncing(false);
       }
@@ -592,9 +623,9 @@ export default function App() {
       try {
         const res = await signInWithPopup(auth, googleProvider);
         setFbUser(res.user);
-        notify(`Terhubung ke Firebase (${res.user.email}). Sinkronisasi otomatis aktif.`, 'success');
+        notify(`Terhubung ke Firebase (${res.user.email}). Sinkronisasi Cloud aktif permanen.`, 'success');
       } catch (err) {
-        notify(`Gagal menghubungkan Google Firebase: ${(err as Error).message}`, 'error');
+        notify(formatFirebaseAuthError(err), 'error');
       }
       return;
     }
@@ -1059,38 +1090,38 @@ export default function App() {
             </div>
           </div>
 
-          {/* Atas Clear: Hanya Login Guru & Admin Super (atau akun aktif saat login) */}
+          {/* Atas Clear: Tombol Cloud Firebase selalu terlihat + Login Guru / Admin Super */}
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={cloudSyncing}
+              onClick={handleQuickFirebaseAction}
+              title={
+                fbUser
+                  ? `Firebase Cloud aktif (${fbUser.email}) — Klik untuk simpan semua data sekarang`
+                  : 'Hubungkan Google Firebase agar semua data tersimpan permanen di Cloud (tidak hilang di Vercel)'
+              }
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                fbUser
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                  : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+              }`}
+            >
+              {fbUser ? (
+                <CloudUpload className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
+              ) : (
+                <Cloud className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+              )}
+              <span className="hidden sm:inline">
+                {cloudSyncing
+                  ? 'Menyimpan...'
+                  : fbUser
+                  ? 'Simpan Cloud'
+                  : 'Hubungkan Firebase'}
+              </span>
+            </button>
             {unlockedTeacher ? (
               <>
-                <button
-                  type="button"
-                  disabled={cloudSyncing}
-                  onClick={handleQuickFirebaseAction}
-                  title={
-                    fbUser
-                      ? `Firebase terhubung (${fbUser.email}) — Klik untuk simpan sekarang`
-                      : 'Hubungkan Google Firebase agar semua data tersimpan permanen di Cloud'
-                  }
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
-                    fbUser
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                      : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                  }`}
-                >
-                  {fbUser ? (
-                    <CloudUpload className="h-3.5 w-3.5 text-emerald-700" />
-                  ) : (
-                    <Cloud className="h-3.5 w-3.5 text-amber-700" />
-                  )}
-                  <span className="hidden lg:inline">
-                    {cloudSyncing
-                      ? 'Menyimpan...'
-                      : fbUser
-                      ? 'Simpan Firebase'
-                      : 'Hubungkan Firebase'}
-                  </span>
-                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -1137,6 +1168,38 @@ export default function App() {
             )}
           </div>
         </header>
+
+        {/* Peringatan ringkas khusus Vercel bila Firebase Cloud belum dihubungkan */}
+        {isVercelHost && !fbUser && !dismissedVercelBanner && (
+          <div className="border-b border-amber-200 bg-amber-50/95 px-4 py-2 text-xs text-amber-950">
+            <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Cloud className="h-4 w-4 text-amber-700 shrink-0" />
+                <span>
+                  Mode Vercel aktif: data saat ini tersimpan di browser ini saja. Hubungkan <strong>Google Firebase</strong> agar seluruh input (ruang ujian, jadwal, presensi &amp; Berita Acara) tersimpan permanen lintas perangkat.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleQuickFirebaseAction}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-amber-600 px-3 py-1 text-xs font-semibold text-white hover:bg-amber-700"
+                >
+                  <CloudUpload className="h-3.5 w-3.5" />
+                  Hubungkan Firebase Sekarang
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDismissedVercelBanner(true)}
+                  className="rounded-md p-1 text-amber-700 hover:bg-amber-100"
+                  aria-label="Tutup pemberitahuan"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Main Workspace Viewport */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto space-y-5">

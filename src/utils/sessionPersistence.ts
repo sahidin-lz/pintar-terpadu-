@@ -381,7 +381,208 @@ export function buildInstantBootstrapFromMirror(): InstantBootstrapPayload | nul
   }
 }
 
-export function ensureServerHydratedFromMirror(forceIfServerEmpty = false): Promise<boolean> {
+export interface MirrorCounts {
+  st: number;
+  tc: number;
+  rm: number;
+  er: number;
+  es: number;
+  sc: number;
+  at: number;
+  el: number;
+  ta: number;
+  pb: number;
+  lb: number;
+}
+
+export function getCountsFromSnapshot(snap: Record<string, unknown> | null | undefined): MirrorCounts {
+  const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
+  if (!snap) {
+    return { st: 0, tc: 0, rm: 0, er: 0, es: 0, sc: 0, at: 0, el: 0, ta: 0, pb: 0, lb: 0 };
+  }
+  return {
+    st: len(snap.students),
+    tc: len(snap.teachers),
+    rm: len(snap.rooms),
+    er: len(snap.ruanganUjian),
+    es: len(snap.examSchedules),
+    sc: len(snap.schedules),
+    at: len(snap.attendanceLogs),
+    el: len(snap.examLogs),
+    ta: len(snap.teacherAbsences),
+    pb: len(snap.pembinaanRecords),
+    lb: len(snap.labkomBookings),
+  };
+}
+
+export function getMirrorCounts(): MirrorCounts | null {
+  const snap = getLocalMirrorSnapshot();
+  if (!snap) return null;
+  return getCountsFromSnapshot(snap);
+}
+
+export function parseServerCountsHeader(headerVal: string | null): MirrorCounts | null {
+  if (!headerVal) return null;
+  const out: MirrorCounts = { st: 0, tc: 0, rm: 0, er: 0, es: 0, sc: 0, at: 0, el: 0, ta: 0, pb: 0, lb: 0 };
+  let parsedAny = false;
+  for (const part of headerVal.split(';')) {
+    const [k, v] = part.split('=');
+    const num = Number(v);
+    if (!Number.isFinite(num)) continue;
+    if (k in out) {
+      out[k as keyof MirrorCounts] = num;
+      parsedAny = true;
+    }
+  }
+  return parsedAny ? out : null;
+}
+
+export function isServerBehindMirror(server: MirrorCounts, mirror: MirrorCounts): boolean {
+  return (
+    server.st < mirror.st ||
+    (mirror.tc > 2 && server.tc < mirror.tc) ||
+    server.rm < mirror.rm ||
+    server.er < mirror.er ||
+    server.es < mirror.es ||
+    server.sc < mirror.sc ||
+    server.at < mirror.at ||
+    server.el < mirror.el ||
+    server.ta < mirror.ta ||
+    server.pb < mirror.pb ||
+    server.lb < mirror.lb
+  );
+}
+
+function mergeByKey<T extends Record<string, unknown>>(
+  baseArr: T[],
+  incomingArr: T[],
+  getKey: (item: T) => string,
+): T[] {
+  const map = new Map<string, T>();
+  const order: string[] = [];
+  for (const item of baseArr) {
+    if (!item || typeof item !== 'object') continue;
+    const k = getKey(item);
+    if (!k) continue;
+    if (!map.has(k)) order.push(k);
+    map.set(k, item);
+  }
+  for (const item of incomingArr) {
+    if (!item || typeof item !== 'object') continue;
+    const k = getKey(item);
+    if (!k) continue;
+    if (!map.has(k)) {
+      order.push(k);
+      map.set(k, item);
+    } else {
+      map.set(k, { ...map.get(k)!, ...item });
+    }
+  }
+  return order.map((k) => map.get(k)!);
+}
+
+function mergeStringSet(baseArr: unknown[], incomingArr: unknown[]): string[] {
+  const set = new Set<string>();
+  for (const item of [...baseArr, ...incomingArr]) {
+    const clean = String(item || '').trim().toUpperCase();
+    if (clean) set.add(clean);
+  }
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+}
+
+export function mergeSnapshotsNonDestructive(
+  base: Record<string, unknown> | null | undefined,
+  incoming: Record<string, unknown> | null | undefined,
+  options?: { replaceCollections?: string[] },
+): Record<string, unknown> {
+  const a = (base && typeof base === 'object' ? base : {}) as Record<string, unknown>;
+  const b = (incoming && typeof incoming === 'object' ? incoming : {}) as Record<string, unknown>;
+  const replaceSet = new Set(options?.replaceCollections || []);
+
+  const asArr = (obj: Record<string, unknown>, key: string): Record<string, unknown>[] =>
+    Array.isArray(obj[key]) ? (obj[key] as Record<string, unknown>[]) : [];
+
+  const pickOrMerge = (
+    key: string,
+    getKey: (item: Record<string, unknown>) => string,
+  ): Record<string, unknown>[] => {
+    if (replaceSet.has(key) && Array.isArray(b[key])) {
+      return b[key] as Record<string, unknown>[];
+    }
+    return mergeByKey(asArr(a, key), asArr(b, key), getKey);
+  };
+
+  const ruanganUjian =
+    replaceSet.has('ruanganUjian') && Array.isArray(b.ruanganUjian)
+      ? Array.from(
+          new Set(
+            (b.ruanganUjian as unknown[])
+              .map((r) => String(r || '').trim().toUpperCase())
+              .filter(Boolean),
+          ),
+        ).sort((x, y) => x.localeCompare(y, 'id', { numeric: true }))
+      : mergeStringSet(
+          Array.isArray(a.ruanganUjian) ? a.ruanganUjian : [],
+          Array.isArray(b.ruanganUjian) ? b.ruanganUjian : [],
+        );
+
+  return {
+    ...a,
+    ...b,
+    students: pickOrMerge('students', (s) =>
+      `${String(s.nama || s.id || '').trim().toUpperCase()}|${s.gender === 'Putri' ? 'Putri' : 'Putra'}`,
+    ),
+    teachers: pickOrMerge('teachers', (t) => String(t.id || t.username || t.nama).toUpperCase()),
+    rooms: pickOrMerge('rooms', (r) => `${String(r.gender || 'Putra')}|${String(r.kamar || '').toUpperCase()}`),
+    ruanganUjian,
+    examSchedules: pickOrMerge('examSchedules', (x) => String(x.id || `${x.tanggal}|${x.ruangan}|${x.mapel}`)),
+    schedules: pickOrMerge('schedules', (s) => String(s.id || `${s.hari}|${s.guru}|${s.kelas}|${s.jamKe}`)),
+    attendanceLogs: pickOrMerge('attendanceLogs', (l) =>
+      String(l.id || `${l.tanggal}|${l.jenisPresensi}|${l.kelas}|${l.mapel}|${l.namaSiswa}`),
+    ),
+    examLogs: pickOrMerge('examLogs', (e) => String(e.id || `${e.tanggal}|${e.ruangan}|${e.kelas}|${e.mapel}|${e.namaSiswa}`)),
+    teacherAbsences: pickOrMerge('teacherAbsences', (t) => String(t.id || `${t.tanggal}|${t.namaGuru}`)),
+    pembinaanRecords: pickOrMerge('pembinaanRecords', (p) => String(p.id || `${p.tanggal}|${p.namaSantri}|${p.kategori}`)),
+    labkomBookings: pickOrMerge('labkomBookings', (l) => String(l.id || `${l.kampus}|${l.lab}|${l.tanggal}|${l.jamKe}`)),
+    labkomFixedSchedules: pickOrMerge('labkomFixedSchedules', (l) => String(l.id || `${l.kampus}|${l.lab}|${l.hari}|${l.jamKe}`)),
+    labkomPlotings: pickOrMerge('labkomPlotings', (l) => String(l.id || `${l.kampus}|${l.lab}|${l.kelas}`)),
+    labkomMasters: pickOrMerge('labkomMasters', (l) => String(l.id || `${l.kategori}|${l.nilai}`)),
+    attachments: pickOrMerge('attachments', (x) => String(x.id || x.nama)),
+    whatsappLogs: pickOrMerge('whatsappLogs', (x) => String(x.id || `${x.timestamp}|${x.tujuan}`)),
+    settings: {
+      ...((a.settings as Record<string, unknown>) || {}),
+      ...((b.settings as Record<string, unknown>) || {}),
+    },
+  };
+}
+
+export function mergeIntoLocalMirror(
+  incoming: Record<string, unknown> | null | undefined,
+  options?: { replaceCollections?: string[] },
+): Record<string, unknown> | null {
+  if (!incoming || typeof incoming !== 'object') return getLocalMirrorSnapshot();
+  const existing = getLocalMirrorSnapshot();
+  const merged = mergeSnapshotsNonDestructive(existing, incoming, options);
+  saveSnapshotToLocalMirror(merged);
+  return merged;
+}
+
+export function patchLocalMirrorCollection(
+  collectionKey: string,
+  nextValue: unknown[],
+  replace = true,
+): Record<string, unknown> | null {
+  if (!Array.isArray(nextValue)) return getLocalMirrorSnapshot();
+  return mergeIntoLocalMirror(
+    { [collectionKey]: nextValue },
+    replace ? { replaceCollections: [collectionKey] } : undefined,
+  );
+}
+
+export function ensureServerHydratedFromMirror(
+  forceIfServerEmpty = false,
+  mode: 'merge' | 'replace' = 'merge',
+): Promise<boolean> {
   if (typeof window === 'undefined') return Promise.resolve(false);
   if (hydrationInFlight) return hydrationInFlight;
   if (hasHydratedInSession && !forceIfServerEmpty) {
@@ -406,11 +607,21 @@ export function ensureServerHydratedFromMirror(forceIfServerEmpty = false): Prom
       const restoreRes = await fetch('/api/system/restore-snapshot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ snapshot: mirrorSnap, mode: 'merge' }),
+        body: JSON.stringify({ snapshot: mirrorSnap, mode }),
       });
 
-      if (restoreRes.ok && typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('pintar:data-restored'));
+      if (restoreRes.ok) {
+        try {
+          const payload = await restoreRes.clone().json();
+          if (payload?.snapshot && typeof payload.snapshot === 'object') {
+            mergeIntoLocalMirror(payload.snapshot as Record<string, unknown>);
+          }
+        } catch {
+          // ignore
+        }
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('pintar:data-restored'));
+        }
       }
 
       return restoreRes.ok;
@@ -423,5 +634,6 @@ export function ensureServerHydratedFromMirror(forceIfServerEmpty = false): Prom
 
   return hydrationInFlight;
 }
+
 
 

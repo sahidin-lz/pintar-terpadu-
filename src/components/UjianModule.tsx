@@ -727,13 +727,8 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
       emitDataMutated();
       onDataUpdated?.();
       loadRiwayatDanSusulan();
-      if (auth.currentUser) {
-        fetch('/api/firebase/snapshot')
-          .then((r) => (r.ok ? r.json() : null))
-          .then((snap) =>
-            snap ? syncExamDataToFirestore({ examLogs: snap.examLogs || [] }) : null,
-          )
-          .catch(() => {});
+      if (auth.currentUser && Array.isArray(data?.examLogs)) {
+        syncExamDataToFirestore({ examLogs: data.examLogs }, { pruneRemoved: false }).catch(() => {});
       }
       notify(data.message || 'Berita Acara & kehadiran ujian berhasil disimpan dan terekap.', 'success');
     } catch {

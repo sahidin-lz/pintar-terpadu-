@@ -17,6 +17,24 @@ export const app = express();
 app.use(express.json({ limit: '15mb' }));
 
 function registerApiRoutes() {
+  // Attach authoritative post-handler data fingerprint & disable HTTP caching on all /api/* responses
+  // so Vercel cold/multi-instance containers are detected and auto-hydrated immediately.
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    const originalJson = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      if (!res.headersSent) {
+        try {
+          res.setHeader('X-Pintar-Counts', store.getDataCountsHeader());
+        } catch {
+          // ignore
+        }
+      }
+      return originalJson(body);
+    }) as typeof res.json;
+    next();
+  });
+
   // ==============================================================
   // API ROUTES — PINTAR TERINTEGRASI & PEMBINAAN WALI KELAS
   // ==============================================================
@@ -548,7 +566,11 @@ function registerApiRoutes() {
       if (!result.ok) {
         return res.status(400).json(result);
       }
-      return res.json({ ...result, quota: store.getQuotaMetrics() });
+      return res.json({
+        ...result,
+        snapshot: store.getFullSnapshot(),
+        quota: store.getQuotaMetrics(),
+      });
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message || 'Gagal memulihkan snapshot data.' });
     }
@@ -762,7 +784,11 @@ function registerApiRoutes() {
       materi,
       siswa,
     });
-    res.json({ ...result, quota: store.getQuotaMetrics() });
+    res.json({
+      ...result,
+      attendanceLogs: store.getCloudSnapshot().attendanceLogs.slice(-200),
+      quota: store.getQuotaMetrics(),
+    });
   });
 
   // UJIAN
@@ -777,7 +803,11 @@ function registerApiRoutes() {
 
   app.post('/api/ujian/simpan', (req, res) => {
     const result = store.simpanAbsenUjian(req.body);
-    res.json({ ...result, quota: store.getQuotaMetrics() });
+    res.json({
+      ...result,
+      examLogs: store.getCloudSnapshot().examLogs,
+      quota: store.getQuotaMetrics(),
+    });
   });
 
   app.get('/api/ujian/riwayat', (req, res) => {
@@ -876,7 +906,11 @@ function registerApiRoutes() {
   app.post('/api/piket/simpan', (req, res) => {
     const { tanggal, namaGuru, status, keterangan } = req.body;
     if (!tanggal || !namaGuru) return res.status(400).json({ error: 'Harap pilih tanggal dan nama guru.' });
-    res.json(store.simpanGuruAbsen({ tanggal, namaGuru, status, keterangan: keterangan || '' }));
+    const result = store.simpanGuruAbsen({ tanggal, namaGuru, status, keterangan: keterangan || '' });
+    res.json({
+      ...result,
+      teacherAbsences: store.getCloudSnapshot().teacherAbsences,
+    });
   });
 
   app.get('/api/piket/broadcast', (req, res) => {
@@ -994,7 +1028,12 @@ function registerApiRoutes() {
       return res.status(400).json({ error: 'Minimal satu catatan santri diperlukan.' });
     }
     const result = store.savePembinaanBatch(records);
-    res.json({ ...result, quota: store.getQuotaMetrics(), counts: store.getSystemCounts() });
+    res.json({
+      ...result,
+      pembinaanRecords: store.getCloudSnapshot().pembinaanRecords.slice(-200),
+      quota: store.getQuotaMetrics(),
+      counts: store.getSystemCounts(),
+    });
   });
 
   app.patch('/api/pembinaan/:id/status', (req, res) => {

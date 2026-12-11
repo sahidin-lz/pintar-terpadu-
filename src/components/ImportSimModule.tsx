@@ -1547,7 +1547,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
         onDataUpdated();
         loadWorkbookSpec();
         if (auth.currentUser && Array.isArray(data?.ruanganUjian)) {
-          syncExamDataToFirestore({ ruanganUjian: data.ruanganUjian }).catch(() => {});
+          syncExamDataToFirestore({ ruanganUjian: data.ruanganUjian }, { pruneRemoved: true }).catch(() => {});
         }
         notify('Nama ruangan ujian berhasil diperbarui.', 'success');
       }
@@ -1565,7 +1565,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
       onDataUpdated();
       loadWorkbookSpec();
       if (auth.currentUser && Array.isArray(data?.ruanganUjian)) {
-        syncExamDataToFirestore({ ruanganUjian: data.ruanganUjian }).catch(() => {});
+        syncExamDataToFirestore({ ruanganUjian: data.ruanganUjian }, { pruneRemoved: false }).catch(() => {});
       }
       notify('Ruang ujian ditambahkan & terhubung ke Menu Ujian.', 'success');
     }
@@ -1585,7 +1585,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
       onDataUpdated();
       loadWorkbookSpec();
       if (auth.currentUser && Array.isArray(data?.ruanganUjian)) {
-        syncExamDataToFirestore({ ruanganUjian: data.ruanganUjian }).catch(() => {});
+        syncExamDataToFirestore({ ruanganUjian: data.ruanganUjian }, { pruneRemoved: true }).catch(() => {});
       }
       notify(`Ruangan ujian ${namaRuang} dihapus.`, 'info');
     }

@@ -718,9 +718,14 @@ class PintarStore {
       target.students.length > 0 ||
       target.teachers.length > 1 ||
       target.schedules.length > 0 ||
+      target.rooms.length > 0 ||
+      target.ruanganUjian.length > 0 ||
+      (target.examSchedules?.length || 0) > 0 ||
       target.attendanceLogs.length > 0 ||
       target.pembinaanRecords.length > 0 ||
-      target.examLogs.length > 0;
+      target.examLogs.length > 0 ||
+      target.teacherAbsences.length > 0 ||
+      (target.labkomBookings?.length || 0) > 0;
     if (hasData) {
       target.settings.explicitEmpty = false;
     } else if (options?.explicitEmpty !== undefined) {
@@ -4298,6 +4303,21 @@ class PintarStore {
     };
   }
 
+  public getDataCountsHeader(): string {
+    const st = this.db.students.length;
+    const tc = this.db.teachers.length;
+    const rm = this.db.rooms.length;
+    const er = this.db.ruanganUjian.length;
+    const es = Array.isArray(this.db.examSchedules) ? this.db.examSchedules.length : 0;
+    const sc = this.db.schedules.length;
+    const at = this.db.attendanceLogs.length;
+    const el = this.db.examLogs.length;
+    const ta = this.db.teacherAbsences.length;
+    const pb = this.db.pembinaanRecords.length;
+    const lb = Array.isArray(this.db.labkomBookings) ? this.db.labkomBookings.length : 0;
+    return `st=${st};tc=${tc};rm=${rm};er=${er};es=${es};sc=${sc};at=${at};el=${el};ta=${ta};pb=${pb};lb=${lb}`;
+  }
+
   public restoreSnapshot(
     snapshot: Partial<{
       students: Student[];
@@ -4497,28 +4517,40 @@ class PintarStore {
 
       if (Array.isArray(snapshot.examSchedules)) {
         if (!Array.isArray(this.db.examSchedules)) this.db.examSchedules = [];
-        const seenExSc = new Set(this.db.examSchedules.map((x) => x.id));
+        const exScIdxById = new Map<string, number>();
+        this.db.examSchedules.forEach((x, idx) => exScIdxById.set(x.id, idx));
         for (const sc of snapshot.examSchedules) {
-          if (sc?.id && !seenExSc.has(sc.id)) {
+          if (!sc?.id) continue;
+          const existingIdx = exScIdxById.get(sc.id);
+          if (existingIdx === undefined) {
+            exScIdxById.set(sc.id, this.db.examSchedules.length);
             this.db.examSchedules.push(sc);
-            seenExSc.add(sc.id);
+          } else {
+            this.db.examSchedules[existingIdx] = { ...this.db.examSchedules[existingIdx], ...sc };
           }
         }
       }
 
       if (Array.isArray(snapshot.schedules)) {
+        const schIdxById = new Map<string, number>();
+        this.db.schedules.forEach((x, idx) => schIdxById.set(x.id, idx));
         for (const sc of snapshot.schedules) {
           if (!sc?.guru || !sc?.kelas) continue;
+          const byId = sc.id ? schIdxById.get(sc.id) : undefined;
+          if (byId !== undefined) {
+            this.db.schedules[byId] = { ...this.db.schedules[byId], ...sc };
+            continue;
+          }
           const exists = this.db.schedules.some(
             (x) =>
-              x.id === sc.id ||
-              (x.hari === sc.hari &&
-                normalizeStr(x.guru) === normalizeStr(sc.guru) &&
-                normalizeStr(x.kelas) === normalizeStr(sc.kelas) &&
-                normalizeStr(x.mapel) === normalizeStr(sc.mapel) &&
-                x.jamKe === sc.jamKe),
+              x.hari === sc.hari &&
+              normalizeStr(x.guru) === normalizeStr(sc.guru) &&
+              normalizeStr(x.kelas) === normalizeStr(sc.kelas) &&
+              normalizeStr(x.mapel) === normalizeStr(sc.mapel) &&
+              x.jamKe === sc.jamKe,
           );
           if (!exists) {
+            if (sc.id) schIdxById.set(sc.id, this.db.schedules.length);
             this.db.schedules.push(sc);
             schedulesRestored++;
           }
@@ -4526,50 +4558,69 @@ class PintarStore {
       }
 
       if (Array.isArray(snapshot.attendanceLogs)) {
-        const seenAtt = new Set(
-          this.db.attendanceLogs.map(
-            (l) => l.id || `${l.tanggal}|${l.jenisPresensi}|${l.kelas}|${l.mapel}|${l.namaSiswa}`,
-          ),
-        );
+        const attIdxById = new Map<string, number>();
+        const seenAttSig = new Set<string>();
+        this.db.attendanceLogs.forEach((l, idx) => {
+          if (l.id) attIdxById.set(l.id, idx);
+          seenAttSig.add(`${l.tanggal}|${l.jenisPresensi}|${l.kelas}|${l.mapel}|${l.namaSiswa}`);
+        });
         for (const log of snapshot.attendanceLogs) {
           const sig = `${log.tanggal}|${log.jenisPresensi}|${log.kelas}|${log.mapel}|${log.namaSiswa}`;
-          if (!seenAtt.has(log.id) && !seenAtt.has(sig)) {
+          const existingIdx = log.id ? attIdxById.get(log.id) : undefined;
+          if (existingIdx !== undefined) {
+            this.db.attendanceLogs[existingIdx] = { ...this.db.attendanceLogs[existingIdx], ...log };
+          } else if (!seenAttSig.has(sig)) {
+            if (log.id) attIdxById.set(log.id, this.db.attendanceLogs.length);
             this.db.attendanceLogs.push(log);
-            seenAtt.add(log.id);
-            seenAtt.add(sig);
+            seenAttSig.add(sig);
             attendanceRestored++;
           }
         }
       }
 
       if (Array.isArray(snapshot.examLogs)) {
-        const seenExam = new Set(this.db.examLogs.map((e) => e.id));
+        const examIdxById = new Map<string, number>();
+        this.db.examLogs.forEach((e, idx) => examIdxById.set(e.id, idx));
         for (const ex of snapshot.examLogs) {
-          if (!seenExam.has(ex.id)) {
+          if (!ex?.id) continue;
+          const existingIdx = examIdxById.get(ex.id);
+          if (existingIdx === undefined) {
+            examIdxById.set(ex.id, this.db.examLogs.length);
             this.db.examLogs.push(ex);
-            seenExam.add(ex.id);
             examRestored++;
+          } else {
+            this.db.examLogs[existingIdx] = { ...this.db.examLogs[existingIdx], ...ex };
           }
         }
       }
 
       if (Array.isArray(snapshot.teacherAbsences)) {
-        const seenTA = new Set(this.db.teacherAbsences.map((a) => a.id));
+        const taIdxById = new Map<string, number>();
+        this.db.teacherAbsences.forEach((a, idx) => taIdxById.set(a.id, idx));
         for (const ta of snapshot.teacherAbsences) {
-          if (!seenTA.has(ta.id)) {
+          if (!ta?.id) continue;
+          const existingIdx = taIdxById.get(ta.id);
+          if (existingIdx === undefined) {
+            taIdxById.set(ta.id, this.db.teacherAbsences.length);
             this.db.teacherAbsences.push(ta);
-            seenTA.add(ta.id);
+          } else {
+            this.db.teacherAbsences[existingIdx] = { ...this.db.teacherAbsences[existingIdx], ...ta };
           }
         }
       }
 
       if (Array.isArray(snapshot.pembinaanRecords)) {
-        const seenPb = new Set(this.db.pembinaanRecords.map((p) => p.id));
+        const pbIdxById = new Map<string, number>();
+        this.db.pembinaanRecords.forEach((p, idx) => pbIdxById.set(p.id, idx));
         for (const pb of snapshot.pembinaanRecords) {
-          if (!seenPb.has(pb.id)) {
+          if (!pb?.id) continue;
+          const existingIdx = pbIdxById.get(pb.id);
+          if (existingIdx === undefined) {
+            pbIdxById.set(pb.id, this.db.pembinaanRecords.length);
             this.db.pembinaanRecords.push(pb);
-            seenPb.add(pb.id);
             pembinaanRestored++;
+          } else {
+            this.db.pembinaanRecords[existingIdx] = { ...this.db.pembinaanRecords[existingIdx], ...pb };
           }
         }
       }
@@ -8233,6 +8284,10 @@ class PintarStore {
       students: this.db.students,
       teachers: this.getPublicTeachers('Semua', 'Semua'),
       rooms: this.db.rooms,
+      ruanganUjian: this.db.ruanganUjian || [],
+      examSchedules: this.db.examSchedules || [],
+      examLogs: this.db.examLogs || [],
+      teacherAbsences: this.db.teacherAbsences || [],
       schedules: this.db.schedules,
       attendanceLogs: this.db.attendanceLogs,
       pembinaanRecords: this.db.pembinaanRecords,
