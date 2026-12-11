@@ -54,6 +54,7 @@ import { UjianModule } from './components/UjianModule';
 import { WaliKelasModule } from './components/WaliKelasModule';
 import type {
   DashboardStats,
+  ExamScheduleItem,
   Gender,
   PembinaanJalur,
   PresensiType,
@@ -118,6 +119,7 @@ interface BootstrapPayload {
   options: ReportOptions;
   stats: DashboardStats;
   counts: SystemCounts;
+  examSchedules?: ExamScheduleItem[];
 }
 
 interface ToastItem {
@@ -1257,6 +1259,9 @@ export default function App() {
               teachers={bootstrap?.teachers || []}
               ruanganUjian={bootstrap?.options.ruanganUjian || []}
               kelasList={bootstrap?.options.akademik.kelas || []}
+              options={bootstrap?.options || null}
+              examSchedules={bootstrap?.examSchedules || []}
+              onDataUpdated={loadBootstrap}
               notify={notify}
             />
           )}
@@ -1339,6 +1344,9 @@ export default function App() {
               ruanganUjian={bootstrap?.options.ruanganUjian || []}
               kelasList={bootstrap?.options.akademik.kelas || []}
               rooms={bootstrap?.rooms || []}
+              options={bootstrap?.options || null}
+              examSchedules={bootstrap?.examSchedules || []}
+              onOpenUjian={() => setActiveModule('ujian')}
               onDataUpdated={loadBootstrap}
               onExplicitReset={handleExplicitReset}
               onAdminLogin={(t) => {

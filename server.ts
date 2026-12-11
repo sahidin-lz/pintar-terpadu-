@@ -27,7 +27,8 @@ function registerApiRoutes() {
     const quota = store.getQuotaMetrics();
     const counts = store.getSystemCounts();
     const rooms = store.getAllRooms();
-    res.json({ teachers, options, stats, quota, counts, rooms });
+    const examSchedules = store.getExamSchedules();
+    res.json({ teachers, options, stats, quota, counts, rooms, examSchedules });
   });
 
   // AUTH & ACCOUNT MANAGEMENT (GURU, WALI KELAS, MUSYRIF, MUSYRIFAH, ADMIN SIM)
@@ -461,7 +462,11 @@ function registerApiRoutes() {
   });
 
   app.post('/api/import/ruangan-ujian', (req, res) => {
-    const { namaRuang } = req.body;
+    const { namaRuang, ruanganList } = req.body || {};
+    if (Array.isArray(ruanganList) && ruanganList.length > 0) {
+      const list = store.addRuanganUjianBulk(ruanganList.map((x: unknown) => String(x || '')));
+      return res.json({ ruanganUjian: list });
+    }
     if (!namaRuang) return res.status(400).json({ error: 'Nama ruangan ujian wajib diisi.' });
     const list = store.addRuanganUjian(String(namaRuang));
     res.json({ ruanganUjian: list });
@@ -777,6 +782,69 @@ function registerApiRoutes() {
     const tanggal = String(req.query.tanggal || '');
     const gender = String(req.query.gender || 'Putri') as Gender;
     res.json(store.getUjianRiwayatDanSusulan(tanggal, gender));
+  });
+
+  app.get('/api/ujian/jadwal', (req, res) => {
+    const tanggal = req.query.tanggal ? String(req.query.tanggal) : undefined;
+    const genderRaw = req.query.gender ? String(req.query.gender) : 'Semua';
+    const gender = (genderRaw === 'Putra' || genderRaw === 'Putri' ? genderRaw : 'Semua') as Gender | 'Semua';
+    res.json({
+      examSchedules: store.getExamSchedules({ tanggal, gender }),
+      ruanganUjian: store.getOptionsLaporan().ruanganUjian,
+    });
+  });
+
+  app.post('/api/ujian/jadwal', (req, res) => {
+    const body = req.body || {};
+    if (!body.tanggal || !body.ruangan || !body.kelas || !body.mapel || !body.pengawas1) {
+      return res.status(400).json({
+        error: 'Tanggal, Ruangan, Kelas, Mata Pelajaran, dan Pengawas 1 wajib diisi.',
+      });
+    }
+    const result = store.saveExamSchedule({
+      id: body.id ? String(body.id) : undefined,
+      tanggal: String(body.tanggal),
+      jam: String(body.jam || '07:30 - 09:00'),
+      sesi: body.sesi ? String(body.sesi) : undefined,
+      jenisUjian: String(body.jenisUjian || 'ASTS GANJIL'),
+      gender: body.gender === 'Putra' ? 'Putra' : 'Putri',
+      ruangan: String(body.ruangan),
+      kelas: String(body.kelas),
+      mapel: String(body.mapel),
+      pengawas1: String(body.pengawas1),
+      pengawas2: body.pengawas2 ? String(body.pengawas2) : '',
+      catatan: body.catatan ? String(body.catatan) : '',
+    });
+    res.json(result);
+  });
+
+  app.put('/api/ujian/jadwal/:id', (req, res) => {
+    const body = req.body || {};
+    if (!body.tanggal || !body.ruangan || !body.kelas || !body.mapel || !body.pengawas1) {
+      return res.status(400).json({
+        error: 'Tanggal, Ruangan, Kelas, Mata Pelajaran, dan Pengawas 1 wajib diisi.',
+      });
+    }
+    const result = store.saveExamSchedule({
+      id: String(req.params.id),
+      tanggal: String(body.tanggal),
+      jam: String(body.jam || '07:30 - 09:00'),
+      sesi: body.sesi ? String(body.sesi) : undefined,
+      jenisUjian: String(body.jenisUjian || 'ASTS GANJIL'),
+      gender: body.gender === 'Putra' ? 'Putra' : 'Putri',
+      ruangan: String(body.ruangan),
+      kelas: String(body.kelas),
+      mapel: String(body.mapel),
+      pengawas1: String(body.pengawas1),
+      pengawas2: body.pengawas2 ? String(body.pengawas2) : '',
+      catatan: body.catatan ? String(body.catatan) : '',
+    });
+    res.json(result);
+  });
+
+  app.delete('/api/ujian/jadwal/:id', (req, res) => {
+    const result = store.deleteExamSchedule(String(req.params.id || ''));
+    res.json(result);
   });
 
   // PIKET & INVAL

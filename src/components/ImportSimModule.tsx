@@ -27,7 +27,17 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type { RoomMapping, ScheduleItem, Student, SystemCounts, TeacherPublic, UserRole } from '../types';
+import type {
+  ExamScheduleItem,
+  ReportOptions,
+  RoomMapping,
+  ScheduleItem,
+  Student,
+  SystemCounts,
+  TeacherPublic,
+  UserRole,
+} from '../types';
+import { AdminUjianPanel } from './AdminUjianPanel';
 import {
   parseDatabaseExcelBuffer,
   parseDatabaseWorkbookFromSpec,
@@ -56,6 +66,7 @@ const IMPORT_TABS: readonly AdminTab[] = [
   'excel_upload',
   'pegawai_amanah',
   'kelola',
+  'ujian_admin',
 ];
 
 interface ImportSimModuleProps {
@@ -65,13 +76,16 @@ interface ImportSimModuleProps {
   ruanganUjian: string[];
   kelasList?: string[];
   rooms?: RoomMapping[];
+  options?: ReportOptions | null;
+  examSchedules?: ExamScheduleItem[];
+  onOpenUjian?: () => void;
   onDataUpdated: () => void;
   onExplicitReset?: () => void;
   onAdminLogin?: (teacher: TeacherPublic) => void;
   notify: (msg: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-type AdminTab = 'excel_upload' | 'pegawai_amanah' | 'kelola';
+type AdminTab = 'excel_upload' | 'pegawai_amanah' | 'kelola' | 'ujian_admin';
 
 const AMANAH_ROLES: UserRole[] = [
   'Guru',
@@ -113,6 +127,9 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
   ruanganUjian,
   kelasList = [],
   rooms = [],
+  options = null,
+  examSchedules = [],
+  onOpenUjian,
   onDataUpdated,
   onExplicitReset,
   onAdminLogin,
@@ -1525,6 +1542,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
       if (res.ok) {
         setEditingRuangOldName(null);
         setNewRuang('');
+        emitDataMutated();
         onDataUpdated();
         loadWorkbookSpec();
         notify('Nama ruangan ujian berhasil diperbarui.', 'success');
@@ -1538,9 +1556,10 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
     });
     if (res.ok) {
       setNewRuang('');
+      emitDataMutated();
       onDataUpdated();
       loadWorkbookSpec();
-      notify('Ruang ujian ditambahkan.', 'success');
+      notify('Ruang ujian ditambahkan & terhubung ke Menu Ujian.', 'success');
     }
   };
 
@@ -1553,6 +1572,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
         setEditingRuangOldName(null);
         setNewRuang('');
       }
+      emitDataMutated();
       onDataUpdated();
       loadWorkbookSpec();
       notify(`Ruangan ujian ${namaRuang} dihapus.`, 'info');
@@ -2953,6 +2973,17 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
               }`}
             >
               3. Input Siswa, Jadwal &amp; Ruang
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('ujian_admin')}
+              className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap truncate ${
+                activeTab === 'ujian_admin'
+                  ? 'bg-emerald-700 text-white shadow-sm'
+                  : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+              }`}
+            >
+              4. Ruangan &amp; Jadwal Ujian ({ruanganUjian.length} / {examSchedules.length})
             </button>
           </div>
           <p className="text-xs text-slate-500">
@@ -4445,7 +4476,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
               </div>
             </div>
           </div>
-        ) : (
+        ) : activeTab === 'kelola' ? (
           <div className="space-y-6">
             {/* Direct Input & Edit Santri (Putra/Putri) & Jadwal (Guru Akademik & Al-Qur'an) */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-start">
@@ -5289,6 +5320,17 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
               </div>
             </div>
           </div>
+        ) : (
+          <AdminUjianPanel
+            teachers={teachers}
+            ruanganUjian={ruanganUjian}
+            kelasList={kelasList}
+            options={options}
+            examSchedules={examSchedules}
+            onDataUpdated={onDataUpdated}
+            onOpenUjian={onOpenUjian}
+            notify={notify}
+          />
         )}
       </div>
     </div>

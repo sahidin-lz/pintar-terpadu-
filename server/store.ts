@@ -12,6 +12,7 @@ import type {
   DashboardStats,
   DivisiStatCard,
   ExamLog,
+  ExamScheduleItem,
   Gender,
   IbadahChecklist,
   LabkomBooking,
@@ -69,6 +70,7 @@ export interface DatabaseSchema {
   teachers: TeacherRecord[];
   rooms: RoomMapping[];
   ruanganUjian: string[];
+  examSchedules?: ExamScheduleItem[];
   schedules: ScheduleItem[];
   attendanceLogs: AttendanceLog[];
   examLogs: ExamLog[];
@@ -475,6 +477,7 @@ function createInitialDatabase(): DatabaseSchema {
     teachers: [createSuperAdminRecord(), createRikaAdminRecord()],
     rooms: [],
     ruanganUjian: [],
+    examSchedules: [],
     schedules: [],
     attendanceLogs: [],
     examLogs: [],
@@ -603,6 +606,7 @@ class PintarStore {
       students: Array.isArray(parsed.students) ? parsed.students : [],
       rooms: Array.isArray(parsed.rooms) ? parsed.rooms : [],
       ruanganUjian: Array.isArray(parsed.ruanganUjian) ? parsed.ruanganUjian : [],
+      examSchedules: Array.isArray(parsed.examSchedules) ? parsed.examSchedules : [],
       schedules: Array.isArray(parsed.schedules) ? parsed.schedules : [],
       attendanceLogs: Array.isArray(parsed.attendanceLogs) ? parsed.attendanceLogs : [],
       examLogs: Array.isArray(parsed.examLogs) ? parsed.examLogs : [],
@@ -2913,8 +2917,24 @@ class PintarStore {
 
   public addRuanganUjian(namaRuang: string): string[] {
     const clean = namaRuang.trim().toUpperCase();
-    if (clean && !this.db.ruanganUjian.includes(clean)) {
+    if (clean && !this.db.ruanganUjian.some((r) => r.trim().toUpperCase() === clean)) {
       this.db.ruanganUjian.push(clean);
+      this.batchedWrites++;
+      this.persist();
+    }
+    return this.db.ruanganUjian;
+  }
+
+  public addRuanganUjianBulk(listRuang: string[]): string[] {
+    let changed = false;
+    for (const raw of listRuang) {
+      const clean = String(raw || '').trim().toUpperCase();
+      if (clean && !this.db.ruanganUjian.some((r) => r.trim().toUpperCase() === clean)) {
+        this.db.ruanganUjian.push(clean);
+        changed = true;
+      }
+    }
+    if (changed) {
       this.batchedWrites++;
       this.persist();
     }
@@ -2928,6 +2948,11 @@ class PintarStore {
     const idx = this.db.ruanganUjian.findIndex((r) => r.trim().toUpperCase() === cleanOld);
     if (idx >= 0) {
       this.db.ruanganUjian[idx] = cleanNew;
+      if (Array.isArray(this.db.examSchedules)) {
+        this.db.examSchedules = this.db.examSchedules.map((sc) =>
+          sc.ruangan.trim().toUpperCase() === cleanOld ? { ...sc, ruangan: cleanNew } : sc,
+        );
+      }
       this.batchedWrites++;
       this.persist();
     }
@@ -2940,6 +2965,78 @@ class PintarStore {
     this.batchedWrites++;
     this.persist();
     return this.db.ruanganUjian;
+  }
+
+  public getExamSchedules(filter?: { tanggal?: string; gender?: Gender | 'Semua' }): ExamScheduleItem[] {
+    const list = Array.isArray(this.db.examSchedules) ? [...this.db.examSchedules] : [];
+    return list
+      .filter((item) => {
+        if (filter?.tanggal && filter.tanggal !== 'ALL' && item.tanggal !== filter.tanggal) return false;
+        if (filter?.gender && filter.gender !== 'Semua' && item.gender !== filter.gender) return false;
+        return true;
+      })
+      .sort(
+        (a, b) =>
+          a.tanggal.localeCompare(b.tanggal) ||
+          (a.jam || '').localeCompare(b.jam || '') ||
+          a.ruangan.localeCompare(b.ruangan, 'id', { numeric: true }),
+      );
+  }
+
+  public saveExamSchedule(
+    payload: Omit<ExamScheduleItem, 'id'> & { id?: string },
+  ): { item: ExamScheduleItem; examSchedules: ExamScheduleItem[]; ruanganUjian: string[] } {
+    if (!Array.isArray(this.db.examSchedules)) {
+      this.db.examSchedules = [];
+    }
+    const cleanRuang = String(payload.ruangan || '').trim().toUpperCase();
+    if (cleanRuang && !this.db.ruanganUjian.some((r) => r.trim().toUpperCase() === cleanRuang)) {
+      this.db.ruanganUjian.push(cleanRuang);
+    }
+
+    const normalized: ExamScheduleItem = {
+      id: payload.id && payload.id.trim() ? payload.id.trim() : `EXSC_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      tanggal: String(payload.tanggal || '').trim(),
+      jam: String(payload.jam || '07:30 - 09:00').trim(),
+      sesi: payload.sesi ? String(payload.sesi).trim() : undefined,
+      jenisUjian: String(payload.jenisUjian || 'ASTS GANJIL').trim().toUpperCase(),
+      gender: payload.gender === 'Putra' ? 'Putra' : 'Putri',
+      ruangan: cleanRuang,
+      kelas: String(payload.kelas || '').trim().toUpperCase(),
+      mapel: String(payload.mapel || '').trim().toUpperCase(),
+      pengawas1: String(payload.pengawas1 || '').trim(),
+      pengawas2: payload.pengawas2 ? String(payload.pengawas2).trim() : '',
+      catatan: payload.catatan ? String(payload.catatan).trim() : '',
+    };
+
+    const existingIdx = this.db.examSchedules.findIndex((x) => x.id === normalized.id);
+    if (existingIdx >= 0) {
+      this.db.examSchedules[existingIdx] = normalized;
+    } else {
+      this.db.examSchedules.push(normalized);
+    }
+    this.batchedWrites++;
+    this.persist();
+    return {
+      item: normalized,
+      examSchedules: this.getExamSchedules(),
+      ruanganUjian: this.db.ruanganUjian,
+    };
+  }
+
+  public deleteExamSchedule(id: string): { deleted: boolean; examSchedules: ExamScheduleItem[] } {
+    if (!Array.isArray(this.db.examSchedules)) {
+      this.db.examSchedules = [];
+      return { deleted: false, examSchedules: [] };
+    }
+    const before = this.db.examSchedules.length;
+    this.db.examSchedules = this.db.examSchedules.filter((x) => x.id !== id);
+    const deleted = this.db.examSchedules.length !== before;
+    if (deleted) {
+      this.batchedWrites++;
+      this.persist();
+    }
+    return { deleted, examSchedules: this.getExamSchedules() };
   }
 
   public reconcileDatabaseRelations(_defaultPin = '1234') {
@@ -4182,6 +4279,7 @@ class PintarStore {
       })),
       rooms: this.db.rooms,
       ruanganUjian: this.db.ruanganUjian,
+      examSchedules: this.db.examSchedules || [],
       schedules: this.db.schedules,
       attendanceLogs: this.db.attendanceLogs,
       examLogs: this.db.examLogs,
@@ -4203,6 +4301,7 @@ class PintarStore {
       teachers: TeacherPublic[];
       rooms: RoomMapping[];
       ruanganUjian: string[];
+      examSchedules: ExamScheduleItem[];
       schedules: ScheduleItem[];
       attendanceLogs: AttendanceLog[];
       examLogs: ExamLog[];
@@ -4254,6 +4353,7 @@ class PintarStore {
       }
       if (Array.isArray(snapshot.rooms)) this.db.rooms = snapshot.rooms;
       if (Array.isArray(snapshot.ruanganUjian)) this.db.ruanganUjian = snapshot.ruanganUjian;
+      if (Array.isArray(snapshot.examSchedules)) this.db.examSchedules = snapshot.examSchedules;
       if (Array.isArray(snapshot.schedules)) {
         this.db.schedules = snapshot.schedules;
         schedulesRestored = snapshot.schedules.length;
@@ -4388,6 +4488,17 @@ class PintarStore {
           const clean = String(r || '').trim().toUpperCase();
           if (clean && !this.db.ruanganUjian.includes(clean)) {
             this.db.ruanganUjian.push(clean);
+          }
+        }
+      }
+
+      if (Array.isArray(snapshot.examSchedules)) {
+        if (!Array.isArray(this.db.examSchedules)) this.db.examSchedules = [];
+        const seenExSc = new Set(this.db.examSchedules.map((x) => x.id));
+        for (const sc of snapshot.examSchedules) {
+          if (sc?.id && !seenExSc.has(sc.id)) {
+            this.db.examSchedules.push(sc);
+            seenExSc.add(sc.id);
           }
         }
       }

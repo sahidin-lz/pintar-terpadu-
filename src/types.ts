@@ -181,6 +181,21 @@ export interface ExamLog {
   gender: Gender;
 }
 
+export interface ExamScheduleItem {
+  id: string;
+  tanggal: string;
+  jam: string;
+  sesi?: string;
+  jenisUjian: string;
+  gender: Gender;
+  ruangan: string;
+  kelas: string;
+  mapel: string;
+  pengawas1: string;
+  pengawas2?: string;
+  catatan?: string;
+}
+
 export interface TeacherAbsenceLog {
   id: string;
   timestamp: string;
@@ -565,6 +580,7 @@ export interface BootstrapPayload {
   options: ReportOptions;
   stats: DashboardStats;
   counts: SystemCounts;
+  examSchedules?: ExamScheduleItem[];
 }
 
 export type SemesterType = 'Ganjil' | 'Genap';

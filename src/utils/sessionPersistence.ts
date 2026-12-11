@@ -310,6 +310,7 @@ export function buildInstantBootstrapFromMirror(): InstantBootstrapPayload | nul
     const rooms = (Array.isArray(snap.rooms) ? snap.rooms : []) as RoomMapping[];
     const schedules = (Array.isArray(snap.schedules) ? snap.schedules : []) as ScheduleItem[];
     const ruanganUjian = (Array.isArray(snap.ruanganUjian) ? snap.ruanganUjian : []) as string[];
+    const examSchedules = (Array.isArray(snap.examSchedules) ? snap.examSchedules : []) as BootstrapPayload['examSchedules'];
     const attendanceLogs = Array.isArray(snap.attendanceLogs) ? snap.attendanceLogs : [];
     const examLogs = Array.isArray(snap.examLogs) ? snap.examLogs : [];
     const pembinaanRecords = Array.isArray(snap.pembinaanRecords) ? snap.pembinaanRecords : [];
@@ -353,6 +354,7 @@ export function buildInstantBootstrapFromMirror(): InstantBootstrapPayload | nul
       },
       rooms,
       teachers,
+      examSchedules,
       stats: {
         hari: emptyStats(),
         bulan: emptyStats(),
