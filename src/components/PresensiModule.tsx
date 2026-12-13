@@ -33,6 +33,7 @@ import {
   cleanGuruDisplayName,
   emitDataMutated,
   ensureServerHydratedFromMirror,
+  getLocalMirrorSnapshot,
   isAdminSuperName,
   loadScopedState,
   loadSubTab,
@@ -251,6 +252,15 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
     };
   }, [jenis, gender, hari, loggedInUser, targetRefreshTick]);
 
+  // Refresh teachers, schedule targets, and roster automatically whenever Firebase restores data
+  useEffect(() => {
+    const handleRestored = () => {
+      setTargetRefreshTick((n) => n + 1);
+    };
+    window.addEventListener('pintar:data-restored', handleRestored);
+    return () => window.removeEventListener('pintar:data-restored', handleRestored);
+  }, []);
+
   // Load target rooms / classes whenever guru, jenis, gender, tanggal, or targetRefreshTick changes
   useEffect(() => {
     if (!isValidGuruName(namaGuru) || !tanggal) {
@@ -382,8 +392,18 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
       try {
         let res = await fetch(url);
         let data = res.ok ? await res.json() : {};
-        if (!Array.isArray(data.siswa) || data.siswa.length === 0) {
-          const restored = await ensureServerHydratedFromMirror();
+        const mirrorSnap = getLocalMirrorSnapshot();
+        const mirrorHasLogsForTarget =
+          !data.isEdit &&
+          Array.isArray(mirrorSnap?.attendanceLogs) &&
+          (mirrorSnap.attendanceLogs as Array<{ tanggal?: string; kelas?: string; gender?: string }>).some(
+            (l) =>
+              String(l.tanggal || '').trim() === tanggal &&
+              (!l.gender || l.gender === gender) &&
+              matchGroupClient(String(l.kelas || ''), targetGrup),
+          );
+        if (!Array.isArray(data.siswa) || data.siswa.length === 0 || mirrorHasLogsForTarget) {
+          const restored = await ensureServerHydratedFromMirror(true, 'merge');
           if (restored) {
             res = await fetch(url);
             data = res.ok ? await res.json() : {};

@@ -13,6 +13,7 @@ import {
 } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
@@ -187,8 +188,32 @@ function clampStr(val: unknown, maxLength: number, fallback = ''): string {
   return res.slice(0, maxLength);
 }
 
+function getLocalTodayDateStr(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function normalizeHariLabel(val: unknown): string {
+  const s = String(val ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/['`’]/g, '');
+  if (!s) return 'SENIN';
+  if (s.includes('MINGGU') || s.includes('AHAD')) return 'MINGGU';
+  if (s.includes('SENIN') || s.includes('SENEN')) return 'SENIN';
+  if (s.includes('SELASA')) return 'SELASA';
+  if (s.includes('RABU') || s.includes('RABO')) return 'RABU';
+  if (s.includes('KAMIS') || s.includes('KEMIS')) return 'KAMIS';
+  if (s.includes('JUMAT')) return 'JUMAT';
+  if (s.includes('SABTU') || s.includes('SAPTU')) return 'SABTU';
+  return s.length >= 4 ? s.slice(0, 24) : 'SENIN';
+}
+
 function clampDateStr(val: unknown): string {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getLocalTodayDateStr();
   const raw = String(val ?? '').trim();
   const isoMatch = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (isoMatch) {
@@ -711,8 +736,7 @@ export async function pushSnapshotToFirestore(
         const existingMeta = existingSchedules.get(schId);
         if (existingMeta?.authorId && existingMeta.authorId !== authorId) continue;
         const kategori = sch.kategori === 'Al-Quran' ? 'Al-Quran' : 'Akademik';
-        const rawHari = clampStr(sch.hari, 24, 'SENIN');
-        const hari = rawHari.length >= 4 ? rawHari : 'SENIN';
+        const hari = normalizeHariLabel(sch.hari);
         batch.set(doc(db, 'schedules', schId), {
           id: schId,
           guru: clampStr(sch.guru, 120, 'GURU'),
@@ -845,7 +869,12 @@ export async function pushSnapshotToFirestore(
     const existingExamLogs = await fetchExistingDocMetaMap('exam_logs', authorId, isBootstrappedAdmin);
     const activeExamLogIds = new Set<string>();
     const seenExLogIds = new Set<string>();
-    const recentExamLogs = examLogs.slice(-2000).filter((ex) => {
+    const sortedExamLogs = [...examLogs].sort(
+      (a, b) =>
+        String(a.tanggal || '').localeCompare(String(b.tanggal || '')) ||
+        String(a.timestamp || '').localeCompare(String(b.timestamp || '')),
+    );
+    const recentExamLogs = sortedExamLogs.slice(-4000).filter((ex) => {
       const exId = sanitizeDocId(ex.id, 'EXLOG');
       if (seenExLogIds.has(exId)) return false;
       seenExLogIds.add(exId);
@@ -951,7 +980,12 @@ export async function pushSnapshotToFirestore(
   if (confirmedFirestoreStudentIds.size > 0 && attendanceLogs.length > 0) {
     const existingLogs = await fetchExistingDocMetaMap('attendance_logs', authorId, isBootstrappedAdmin);
     const seenLogIds = new Set<string>();
-    const recentLogs = attendanceLogs.slice(-2000).filter((log) => {
+    const sortedLogs = [...attendanceLogs].sort(
+      (a, b) =>
+        String(a.tanggal || '').localeCompare(String(b.tanggal || '')) ||
+        String(a.timestamp || '').localeCompare(String(b.timestamp || '')),
+    );
+    const recentLogs = sortedLogs.slice(-4000).filter((log) => {
       const logId = sanitizeDocId(log.id, 'ATT');
       if (seenLogIds.has(logId)) return false;
       seenLogIds.add(logId);
@@ -1021,7 +1055,12 @@ export async function pushSnapshotToFirestore(
   if (confirmedFirestoreStudentIds.size > 0 && pembinaanRecords.length > 0) {
     const existingRecords = await fetchExistingDocMetaMap('pembinaan_records', authorId, isBootstrappedAdmin);
     const seenRecIds = new Set<string>();
-    const recentRecords = pembinaanRecords.slice(-2000).filter((rec) => {
+    const sortedRecords = [...pembinaanRecords].sort(
+      (a, b) =>
+        String(a.tanggal || '').localeCompare(String(b.tanggal || '')) ||
+        String(a.timestamp || '').localeCompare(String(b.timestamp || '')),
+    );
+    const recentRecords = sortedRecords.slice(-4000).filter((rec) => {
       const recId = sanitizeDocId(rec.id, 'PMB');
       if (seenRecIds.has(recId)) return false;
       seenRecIds.add(recId);
@@ -1223,7 +1262,12 @@ export async function syncExamDataToFirestore(
     const existingExamLogs = await fetchExistingDocMetaMap('exam_logs', authorId, isBootstrappedAdmin);
     const activeExamLogIds = new Set<string>();
     const seenExLogIds = new Set<string>();
-    const recentExamLogs = payload.examLogs.slice(-2000).filter((ex) => {
+    const sortedExamLogs = [...payload.examLogs].sort(
+      (a, b) =>
+        String(a.tanggal || '').localeCompare(String(b.tanggal || '')) ||
+        String(a.timestamp || '').localeCompare(String(b.timestamp || '')),
+    );
+    const recentExamLogs = sortedExamLogs.slice(-4000).filter((ex) => {
       const exId = sanitizeDocId(ex.id, 'EXLOG');
       if (seenExLogIds.has(exId)) return false;
       seenExLogIds.add(exId);
@@ -1278,6 +1322,38 @@ export async function syncExamDataToFirestore(
   }
 
   return { examRoomsSynced, examSchedulesSynced, examLogsSynced };
+}
+
+/**
+ * Deletes a single exam schedule document from Firestore without pruning other schedules
+ * (safe against cold serverless containers that might hold partial schedules).
+ */
+export async function deleteExamScheduleFromFirestore(scheduleId: string): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !scheduleId) return;
+  try {
+    await ensureBootstrappedAdminDoc(currentUser);
+    const scId = sanitizeDocId(scheduleId, 'EXSC');
+    await deleteDoc(doc(db, 'exam_schedules', scId));
+  } catch (error) {
+    console.warn('Gagal menghapus jadwal ujian di Firestore:', error);
+  }
+}
+
+/**
+ * Deletes a single exam room document from Firestore without pruning other rooms.
+ */
+export async function deleteExamRoomFromFirestore(namaRuang: string): Promise<void> {
+  const currentUser = auth.currentUser;
+  const clean = String(namaRuang || '').trim().toUpperCase();
+  if (!currentUser || !clean) return;
+  try {
+    await ensureBootstrappedAdminDoc(currentUser);
+    const roomDocId = sanitizeDocId(`EXR_${clean}`, 'EXR');
+    await deleteDoc(doc(db, 'exam_rooms', roomDocId));
+  } catch (error) {
+    console.warn('Gagal menghapus ruangan ujian di Firestore:', error);
+  }
 }
 
 /**
@@ -1373,7 +1449,7 @@ export async function pullSnapshotFromFirestore(): Promise<PulledCloudSnapshot> 
       schedules.push({
         id: String(data.id || d.id),
         guru: String(data.guru || ''),
-        hari: String(data.hari || 'SENIN'),
+        hari: normalizeHariLabel(data.hari),
         kelas: String(data.kelas || ''),
         mapel: String(data.mapel || ''),
         jamKe: String(data.jamKe || '1-2'),
@@ -1390,7 +1466,7 @@ export async function pullSnapshotFromFirestore(): Promise<PulledCloudSnapshot> 
     const attSnap = await getDocs(buildCollectionQuery('attendance_logs'));
     attSnap.forEach((d) => {
       const data = d.data();
-      const tanggal = String(data.tanggal || new Date().toISOString().slice(0, 10));
+      const tanggal = clampDateStr(data.tanggal || getLocalTodayDateStr());
       const rawTipe = String(data.tipe || 'Belajar');
       const jenisPresensi: PresensiType =
         rawTipe === 'Asrama' || rawTipe === 'Al-Quran' ? rawTipe : 'Belajar';
@@ -1422,7 +1498,7 @@ export async function pullSnapshotFromFirestore(): Promise<PulledCloudSnapshot> 
     const pmbSnap = await getDocs(buildCollectionQuery('pembinaan_records'));
     pmbSnap.forEach((d) => {
       const data = d.data();
-      const tanggal = String(data.tanggal || new Date().toISOString().slice(0, 10));
+      const tanggal = clampDateStr(data.tanggal || getLocalTodayDateStr());
       const dayNum = Number(tanggal.slice(8, 10)) || 1;
       const pekanKe = Math.min(5, Math.max(1, Math.ceil(dayNum / 7)));
       const rawKat = String(data.kategori || 'Pembinaan Karakter');
@@ -1515,7 +1591,7 @@ export async function pullSnapshotFromFirestore(): Promise<PulledCloudSnapshot> 
     const exlSnap = await getDocs(buildCollectionQuery('exam_logs'));
     exlSnap.forEach((d) => {
       const data = d.data();
-      const tanggal = String(data.tanggal || new Date().toISOString().slice(0, 10));
+      const tanggal = clampDateStr(data.tanggal || getLocalTodayDateStr());
       const rawStatus = String(data.status || 'H');
       const status: AttendanceStatus = ['H', 'T', 'S', 'I', 'A'].includes(rawStatus)
         ? (rawStatus as AttendanceStatus)
@@ -1550,7 +1626,7 @@ export async function pullSnapshotFromFirestore(): Promise<PulledCloudSnapshot> 
     const validTAStatus = new Set(['Sakit', 'Izin', 'Dinas Luar', 'Tanpa Keterangan']);
     taSnap.forEach((d) => {
       const data = d.data();
-      const tanggal = String(data.tanggal || new Date().toISOString().slice(0, 10));
+      const tanggal = clampDateStr(data.tanggal || getLocalTodayDateStr());
       const rawStatus = String(data.status || 'Izin');
       const status = (validTAStatus.has(rawStatus) ? rawStatus : 'Izin') as TeacherAbsenceLog['status'];
       teacherAbsences.push({

@@ -223,10 +223,42 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
 
       const scheduleCount = countScheduleCells(data);
       const roomCount = (data?.putra?.asrama?.length || 0) + (data?.putri?.asrama?.length || 0);
+      const countFilledCells = (d: MonitoringData | null | undefined): number => {
+        if (!d?.putra || !d?.putri) return 0;
+        const allKbm = [
+          ...(d.putra.akademik?.kelas10 || []),
+          ...(d.putra.akademik?.kelas11 || []),
+          ...(d.putra.akademik?.kelas12 || []),
+          ...(d.putra.alquran?.kelas10 || []),
+          ...(d.putra.alquran?.kelas11 || []),
+          ...(d.putra.alquran?.kelas12 || []),
+          ...(d.putri.akademik?.kelas10 || []),
+          ...(d.putri.akademik?.kelas11 || []),
+          ...(d.putri.akademik?.kelas12 || []),
+          ...(d.putri.alquran?.kelas10 || []),
+          ...(d.putri.alquran?.kelas11 || []),
+          ...(d.putri.alquran?.kelas12 || []),
+        ];
+        const allAsrama = [...(d.putra.asrama || []), ...(d.putri.asrama || [])];
+        return (
+          allKbm.filter((c) => c.status === 'HADIR').length +
+          allAsrama.filter((r) => r.status === 'HADIR').length
+        );
+      };
+      const filledCount = countFilledCells(data);
+      const mirrorSnap = getLocalMirrorSnapshot();
+      const mirrorLogsForDate = Array.isArray(mirrorSnap?.attendanceLogs)
+        ? (mirrorSnap.attendanceLogs as Array<{ tanggal?: string }>).filter(
+            (l) => String(l.tanggal || '').trim() === tgl,
+          ).length
+        : 0;
 
-      // Detect unhydrated Vercel serverless container (0 rooms OR 0 schedules when local mirror has data)
-      if ((roomCount === 0 || scheduleCount === 0) && localMirrorHasData()) {
-        const restored = await ensureServerHydratedFromMirror(true);
+      // Detect unhydrated Vercel serverless container (missing rooms, schedules, or date's attendance logs)
+      if (
+        ((roomCount === 0 || scheduleCount === 0) && localMirrorHasData()) ||
+        (filledCount === 0 && mirrorLogsForDate > 0)
+      ) {
+        const restored = await ensureServerHydratedFromMirror(true, 'merge');
         if (restored) {
           res = await fetch(`/api/monitoring?tanggal=${encodeURIComponent(tgl)}`);
           data = (await res.json()) as MonitoringData;

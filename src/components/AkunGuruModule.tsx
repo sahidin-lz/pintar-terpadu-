@@ -1606,7 +1606,7 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
                     {daysColumns.map((day) => {
                       const matchingCells = mySchedules.filter(
                         (s) =>
-                          s.hari.toUpperCase() === day &&
+                          String(s.hari || '').trim().toUpperCase() === day &&
                           s.jamKe.trim().toUpperCase() === slot.code.trim().toUpperCase(),
                       );
                       const isTargetEmptySelected =

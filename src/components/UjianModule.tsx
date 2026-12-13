@@ -380,7 +380,27 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
       const res = await fetch('/api/ujian/jadwal');
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data.examSchedules)) setLiveSchedules(data.examSchedules);
+        const serverSchedules: ExamScheduleItem[] = Array.isArray(data.examSchedules)
+          ? data.examSchedules
+          : [];
+        const mirrorSnap = getLocalMirrorSnapshot();
+        const mirrorSchedules: ExamScheduleItem[] = Array.isArray(mirrorSnap?.examSchedules)
+          ? (mirrorSnap.examSchedules as ExamScheduleItem[])
+          : [];
+        if (mirrorSchedules.length > serverSchedules.length) {
+          // Merge mirror schedules so a cold container never drops another day's schedules (e.g. Selasa)
+          const byId = new Map<string, ExamScheduleItem>();
+          mirrorSchedules.forEach((sc) => {
+            if (sc?.id) byId.set(sc.id, sc);
+          });
+          serverSchedules.forEach((sc) => {
+            if (sc?.id) byId.set(sc.id, sc);
+          });
+          setLiveSchedules(Array.from(byId.values()));
+          void ensureServerHydratedFromMirror(true, 'merge');
+        } else if (Array.isArray(data.examSchedules)) {
+          setLiveSchedules(serverSchedules);
+        }
         if (Array.isArray(data.ruanganUjian)) setLiveRuangan(data.ruanganUjian);
         if (Array.isArray(data.mapelList)) setLiveMapelAll(data.mapelList);
         if (data.mapelByWilayah) {
@@ -397,7 +417,9 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
           if (Array.isArray(boot.teachers)) setLiveTeachers(boot.teachers);
           if (Array.isArray(boot.options?.ruanganUjian)) setLiveRuangan(boot.options.ruanganUjian);
           if (Array.isArray(boot.options?.akademik?.mapel)) setLiveMapelAll(boot.options.akademik.mapel);
-          if (Array.isArray(boot.examSchedules)) setLiveSchedules(boot.examSchedules);
+          if (Array.isArray(boot.examSchedules) && boot.examSchedules.length > 0) {
+            setLiveSchedules((prev) => (boot.examSchedules.length >= prev.length ? boot.examSchedules : prev));
+          }
         }
       }
     } catch {
@@ -568,17 +590,44 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
           Putri: Number(data.countsByGender?.Putri || 0),
         };
 
-        // If server returned 0 Berita Acara (e.g. cold Vercel container or locked fetch environment)
-        // while browser localStorage mirror still holds saved examLogs, hydrate server and retry once.
-        if (allowMirrorRetry && nextCounts.Putra === 0 && nextCounts.Putri === 0) {
+        // Check if browser mirror holds examLogs for dates or BA sessions missing on this Vercel container
+        // (e.g. container only has Senin while mirror also has Selasa).
+        if (allowMirrorRetry) {
           const mirrorSnap = getLocalMirrorSnapshot();
-          const mirrorExamLogs = Array.isArray(mirrorSnap?.examLogs) ? mirrorSnap.examLogs : [];
+          const mirrorExamLogs = Array.isArray(mirrorSnap?.examLogs)
+            ? (mirrorSnap.examLogs as Array<{ tanggal?: string; gender?: string; ruangan?: string; mapel?: string }>)
+            : [];
           if (mirrorExamLogs.length > 0) {
-            const hydrated = await ensureServerHydratedFromMirror(true, 'merge');
-            if (hydrated) {
-              setLoadingRiwayat(false);
-              await loadRiwayatDanSusulan(overrideDate, false);
-              return;
+            const serverDates = new Set<string>(
+              Array.isArray(data.availableDates) ? data.availableDates.map(String) : [],
+            );
+            const mirrorDates = new Set<string>(
+              mirrorExamLogs.map((l) => String(l.tanggal || '').trim()).filter(Boolean),
+            );
+            const missingAnyDate = Array.from(mirrorDates).some((d) => !serverDates.has(d));
+            const missingTargetDate =
+              Boolean(targetDate) &&
+              nextRiwayat.length === 0 &&
+              mirrorExamLogs.some((l) => String(l.tanggal || '').trim() === targetDate);
+            const mirrorSessionKeys = new Set(
+              mirrorExamLogs.map(
+                (l) =>
+                  `${l.gender || ''}|${String(l.tanggal || '').trim()}|${String(l.ruangan || '').trim().toUpperCase()}|${String(l.mapel || '').trim().toUpperCase()}`,
+              ),
+            );
+            const serverTotalSessions = nextCounts.Putra + nextCounts.Putri;
+            const shouldHydrate =
+              (nextCounts.Putra === 0 && nextCounts.Putri === 0) ||
+              missingAnyDate ||
+              missingTargetDate ||
+              mirrorSessionKeys.size > serverTotalSessions;
+            if (shouldHydrate) {
+              const hydrated = await ensureServerHydratedFromMirror(true, 'merge');
+              if (hydrated) {
+                setLoadingRiwayat(false);
+                await loadRiwayatDanSusulan(overrideDate, false);
+                return;
+              }
             }
           }
         }

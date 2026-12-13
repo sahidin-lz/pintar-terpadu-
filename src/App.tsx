@@ -594,7 +594,22 @@ export default function App() {
           Math.max(cloudData.pembinaanRecords.length, mergedCount('pembinaanRecords')) >
             (serverCounts?.pembinaanRecords || 0);
 
-        if ((cloudTotal > 0 || Boolean(mergedWithMirror)) && (!serverHasData || cloudOrMirrorHasMoreData)) {
+        // Always merge Cloud + local mirror into the active server container when any data exists.
+        // Comparing raw array lengths alone can miss Tuesday/date-specific or edited records when counts match!
+        const hasMergePayload =
+          cloudTotal > 0 ||
+          Boolean(
+            mergedWithMirror &&
+              (mergedCount('students') > 0 ||
+                mergedCount('schedules') > 0 ||
+                mergedCount('examSchedules') > 0 ||
+                mergedCount('examLogs') > 0 ||
+                mergedCount('attendanceLogs') > 0 ||
+                mergedCount('pembinaanRecords') > 0 ||
+                mergedCount('teacherAbsences') > 0),
+          );
+
+        if (hasMergePayload && (!serverHasData || cloudTotal > 0 || cloudOrMirrorHasMoreData)) {
           suppressCloudPushUntilRef.current = Date.now() + 4000;
           const restoreRes = await fetch('/api/system/restore-snapshot', {
             method: 'POST',

@@ -1499,7 +1499,9 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                   <div className="flex flex-wrap gap-1.5">
                     {HARI_CONFIG.map((cfg) => {
                       const active = selectedDayMatrix === cfg.hari;
-                      const countForDay = visibleSchedules.filter((s) => s.hari === cfg.hari).length;
+                      const countForDay = visibleSchedules.filter(
+                        (s) => String(s.hari || '').trim().toUpperCase() === cfg.hari,
+                      ).length;
                       const dayTheme = DAY_PILL_THEMES[cfg.hari] || DAY_PILL_THEMES.SENIN;
                       return (
                         <button

@@ -244,6 +244,33 @@ function normalizeDayName(raw?: string): string {
   return s;
 }
 
+function getWibTodayIso(): string {
+  return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function normalizeIsoDateStr(raw?: string): string {
+  const s = String(raw || '').trim();
+  const isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+  }
+  const slashMatch = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (slashMatch) {
+    return `${slashMatch[3]}-${slashMatch[2].padStart(2, '0')}-${slashMatch[1].padStart(2, '0')}`;
+  }
+  return getWibTodayIso();
+}
+
+function getDayNameFromDateStr(raw?: string): string {
+  const iso = normalizeIsoDateStr(raw);
+  const [y, m, d] = iso.split('-').map(Number);
+  if (Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d)) {
+    const utcDate = new Date(Date.UTC(y, m - 1, d));
+    return normalizeDayName(NAMA_HARI[utcDate.getUTCDay()]);
+  }
+  return normalizeDayName(NAMA_HARI[new Date(Date.now() + 7 * 3600 * 1000).getUTCDay()]);
+}
+
 function normGroupCode(raw?: string): string {
   const s = String(raw || '').trim().toUpperCase();
   if (!s || s === '-' || s === 'KOSONG') return '';
@@ -1358,7 +1385,8 @@ class PintarStore {
       rows = rows.filter((s) => normalizeStr(s.guru).includes(req) || req.includes(normalizeStr(s.guru)));
     }
     if (filters?.hari && filters.hari !== 'SEMUA') {
-      rows = rows.filter((s) => normalizeStr(s.hari) === normalizeStr(filters.hari!));
+      const reqHari = normalizeDayName(filters.hari);
+      rows = rows.filter((s) => normalizeDayName(s.hari) === reqHari);
     }
     if (filters?.gender && filters.gender !== 'SEMUA') {
       rows = rows.filter((s) => s.gender === filters.gender);
@@ -4534,8 +4562,12 @@ class PintarStore {
       if (Array.isArray(snapshot.schedules)) {
         const schIdxById = new Map<string, number>();
         this.db.schedules.forEach((x, idx) => schIdxById.set(x.id, idx));
-        for (const sc of snapshot.schedules) {
-          if (!sc?.guru || !sc?.kelas) continue;
+        for (const rawSc of snapshot.schedules) {
+          if (!rawSc?.guru || !rawSc?.kelas) continue;
+          const sc: ScheduleItem = {
+            ...rawSc,
+            hari: normalizeDayName(rawSc.hari) || 'SENIN',
+          };
           const byId = sc.id ? schIdxById.get(sc.id) : undefined;
           if (byId !== undefined) {
             this.db.schedules[byId] = { ...this.db.schedules[byId], ...sc };
@@ -4543,7 +4575,7 @@ class PintarStore {
           }
           const exists = this.db.schedules.some(
             (x) =>
-              x.hari === sc.hari &&
+              normalizeDayName(x.hari) === sc.hari &&
               normalizeStr(x.guru) === normalizeStr(sc.guru) &&
               normalizeStr(x.kelas) === normalizeStr(sc.kelas) &&
               normalizeStr(x.mapel) === normalizeStr(sc.mapel) &&
@@ -5868,8 +5900,7 @@ class PintarStore {
   }
 
   public getGuruKosong(tanggal: string, jamStr: string, filterGender: string, filterJenjang: string) {
-    const dateObj = new Date(`${tanggal}T00:00:00`);
-    const hari = NAMA_HARI[dateObj.getDay()];
+    const hari = getDayNameFromDateStr(tanggal);
     const targetJams = jamStr
       .split(',')
       .map((x) => parseInt(x.trim(), 10))
@@ -5887,7 +5918,7 @@ class PintarStore {
       else if (kls.includes('11') || kls.includes('XI')) profile[g].jenjangs.add('11');
       else profile[g].jenjangs.add('12');
 
-      if (r.hari.toUpperCase() === hari) {
+      if (normalizeDayName(r.hari) === hari) {
         const parts = r.jamKe.split('-');
         const start = parseInt(parts[0], 10);
         const end = parts.length > 1 ? parseInt(parts[1], 10) : start;
@@ -5946,16 +5977,16 @@ class PintarStore {
   }
 
   public getMonitoringData(tanggal: string): MonitoringData {
-    const dateObj = new Date(`${tanggal}T00:00:00`);
-    const hariReq = normalizeDayName(NAMA_HARI[dateObj.getDay()]);
+    const normalizedTanggal = normalizeIsoDateStr(tanggal);
+    const hariReq = getDayNameFromDateStr(normalizedTanggal);
 
     const guruAbsenToday = this.db.teacherAbsences
-      .filter((a) => a.tanggal === tanggal)
+      .filter((a) => normalizeIsoDateStr(a.tanggal) === normalizedTanggal)
       .map((a) => a.namaGuru.trim().toUpperCase());
     const isGuruAbsen = (namaGuru: string) =>
       guruAbsenToday.some((ga) => matchTeacherName(ga, namaGuru));
 
-    const absenToday = this.db.attendanceLogs.filter((l) => l.tanggal === tanggal);
+    const absenToday = this.db.attendanceLogs.filter((l) => normalizeIsoDateStr(l.tanggal) === normalizedTanggal);
     const asramaLogsToday = absenToday.filter((l) => l.jenisPresensi === 'Asrama');
     const asramaStudentSetToday = new Set(asramaLogsToday.map((l) => normalizeStr(l.namaSiswa)));
 
@@ -6355,7 +6386,7 @@ class PintarStore {
       ).sort();
       let no = 1;
       for (const tgl of activeDates) {
-        const hari = NAMA_HARI[new Date(`${tgl}T00:00:00`).getDay()];
+        const hari = getDayNameFromDateStr(tgl);
         if (divisi === 'Asrama') {
           for (const r of this.db.rooms) {
             if (!matchW(r.gender)) continue;
@@ -6378,7 +6409,7 @@ class PintarStore {
           }
         } else {
           for (const j of this.db.schedules) {
-            if (!matchW(j.gender) || j.hari !== hari) continue;
+            if (!matchW(j.gender) || normalizeDayName(j.hari) !== hari) continue;
             const isQur = j.kategori === 'Al-Quran' || j.mapel.toUpperCase().includes('QUR');
             if ((divisi === 'Al-Quran' && !isQur) || (divisi === 'Akademik' && isQur)) continue;
             const filled = this.db.attendanceLogs.some(
@@ -6708,7 +6739,7 @@ class PintarStore {
   }
 
   public getAnalyticsTerpadu(tanggal?: string): AnalyticsTerpadu {
-    const targetDate = tanggal || new Date().toISOString().slice(0, 10);
+    const targetDate = tanggal ? normalizeIsoDateStr(tanggal) : getWibTodayIso();
     const mon = this.getMonitoringData(targetDate);
 
     const summarizeMon = (side: MonitoringData['putra']) => {
@@ -7256,7 +7287,7 @@ class PintarStore {
         kelas: rawKelas && rawKelas !== 'SEMUA' ? rawKelas : 'SEMUA KELAS',
         waliKelas: waliKelasLabel,
         totalSantri: studentsInScope.length,
-        tanggalCetak: new Date().toISOString().slice(0, 10),
+        tanggalCetak: getWibTodayIso(),
       },
       presensiSummary: {
         H: overallStat.H,
@@ -7611,7 +7642,7 @@ class PintarStore {
     }
 
     const sessions = Array.from(sessionMap.values()).sort((a, b) => b.tanggal.localeCompare(a.tanggal));
-    const todayDay = NAMA_HARI[new Date(`${tanggal}T00:00:00`).getDay()];
+    const todayDay = getDayNameFromDateStr(tanggal);
     const allMySchedules = this.db.schedules.filter((s) => matchTeacherName(s.guru, teacher.nama));
     const todaySchedules = allMySchedules
       .filter((s) => !isQuranScheduleItem(s) && normalizeDayName(s.hari) === todayDay)

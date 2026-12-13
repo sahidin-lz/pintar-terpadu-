@@ -18,7 +18,13 @@ import {
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { ExamScheduleItem, Gender, ReportOptions, TeacherPublic } from '../types';
-import { auth, syncExamDataToFirestore } from '../firebase';
+import {
+  auth,
+  deleteExamRoomFromFirestore,
+  deleteExamScheduleFromFirestore,
+  syncExamDataToFirestore,
+} from '../firebase';
+import { getTodayDateStr } from '../utils/exportHelpers';
 import { mergeAllMapelOptions } from '../utils/mapelCatalog';
 import {
   drawOfficialKopFooterAllPages,
@@ -26,7 +32,11 @@ import {
   getKopFooterReservedHeight,
   preloadKopAssets,
 } from '../utils/pdfKopHelper';
-import { emitDataMutated } from '../utils/sessionPersistence';
+import {
+  emitDataMutated,
+  ensureServerHydratedFromMirror,
+  getLocalMirrorSnapshot,
+} from '../utils/sessionPersistence';
 
 interface AdminUjianPanelProps {
   teachers: TeacherPublic[];
@@ -57,7 +67,7 @@ const JAM_PRESETS = [
 ];
 
 function getTodayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return getTodayDateStr();
 }
 
 function isPureSuperAdminPlaceholder(t: TeacherPublic): boolean {
@@ -100,7 +110,26 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
       const res = await fetch('/api/ujian/jadwal');
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data.examSchedules)) setLocalSchedules(data.examSchedules);
+        const serverSchedules: ExamScheduleItem[] = Array.isArray(data.examSchedules)
+          ? data.examSchedules
+          : [];
+        const mirrorSnap = getLocalMirrorSnapshot();
+        const mirrorSchedules: ExamScheduleItem[] = Array.isArray(mirrorSnap?.examSchedules)
+          ? (mirrorSnap.examSchedules as ExamScheduleItem[])
+          : [];
+        if (mirrorSchedules.length > serverSchedules.length) {
+          const byId = new Map<string, ExamScheduleItem>();
+          mirrorSchedules.forEach((sc) => {
+            if (sc?.id) byId.set(sc.id, sc);
+          });
+          serverSchedules.forEach((sc) => {
+            if (sc?.id) byId.set(sc.id, sc);
+          });
+          setLocalSchedules(Array.from(byId.values()));
+          void ensureServerHydratedFromMirror(true, 'merge');
+        } else if (Array.isArray(data.examSchedules)) {
+          setLocalSchedules(serverSchedules);
+        }
         if (Array.isArray(data.ruanganUjian)) setLocalRuangan(data.ruanganUjian);
         if (Array.isArray(data.mapelList)) setLiveMapelAll(data.mapelList);
         if (data.mapelByWilayah) {
@@ -239,18 +268,20 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Gagal memperbarui ruangan.');
         if (Array.isArray(data.ruanganUjian)) setLocalRuangan(data.ruanganUjian);
+        const prevRoomName = editingRuangOld;
         setEditingRuangOld(null);
         setRuangInput('');
         emitDataMutated();
         onDataUpdated();
+        await deleteExamRoomFromFirestore(prevRoomName);
         await persistExamToFirebaseNow(
           {
             ruanganUjian: Array.isArray(data.ruanganUjian) ? data.ruanganUjian : undefined,
           },
-          true,
+          false,
         );
         await refreshExamData();
-        notify(`Ruangan "${editingRuangOld}" diubah menjadi "${finalName}".`, 'success');
+        notify(`Ruangan "${prevRoomName}" diubah menjadi "${finalName}".`, 'success');
       } else {
         const res = await fetch('/api/import/ruangan-ujian', {
           method: 'POST',
@@ -329,12 +360,7 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
       }
       emitDataMutated();
       onDataUpdated();
-      await persistExamToFirebaseNow(
-        {
-          ruanganUjian: Array.isArray(data.ruanganUjian) ? data.ruanganUjian : undefined,
-        },
-        true,
-      );
+      await deleteExamRoomFromFirestore(namaRuang);
       notify(`Ruangan ujian "${namaRuang}" dihapus.`, 'info');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Gagal menghapus ruangan.', 'error');
@@ -384,7 +410,18 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal menyimpan jadwal ujian.');
-      if (Array.isArray(data.examSchedules)) setLocalSchedules(data.examSchedules);
+      if (Array.isArray(data.examSchedules)) {
+        setLocalSchedules((prev) => {
+          const byId = new Map<string, ExamScheduleItem>();
+          prev.forEach((sc) => {
+            if (sc?.id) byId.set(sc.id, sc);
+          });
+          (data.examSchedules as ExamScheduleItem[]).forEach((sc) => {
+            if (sc?.id) byId.set(sc.id, sc);
+          });
+          return Array.from(byId.values());
+        });
+      }
       if (Array.isArray(data.ruanganUjian)) setLocalRuangan(data.ruanganUjian);
       emitDataMutated();
       onDataUpdated();
@@ -444,16 +481,11 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
       const res = await fetch(`/api/ujian/jadwal/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal menghapus jadwal ujian.');
-      if (Array.isArray(data.examSchedules)) setLocalSchedules(data.examSchedules);
+      setLocalSchedules((prev) => prev.filter((sc) => sc.id !== item.id));
       if (editingId === item.id) resetScheduleForm();
       emitDataMutated();
       onDataUpdated();
-      await persistExamToFirebaseNow(
-        {
-          examSchedules: Array.isArray(data.examSchedules) ? data.examSchedules : undefined,
-        },
-        true,
-      );
+      await deleteExamScheduleFromFirestore(item.id);
       notify(`Jadwal ujian ${item.ruangan} (${item.mapel}) dihapus.`, 'info');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Gagal menghapus jadwal ujian.', 'error');
