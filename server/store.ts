@@ -5501,7 +5501,11 @@ class PintarStore {
 
     let isEdit = false;
     let matchedLogs = this.db.examLogs.filter(
-      (ex) => ex.gender === gender && ex.tanggal === tanggal && ex.mapel.toUpperCase() === reqMapel
+      (ex) =>
+        ex.gender === gender &&
+        ex.tanggal === tanggal &&
+        ex.mapel.toUpperCase() === reqMapel &&
+        mapSiswa.has(ex.namaSiswa),
     );
     if (reqRuangan) {
       const roomScoped = matchedLogs.filter((ex) => ex.ruangan.toUpperCase() === reqRuangan);
@@ -5706,7 +5710,7 @@ class PintarStore {
 
     const genderKeys = { Putra: new Set<string>(), Putri: new Set<string>() };
     for (const ex of this.db.examLogs) {
-      const baKey = `${ex.tanggal}|${ex.ruangan}|${ex.mapel}|${ex.jenisUjian}`;
+      const baKey = `${ex.tanggal}|${ex.ruangan}|${ex.kelas}|${ex.mapel}|${ex.jenisUjian}`;
       if (ex.gender === 'Putra') genderKeys.Putra.add(baKey);
       else genderKeys.Putri.add(baKey);
 

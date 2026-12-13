@@ -888,7 +888,7 @@ export async function pushSnapshotToFirestore(
         String(a.tanggal || '').localeCompare(String(b.tanggal || '')) ||
         String(a.timestamp || '').localeCompare(String(b.timestamp || '')),
     );
-    const recentExamLogs = sortedExamLogs.slice(-4000).filter((ex) => {
+    const recentExamLogs = sortedExamLogs.slice(-8000).filter((ex) => {
       const exId = sanitizeDocId(ex.id, 'EXLOG');
       if (seenExLogIds.has(exId)) return false;
       seenExLogIds.add(exId);
@@ -1281,7 +1281,7 @@ export async function syncExamDataToFirestore(
         String(a.tanggal || '').localeCompare(String(b.tanggal || '')) ||
         String(a.timestamp || '').localeCompare(String(b.timestamp || '')),
     );
-    const recentExamLogs = sortedExamLogs.slice(-4000).filter((ex) => {
+    const recentExamLogs = sortedExamLogs.slice(-8000).filter((ex) => {
       const exId = sanitizeDocId(ex.id, 'EXLOG');
       if (seenExLogIds.has(exId)) return false;
       seenExLogIds.add(exId);

@@ -593,9 +593,10 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
         const g: Gender = ex.gender === 'Putra' ? 'Putra' : 'Putri';
         const tgl = String(ex.tanggal || '').trim();
         const rg = String(ex.ruangan || '').trim().toUpperCase();
+        const kls = String(ex.kelas || '').trim().toUpperCase();
         const mpl = String(ex.mapel || '').trim().toUpperCase();
         const jns = String(ex.jenisUjian || 'ASTS GANJIL').trim().toUpperCase();
-        const baKey = `${tgl}|${rg}|${mpl}|${jns}`;
+        const baKey = `${tgl}|${rg}|${kls}|${mpl}|${jns}`;
         if (g === 'Putra') genderKeys.Putra.add(baKey);
         else genderKeys.Putri.add(baKey);
 
@@ -676,6 +677,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
           (a, b) =>
             b.tanggal.localeCompare(a.tanggal) ||
             a.ruang.localeCompare(b.ruang, 'id', { numeric: true }) ||
+            a.kelas.localeCompare(b.kelas, 'id', { numeric: true }) ||
             a.mapel.localeCompare(b.mapel),
         );
 
@@ -744,6 +746,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
               (a, b) =>
                 b.tanggal.localeCompare(a.tanggal) ||
                 a.ruang.localeCompare(b.ruang, 'id', { numeric: true }) ||
+                a.kelas.localeCompare(b.kelas, 'id', { numeric: true }) ||
                 a.mapel.localeCompare(b.mapel),
             );
             const susKey = (s: SusulanUjianItem) =>
