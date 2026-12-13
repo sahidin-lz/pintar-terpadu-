@@ -393,12 +393,26 @@ export interface MirrorCounts {
   ta: number;
   pb: number;
   lb: number;
+  atd?: string;
+  eld?: string;
+}
+
+function maxTanggalInArr(v: unknown): string {
+  if (!Array.isArray(v)) return '';
+  let max = '';
+  for (const item of v) {
+    if (item && typeof item === 'object') {
+      const d = String((item as { tanggal?: unknown }).tanggal || '').trim();
+      if (d > max) max = d;
+    }
+  }
+  return max;
 }
 
 export function getCountsFromSnapshot(snap: Record<string, unknown> | null | undefined): MirrorCounts {
   const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
   if (!snap) {
-    return { st: 0, tc: 0, rm: 0, er: 0, es: 0, sc: 0, at: 0, el: 0, ta: 0, pb: 0, lb: 0 };
+    return { st: 0, tc: 0, rm: 0, er: 0, es: 0, sc: 0, at: 0, el: 0, ta: 0, pb: 0, lb: 0, atd: '', eld: '' };
   }
   return {
     st: len(snap.students),
@@ -412,6 +426,8 @@ export function getCountsFromSnapshot(snap: Record<string, unknown> | null | und
     ta: len(snap.teacherAbsences),
     pb: len(snap.pembinaanRecords),
     lb: len(snap.labkomBookings),
+    atd: maxTanggalInArr(snap.attendanceLogs),
+    eld: maxTanggalInArr(snap.examLogs),
   };
 }
 
@@ -423,14 +439,19 @@ export function getMirrorCounts(): MirrorCounts | null {
 
 export function parseServerCountsHeader(headerVal: string | null): MirrorCounts | null {
   if (!headerVal) return null;
-  const out: MirrorCounts = { st: 0, tc: 0, rm: 0, er: 0, es: 0, sc: 0, at: 0, el: 0, ta: 0, pb: 0, lb: 0 };
+  const out: MirrorCounts = { st: 0, tc: 0, rm: 0, er: 0, es: 0, sc: 0, at: 0, el: 0, ta: 0, pb: 0, lb: 0, atd: '', eld: '' };
   let parsedAny = false;
   for (const part of headerVal.split(';')) {
     const [k, v] = part.split('=');
+    if (k === 'atd' || k === 'eld') {
+      out[k] = String(v || '').trim();
+      parsedAny = true;
+      continue;
+    }
     const num = Number(v);
     if (!Number.isFinite(num)) continue;
     if (k in out) {
-      out[k as keyof MirrorCounts] = num;
+      (out as unknown as Record<string, number>)[k] = num;
       parsedAny = true;
     }
   }
@@ -449,7 +470,9 @@ export function isServerBehindMirror(server: MirrorCounts, mirror: MirrorCounts)
     server.el < mirror.el ||
     server.ta < mirror.ta ||
     server.pb < mirror.pb ||
-    server.lb < mirror.lb
+    server.lb < mirror.lb ||
+    Boolean(mirror.atd && (!server.atd || server.atd < mirror.atd)) ||
+    Boolean(mirror.eld && (!server.eld || server.eld < mirror.eld))
   );
 }
 

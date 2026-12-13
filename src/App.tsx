@@ -715,11 +715,16 @@ export default function App() {
         syncBrowserMirror();
       }, 30);
 
-      if (auth.currentUser && Date.now() > suppressCloudPushUntilRef.current) {
+      if (auth.currentUser) {
         if (cloudTimer) window.clearTimeout(cloudTimer);
+        const now = Date.now();
+        const delay =
+          now > suppressCloudPushUntilRef.current
+            ? 600
+            : Math.max(600, suppressCloudPushUntilRef.current - now + 200);
         cloudTimer = window.setTimeout(() => {
           pushCurrentDataToFirebase({ silent: true });
-        }, 600);
+        }, delay);
       }
     };
 
@@ -737,7 +742,7 @@ export default function App() {
       } else if (document.visibilityState === 'visible' && auth.currentUser) {
         if (isCloudDirty()) {
           pushCurrentDataToFirebase({ silent: true });
-        } else if (lastHiddenAtRef.current > 0 && Date.now() - lastHiddenAtRef.current > 45_000) {
+        } else if (lastHiddenAtRef.current > 0 && Date.now() - lastHiddenAtRef.current > 15_000) {
           reconcileWithFirebaseOnConnect(auth.currentUser, true);
         }
       }

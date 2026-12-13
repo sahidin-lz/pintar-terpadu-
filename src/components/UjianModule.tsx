@@ -16,6 +16,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type {
   AttendanceStatus,
+  ExamLog,
   ExamScheduleItem,
   Gender,
   ReportOptions,
@@ -575,6 +576,119 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
     }
   }, [orderedTeachers, pengawas1]);
 
+  const buildRiwayatFromMirrorLogs = useCallback(
+    (logs: ExamLog[], targetDate: string, targetGender: Gender) => {
+      const cleanDate = String(targetDate || '').trim();
+      const filterAll = !cleanDate || cleanDate.toUpperCase() === 'SEMUA';
+      const availableDatesSet = new Set<string>();
+      const genderKeys = { Putra: new Set<string>(), Putri: new Set<string>() };
+      const riwayatMap = new Map<
+        string,
+        BeritaAcaraRekapItem & { kelasSet: Set<string> }
+      >();
+      const susulanList: SusulanUjianItem[] = [];
+
+      for (const ex of logs) {
+        if (!ex?.namaSiswa) continue;
+        const g: Gender = ex.gender === 'Putra' ? 'Putra' : 'Putri';
+        const tgl = String(ex.tanggal || '').trim();
+        const rg = String(ex.ruangan || '').trim().toUpperCase();
+        const mpl = String(ex.mapel || '').trim().toUpperCase();
+        const jns = String(ex.jenisUjian || 'ASTS GANJIL').trim().toUpperCase();
+        const baKey = `${tgl}|${rg}|${mpl}|${jns}`;
+        if (g === 'Putra') genderKeys.Putra.add(baKey);
+        else genderKeys.Putri.add(baKey);
+
+        if (g !== targetGender) continue;
+        if (tgl) availableDatesSet.add(tgl);
+
+        const matchesDate = filterAll || tgl === cleanDate;
+        if (!matchesDate) continue;
+
+        if (!riwayatMap.has(baKey)) {
+          riwayatMap.set(baKey, {
+            id: baKey,
+            tanggal: tgl,
+            tglIndo: formatTanggalIndo(tgl),
+            timestamp: ex.timestamp || '',
+            jam: ex.jam || '07:30 - 09:00',
+            sesi: ex.sesi || 'Sesi 1',
+            ruang: rg,
+            pengawas: String(ex.pengawas1 || '').toUpperCase(),
+            pengawas2: String(ex.pengawas2 || '-').toUpperCase(),
+            jenisUjian: jns,
+            kelas: String(ex.kelas || '').toUpperCase(),
+            mapel: mpl,
+            totalSiswa: 0,
+            hadir: 0,
+            sakit: 0,
+            izin: 0,
+            alfa: 0,
+            tidakHadir: 0,
+            persenHadir: 100,
+            kondisiUjian: ex.kondisiUjian || 'Tertib & Lancar',
+            catatanKejadian: ex.catatanKejadian || '',
+            kelasSet: new Set<string>(),
+            tidakHadirList: [],
+          });
+        }
+        const obj = riwayatMap.get(baKey)!;
+        if (ex.kelas) obj.kelasSet.add(String(ex.kelas).toUpperCase());
+        obj.totalSiswa++;
+        if (ex.status === 'H' || ex.status === 'T') {
+          obj.hadir++;
+        } else {
+          if (ex.status === 'S') obj.sakit++;
+          else if (ex.status === 'I') obj.izin++;
+          else if (ex.status === 'A') obj.alfa++;
+          obj.tidakHadir++;
+          obj.tidakHadirList.push({
+            nama: ex.namaSiswa,
+            kelas: String(ex.kelas || '').toUpperCase(),
+            status: ex.status,
+            keterangan: ex.keterangan || '-',
+          });
+          susulanList.push({
+            tgl: formatTanggalIndo(tgl),
+            rawDate: tgl,
+            jenis: jns,
+            ruang: rg,
+            pengawas: String(ex.pengawas1 || '').toUpperCase(),
+            nama: ex.namaSiswa,
+            kelas: String(ex.kelas || '').toUpperCase(),
+            mapel: mpl,
+            status: ex.status,
+            keterangan: ex.keterangan || '-',
+          });
+        }
+        if (ex.timestamp && ex.timestamp > obj.timestamp) obj.timestamp = ex.timestamp;
+      }
+
+      const riwayatItems: BeritaAcaraRekapItem[] = Array.from(riwayatMap.values())
+        .map(({ kelasSet, ...rest }) => ({
+          ...rest,
+          kelas: Array.from(kelasSet)
+            .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))
+            .join(', ') || rest.kelas,
+          persenHadir: rest.totalSiswa > 0 ? Math.round((rest.hadir / rest.totalSiswa) * 1000) / 10 : 100,
+        }))
+        .sort(
+          (a, b) =>
+            b.tanggal.localeCompare(a.tanggal) ||
+            a.ruang.localeCompare(b.ruang, 'id', { numeric: true }) ||
+            a.mapel.localeCompare(b.mapel),
+        );
+
+      return {
+        riwayat: riwayatItems,
+        susulan: susulanList,
+        countsByGender: { Putra: genderKeys.Putra.size, Putri: genderKeys.Putri.size },
+        availableDates: Array.from(availableDatesSet).sort((a, b) => b.localeCompare(a)),
+      };
+    },
+    [],
+  );
+
   const loadRiwayatDanSusulan = useCallback(
     async (overrideDate?: string, allowMirrorRetry = true) => {
       const targetDate = overrideDate !== undefined ? overrideDate : rekapTanggalFilter;
@@ -584,67 +698,92 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
           `/api/ujian/riwayat?tanggal=${encodeURIComponent(targetDate)}&gender=${encodeURIComponent(gender)}`,
         );
         const data = await res.json();
-        const nextRiwayat = Array.isArray(data.riwayat) ? data.riwayat : [];
-        const nextCounts = {
+        let nextRiwayat: BeritaAcaraRekapItem[] = Array.isArray(data.riwayat) ? data.riwayat : [];
+        let nextSusulan: SusulanUjianItem[] = Array.isArray(data.susulan) ? data.susulan : [];
+        let nextCounts = {
           Putra: Number(data.countsByGender?.Putra || 0),
           Putri: Number(data.countsByGender?.Putri || 0),
         };
+        let nextDates: string[] = Array.isArray(data.availableDates) ? data.availableDates.map(String) : [];
 
         // Check if browser mirror holds examLogs for dates or BA sessions missing on this Vercel container
         // (e.g. container only has Senin while mirror also has Selasa).
-        if (allowMirrorRetry) {
-          const mirrorSnap = getLocalMirrorSnapshot();
-          const mirrorExamLogs = Array.isArray(mirrorSnap?.examLogs)
-            ? (mirrorSnap.examLogs as Array<{ tanggal?: string; gender?: string; ruangan?: string; mapel?: string }>)
-            : [];
-          if (mirrorExamLogs.length > 0) {
-            const serverDates = new Set<string>(
-              Array.isArray(data.availableDates) ? data.availableDates.map(String) : [],
-            );
-            const mirrorDates = new Set<string>(
-              mirrorExamLogs.map((l) => String(l.tanggal || '').trim()).filter(Boolean),
-            );
-            const missingAnyDate = Array.from(mirrorDates).some((d) => !serverDates.has(d));
-            const missingTargetDate =
-              Boolean(targetDate) &&
-              nextRiwayat.length === 0 &&
-              mirrorExamLogs.some((l) => String(l.tanggal || '').trim() === targetDate);
-            const mirrorSessionKeys = new Set(
-              mirrorExamLogs.map(
-                (l) =>
-                  `${l.gender || ''}|${String(l.tanggal || '').trim()}|${String(l.ruangan || '').trim().toUpperCase()}|${String(l.mapel || '').trim().toUpperCase()}`,
-              ),
-            );
-            const serverTotalSessions = nextCounts.Putra + nextCounts.Putri;
-            const shouldHydrate =
-              (nextCounts.Putra === 0 && nextCounts.Putri === 0) ||
-              missingAnyDate ||
-              missingTargetDate ||
-              mirrorSessionKeys.size > serverTotalSessions;
-            if (shouldHydrate) {
-              const hydrated = await ensureServerHydratedFromMirror(true, 'merge');
-              if (hydrated) {
-                setLoadingRiwayat(false);
-                await loadRiwayatDanSusulan(overrideDate, false);
-                return;
-              }
+        const mirrorSnap = getLocalMirrorSnapshot();
+        const mirrorExamLogs: ExamLog[] = Array.isArray(mirrorSnap?.examLogs)
+          ? (mirrorSnap.examLogs as ExamLog[])
+          : [];
+        if (mirrorExamLogs.length > 0) {
+          const mirrorView = buildRiwayatFromMirrorLogs(mirrorExamLogs, targetDate, gender);
+          const serverDates = new Set<string>(nextDates);
+          const missingAnyDate = mirrorView.availableDates.some((d) => !serverDates.has(d));
+          const serverIds = new Set<string>(nextRiwayat.map((r) => r.id));
+          const missingAnySession = mirrorView.riwayat.some((r) => !serverIds.has(r.id));
+          const shouldHydrate =
+            (nextCounts.Putra === 0 && nextCounts.Putri === 0) ||
+            missingAnyDate ||
+            missingAnySession ||
+            mirrorView.countsByGender.Putra > nextCounts.Putra ||
+            mirrorView.countsByGender.Putri > nextCounts.Putri;
+
+          if (allowMirrorRetry && shouldHydrate) {
+            const hydrated = await ensureServerHydratedFromMirror(true, 'merge');
+            if (hydrated) {
+              setLoadingRiwayat(false);
+              await loadRiwayatDanSusulan(overrideDate, false);
+              return;
             }
+          }
+
+          // Always merge mirror sessions directly into UI view so even if Vercel routes to another cold container
+          // immediately after restore, Tuesday Berita Acara is still 100% displayed without flickering.
+          if (shouldHydrate) {
+            const mergedById = new Map<string, BeritaAcaraRekapItem>();
+            mirrorView.riwayat.forEach((r) => mergedById.set(r.id, r));
+            nextRiwayat.forEach((r) => mergedById.set(r.id, r));
+            nextRiwayat = Array.from(mergedById.values()).sort(
+              (a, b) =>
+                b.tanggal.localeCompare(a.tanggal) ||
+                a.ruang.localeCompare(b.ruang, 'id', { numeric: true }) ||
+                a.mapel.localeCompare(b.mapel),
+            );
+            const susKey = (s: SusulanUjianItem) =>
+              `${s.rawDate || s.tgl}|${s.ruang || ''}|${s.mapel}|${s.nama}`.toUpperCase();
+            const mergedSus = new Map<string, SusulanUjianItem>();
+            mirrorView.susulan.forEach((s) => mergedSus.set(susKey(s), s));
+            nextSusulan.forEach((s) => mergedSus.set(susKey(s), s));
+            nextSusulan = Array.from(mergedSus.values());
+            nextCounts = {
+              Putra: Math.max(nextCounts.Putra, mirrorView.countsByGender.Putra),
+              Putri: Math.max(nextCounts.Putri, mirrorView.countsByGender.Putri),
+            };
+            nextDates = Array.from(new Set([...nextDates, ...mirrorView.availableDates])).sort((a, b) =>
+              b.localeCompare(a),
+            );
           }
         }
 
         setRiwayat(nextRiwayat);
-        setSusulan(Array.isArray(data.susulan) ? data.susulan : []);
+        setSusulan(nextSusulan);
         setCountsByGender(nextCounts);
-        if (Array.isArray(data.availableDates)) {
-          setAvailableRekapDates(data.availableDates);
-        }
+        setAvailableRekapDates(nextDates);
       } catch {
-        // ignore transient network error
+        // Fallback to local mirror if network call fails transiently
+        const mirrorSnap = getLocalMirrorSnapshot();
+        const mirrorExamLogs: ExamLog[] = Array.isArray(mirrorSnap?.examLogs)
+          ? (mirrorSnap.examLogs as ExamLog[])
+          : [];
+        if (mirrorExamLogs.length > 0) {
+          const mirrorView = buildRiwayatFromMirrorLogs(mirrorExamLogs, targetDate, gender);
+          setRiwayat(mirrorView.riwayat);
+          setSusulan(mirrorView.susulan);
+          setCountsByGender(mirrorView.countsByGender);
+          setAvailableRekapDates(mirrorView.availableDates);
+        }
       } finally {
         setLoadingRiwayat(false);
       }
     },
-    [rekapTanggalFilter, gender],
+    [rekapTanggalFilter, gender, buildRiwayatFromMirrorLogs],
   );
 
   useEffect(() => {
@@ -654,7 +793,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
   useEffect(() => {
     const handleRestored = () => {
       syncMasterFromServer();
-      loadRiwayatDanSusulan(undefined, false);
+      loadRiwayatDanSusulan(undefined, true);
     };
     window.addEventListener('pintar:data-restored', handleRestored);
     return () => window.removeEventListener('pintar:data-restored', handleRestored);
@@ -835,7 +974,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
       setSavedBaTimestamp(new Date().toISOString().replace('T', ' ').slice(0, 19));
       emitDataMutated();
       onDataUpdated?.();
-      await loadRiwayatDanSusulan(undefined, false);
+      await loadRiwayatDanSusulan(undefined, true);
 
       if (auth.currentUser && allMergedExamLogs.length > 0) {
         try {

@@ -247,16 +247,26 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
       };
       const filledCount = countFilledCells(data);
       const mirrorSnap = getLocalMirrorSnapshot();
-      const mirrorLogsForDate = Array.isArray(mirrorSnap?.attendanceLogs)
-        ? (mirrorSnap.attendanceLogs as Array<{ tanggal?: string }>).filter(
-            (l) => String(l.tanggal || '').trim() === tgl,
-          ).length
-        : 0;
+      const mirrorDateLogs = Array.isArray(mirrorSnap?.attendanceLogs)
+        ? (mirrorSnap.attendanceLogs as Array<{
+            tanggal?: string;
+            jenisPresensi?: string;
+            gender?: string;
+            kelas?: string;
+            mapel?: string;
+          }>).filter((l) => String(l.tanggal || '').trim() === tgl)
+        : [];
+      const mirrorSessionKeysForDate = new Set(
+        mirrorDateLogs.map(
+          (l) =>
+            `${l.jenisPresensi || ''}|${l.gender || ''}|${String(l.kelas || '').trim().toUpperCase()}|${String(l.mapel || '').trim().toUpperCase()}`,
+        ),
+      );
 
-      // Detect unhydrated Vercel serverless container (missing rooms, schedules, or date's attendance logs)
+      // Detect unhydrated Vercel serverless container (missing rooms, schedules, or any filled sessions for this date)
       if (
         ((roomCount === 0 || scheduleCount === 0) && localMirrorHasData()) ||
-        (filledCount === 0 && mirrorLogsForDate > 0)
+        (mirrorSessionKeysForDate.size > 0 && filledCount < mirrorSessionKeysForDate.size)
       ) {
         const restored = await ensureServerHydratedFromMirror(true, 'merge');
         if (restored) {
@@ -450,8 +460,23 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
         divisi: repDivisi,
         wilayah: repWilayah,
       });
-      const res = await fetch(`/api/laporan?${qs.toString()}`);
-      const data = await res.json();
+      let res = await fetch(`/api/laporan?${qs.toString()}`);
+      let data = await res.json();
+      const mirrorSnap = getLocalMirrorSnapshot();
+      const hasMirrorLogs =
+        (Array.isArray(mirrorSnap?.attendanceLogs) && mirrorSnap.attendanceLogs.length > 0) ||
+        (Array.isArray(mirrorSnap?.examLogs) && mirrorSnap.examLogs.length > 0);
+      const looksEmpty =
+        !Array.isArray(data?.laporan) ||
+        data.laporan.length <= 1 ||
+        (data.laporan.length === 2 && String(data.laporan[1]?.[0] || '') === '-');
+      if (looksEmpty && hasMirrorLogs) {
+        const restored = await ensureServerHydratedFromMirror(true, 'merge');
+        if (restored) {
+          res = await fetch(`/api/laporan?${qs.toString()}`);
+          data = await res.json();
+        }
+      }
       setReportResult(data);
     } catch {
       notify('Gagal memuat laporan.', 'error');

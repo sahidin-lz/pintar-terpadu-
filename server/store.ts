@@ -4343,7 +4343,17 @@ class PintarStore {
     const ta = this.db.teacherAbsences.length;
     const pb = this.db.pembinaanRecords.length;
     const lb = Array.isArray(this.db.labkomBookings) ? this.db.labkomBookings.length : 0;
-    return `st=${st};tc=${tc};rm=${rm};er=${er};es=${es};sc=${sc};at=${at};el=${el};ta=${ta};pb=${pb};lb=${lb}`;
+    let atd = '';
+    for (const l of this.db.attendanceLogs) {
+      const d = String(l.tanggal || '').trim();
+      if (d > atd) atd = d;
+    }
+    let eld = '';
+    for (const e of this.db.examLogs) {
+      const d = String(e.tanggal || '').trim();
+      if (d > eld) eld = d;
+    }
+    return `st=${st};tc=${tc};rm=${rm};er=${er};es=${es};sc=${sc};at=${at};el=${el};ta=${ta};pb=${pb};lb=${lb};atd=${atd};eld=${eld}`;
   }
 
   public restoreSnapshot(

@@ -14,13 +14,16 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import type {
+  AttendanceLog,
   AttendanceStatus,
   Gender,
   PresensiType,
   RoomMapping,
+  Student,
   StudentFormEntry,
   TeacherPublic,
 } from '../types';
+import { auth, syncAttendanceLogsToFirestore } from '../firebase';
 import {
   ALASAN_ALFA,
   ALASAN_IZIN,
@@ -39,6 +42,7 @@ import {
   loadSubTab,
   matchGroupClient,
   matchTeacherClient,
+  mergeIntoLocalMirror,
   saveScopedState,
   saveSubTab,
 } from '../utils/sessionPersistence';
@@ -294,15 +298,53 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
         }
 
         if (!active) return;
+        const mirrorSnap = getLocalMirrorSnapshot();
+        const mirrorLogsToday: AttendanceLog[] = Array.isArray(mirrorSnap?.attendanceLogs)
+          ? (mirrorSnap.attendanceLogs as AttendanceLog[]).filter(
+              (l) =>
+                String(l.tanggal || '').trim() === tanggal &&
+                l.jenisPresensi === jenis &&
+                l.gender === gender,
+            )
+          : [];
+        const isMirrorFilled = (grupStr: string, mapelStr: string): boolean => {
+          if (mirrorLogsToday.length === 0) return false;
+          const parts = grupStr
+            .split(',')
+            .map((p) => p.trim())
+            .filter(Boolean);
+          if (parts.length === 0) return false;
+          return parts.every((part) =>
+            mirrorLogsToday.some(
+              (l) =>
+                matchGroupClient(l.kelas, part) &&
+                (jenis === 'Asrama' ||
+                  jenis === 'Al-Quran' ||
+                  String(l.mapel || '').trim().toUpperCase() === mapelStr.trim().toUpperCase()),
+            ),
+          );
+        };
+
         const opts: TargetOption[] = [];
+        let mirrorAheadOfServer = false;
         if (jenis === 'Asrama' && Array.isArray(data.rooms)) {
           const details: EnrichedRoomDetail[] = Array.isArray(data.roomDetails) ? data.roomDetails : [];
           const detailMap = new Map(
             details.map((d) => [d.kamar.trim().toUpperCase(), d]),
           );
-          const allFilled = details.length > 0 && details.every((d) => Boolean(d.filledToday));
-          if (data.rooms.length > 1) {
-            const filledCount = details.filter((d) => d.filledToday).length;
+          const resolvedRooms = (data.rooms as string[]).map((rm) => {
+            const detail = detailMap.get(rm.trim().toUpperCase());
+            const mirrorFilled = isMirrorFilled(rm, 'KELUAR ASRAMA');
+            if (mirrorFilled && !detail?.filledToday) mirrorAheadOfServer = true;
+            return {
+              rm,
+              wali: detail?.musyrif || namaGuru,
+              filledToday: Boolean(detail?.filledToday) || mirrorFilled,
+            };
+          });
+          const allFilled = resolvedRooms.length > 0 && resolvedRooms.every((d) => d.filledToday);
+          if (resolvedRooms.length > 1) {
+            const filledCount = resolvedRooms.filter((d) => d.filledToday).length;
             opts.push({
               value: `${data.rooms.join(',')}|KELUAR ASRAMA`,
               label: `Semua Kamar Binaan (${data.rooms.length})${filledCount > 0 ? ` · ${filledCount}/${data.rooms.length} Sudah Diisi` : ''}`,
@@ -312,16 +354,14 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
               isBatchAll: true,
             });
           }
-          data.rooms.forEach((rm: string) => {
-            const detail = detailMap.get(rm.trim().toUpperCase());
-            const wali = detail?.musyrif || namaGuru;
-            const filledBadge = detail?.filledToday ? ' ✓ Sudah Presensi' : '';
+          resolvedRooms.forEach(({ rm, wali, filledToday }) => {
+            const filledBadge = filledToday ? ' ✓ Sudah Presensi' : '';
             opts.push({
               value: `${rm}|KELUAR ASRAMA`,
               label: `${rm} — Wali Asrama: ${wali}${filledBadge}`,
               grup: rm,
               mapel: 'KELUAR ASRAMA',
-              filledToday: Boolean(detail?.filledToday),
+              filledToday,
             });
           });
         } else if (Array.isArray(data.jadwal)) {
@@ -335,16 +375,22 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
               j.jamKe.toLowerCase().includes('kode')
                 ? j.jamKe
                 : `Jam ${j.jamKe}`;
-            const filledBadge = j.filledToday ? ' ✓ Sudah Presensi' : '';
+            const mirrorFilled = isMirrorFilled(j.kelas, j.mapel);
+            if (mirrorFilled && !j.filledToday) mirrorAheadOfServer = true;
+            const filledToday = Boolean(j.filledToday) || mirrorFilled;
+            const filledBadge = filledToday ? ' ✓ Sudah Presensi' : '';
             opts.push({
               value: `${j.kelas}|${j.mapel}`,
               label: `${j.kelas} — ${j.mapel} (${jamLabel})${filledBadge}`,
               grup: j.kelas,
               mapel: j.mapel,
-              filledToday: Boolean(j.filledToday),
+              filledToday,
               isBatchAll: j.kelas.includes(','),
             });
           });
+        }
+        if (mirrorAheadOfServer) {
+          void ensureServerHydratedFromMirror(true, 'merge');
         }
         setTargetOptions(opts);
         setSelectedTarget((prev) => {
@@ -476,11 +522,40 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
       if (!res.ok) {
         notify(data.error || 'Gagal menyimpan presensi.', 'error');
       } else {
-        notify(data.message || 'Presensi berhasil disimpan.', 'success');
+        const savedLogs: AttendanceLog[] = Array.isArray(data.attendanceLogs)
+          ? (data.attendanceLogs as AttendanceLog[])
+          : [];
+        if (savedLogs.length > 0) {
+          mergeIntoLocalMirror({ attendanceLogs: savedLogs });
+        }
         setIsEditMode(true);
         setTargetRefreshTick((n) => n + 1);
         emitDataMutated();
         onSaved?.();
+
+        if (auth.currentUser && savedLogs.length > 0) {
+          const mirrorSnap = getLocalMirrorSnapshot();
+          const mirrorStudents = Array.isArray(mirrorSnap?.students)
+            ? (mirrorSnap.students as Student[])
+            : undefined;
+          const logsForThisDate = savedLogs.filter(
+            (l) => String(l.tanggal || '').trim() === tanggal,
+          );
+          try {
+            await syncAttendanceLogsToFirestore(
+              logsForThisDate.length > 0 ? logsForThisDate : savedLogs,
+              mirrorStudents,
+            );
+            notify(
+              (data.message || 'Presensi berhasil disimpan.') + ' Tersinkron otomatis ke Firebase!',
+              'success',
+            );
+          } catch {
+            notify(data.message || 'Presensi berhasil disimpan.', 'success');
+          }
+        } else {
+          notify(data.message || 'Presensi berhasil disimpan.', 'success');
+        }
       }
     } catch {
       notify('Terjadi kesalahan jaringan saat menyimpan.', 'error');

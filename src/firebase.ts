@@ -621,28 +621,42 @@ export async function pushSnapshotToFirestore(
       const piiChunkSize = 5;
       for (let p = 0; p < withWhatsapp.length; p += piiChunkSize) {
         const piiSlice = withWhatsapp.slice(p, p + piiChunkSize);
+        const piiMetaList = await Promise.all(
+          piiSlice.map(async (t) => {
+            const staffId = sanitizeDocId(t.id || t.username || t.nama, 'STF');
+            const piiRef = doc(db, 'staff_profiles', staffId, 'private', 'contact');
+            try {
+              const piiSnap = await getDoc(piiRef);
+              if (piiSnap.exists()) {
+                return {
+                  t,
+                  staffId,
+                  piiRef,
+                  existingPiiCreatedAt: piiSnap.data().createdAt as Timestamp | undefined,
+                  existingOwnerId: piiSnap.data().ownerId as string | undefined,
+                };
+              }
+            } catch {
+              // Treat as create if unreadable
+            }
+            return {
+              t,
+              staffId,
+              piiRef,
+              existingPiiCreatedAt: undefined,
+              existingOwnerId: undefined,
+            };
+          }),
+        );
         const piiBatch = writeBatch(db);
         let piiCount = 0;
-        for (const t of piiSlice) {
-          const staffId = sanitizeDocId(t.id || t.username || t.nama, 'STF');
-          const piiRef = doc(db, 'staff_profiles', staffId, 'private', 'contact');
-          let existingPiiCreatedAt: Timestamp | undefined;
-          let existingOwnerId: string | undefined;
-          try {
-            const piiSnap = await getDoc(piiRef);
-            if (piiSnap.exists()) {
-              existingPiiCreatedAt = piiSnap.data().createdAt as Timestamp | undefined;
-              existingOwnerId = piiSnap.data().ownerId as string | undefined;
-            }
-          } catch {
-            // If not yet created or unreadable, treat as create
-          }
-          if (existingOwnerId && existingOwnerId !== authorId) continue;
-          piiBatch.set(piiRef, {
-            staffId,
-            whatsapp: clampStr(t.whatsapp, 40, ''),
+        for (const entry of piiMetaList) {
+          if (entry.existingOwnerId && entry.existingOwnerId !== authorId) continue;
+          piiBatch.set(entry.piiRef, {
+            staffId: entry.staffId,
+            whatsapp: clampStr(entry.t.whatsapp, 40, ''),
             ownerId: authorId,
-            createdAt: existingPiiCreatedAt ?? serverTimestamp(),
+            createdAt: entry.existingPiiCreatedAt ?? serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
           piiCount++;
@@ -1354,6 +1368,160 @@ export async function deleteExamRoomFromFirestore(namaRuang: string): Promise<vo
   } catch (error) {
     console.warn('Gagal menghapus ruangan ujian di Firestore:', error);
   }
+}
+
+/**
+ * Fast targeted sync for newly submitted attendance logs (Asrama / Al-Quran / Belajar)
+ * so pengisian presensi reaches Firestore immediately without waiting for a full 10-collection sync.
+ */
+export async function syncAttendanceLogsToFirestore(
+  logs: AttendanceLog[],
+  studentsFallback?: Student[],
+): Promise<{ attendanceSynced: number }> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !Array.isArray(logs) || logs.length === 0) {
+    return { attendanceSynced: 0 };
+  }
+  await ensureBootstrappedAdminDoc(currentUser);
+  const authorId = sanitizeDocId(currentUser.uid, 'USR');
+  const isBootstrappedAdmin = isBootstrappedAdminUser(currentUser);
+
+  const existingStudents = await fetchExistingDocMetaMap('students', authorId, isBootstrappedAdmin);
+  const confirmedStudentIds = new Set<string>();
+  const studentIdByName = new Map<string, string>();
+  const studentRoomByName = new Map<string, string>();
+  for (const [sid, meta] of existingStudents.entries()) {
+    confirmedStudentIds.add(sid);
+    if (meta.nama) {
+      studentIdByName.set(meta.nama.trim().toUpperCase(), sid);
+    }
+  }
+  if (Array.isArray(studentsFallback)) {
+    for (const st of studentsFallback) {
+      if (!st?.nama) continue;
+      const upper = st.nama.trim().toUpperCase();
+      studentRoomByName.set(upper, clampStr(st.kamar, 80, ''));
+      if (!studentIdByName.has(upper)) {
+        const sid = sanitizeDocId(st.id || st.nis || st.nama, 'STU');
+        if (confirmedStudentIds.has(sid)) {
+          studentIdByName.set(upper, sid);
+        }
+      }
+    }
+  }
+
+  // If bootstrapped admin has logs for students not yet created in Firestore, create those student docs first
+  if (isBootstrappedAdmin && Array.isArray(studentsFallback) && studentsFallback.length > 0) {
+    const neededNames = new Set(logs.map((l) => String(l.namaSiswa || '').trim().toUpperCase()).filter(Boolean));
+    const missingStudents = studentsFallback.filter((st) => {
+      if (!st?.nama) return false;
+      const upper = st.nama.trim().toUpperCase();
+      if (!neededNames.has(upper)) return false;
+      return !studentIdByName.has(upper);
+    });
+    if (missingStudents.length > 0) {
+      const batch = writeBatch(db);
+      let stCount = 0;
+      for (const st of missingStudents.slice(0, 300)) {
+        const sid = sanitizeDocId(st.id || st.nis || st.nama, 'STU');
+        const upper = st.nama.trim().toUpperCase();
+        studentIdByName.set(upper, sid);
+        confirmedStudentIds.add(sid);
+        batch.set(doc(db, 'students', sid), {
+          id: sid,
+          nis: clampStr(st.nis || sid, 40, '0'),
+          nama: clampStr(st.nama, 120, 'SANTRI'),
+          gender: st.gender === 'Putri' ? 'Putri' : 'Putra',
+          kelas: clampStr(st.kelas, 80, 'UMUM'),
+          kamar: clampStr(st.kamar, 80, 'ASRAMA'),
+          waliKelas: clampStr(st.waliKelas, 120, ''),
+          guruWali: clampStr(st.guruWali, 120, ''),
+          musyrif: clampStr(st.musyrif, 120, ''),
+          kelompokQuran: clampStr(st.kelompokQuran, 120, ''),
+          pengampuQuran: clampStr(st.pengampuQuran, 120, ''),
+          authorId,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        stCount++;
+      }
+      if (stCount > 0) {
+        try {
+          await batch.commit();
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, 'students');
+        }
+      }
+    }
+  }
+
+  if (confirmedStudentIds.size === 0) {
+    return { attendanceSynced: 0 };
+  }
+
+  const existingLogs = await fetchExistingDocMetaMap('attendance_logs', authorId, isBootstrappedAdmin);
+  const seenIds = new Set<string>();
+  const uniqueLogs = logs.filter((l) => {
+    const id = sanitizeDocId(l.id, 'ATT');
+    if (seenIds.has(id)) return false;
+    seenIds.add(id);
+    return true;
+  });
+
+  let attendanceSynced = 0;
+  // Security rules evaluate exists(/students/$(studentId)) per created doc (max 20 per writeBatch).
+  const chunkSize = 9;
+  for (let i = 0; i < uniqueLogs.length; i += chunkSize) {
+    const chunk = uniqueLogs.slice(i, i + chunkSize);
+    const batch = writeBatch(db);
+    let chunkCount = 0;
+    for (const log of chunk) {
+      const logId = sanitizeDocId(log.id, 'ATT');
+      const existingMeta = existingLogs.get(logId);
+      if (existingMeta?.authorId && existingMeta.authorId !== authorId) continue;
+
+      const upperStudent = (log.namaSiswa || '').trim().toUpperCase();
+      const resolvedStudentId = existingMeta?.studentId
+        ? sanitizeDocId(existingMeta.studentId, 'STU')
+        : studentIdByName.get(upperStudent);
+      if (!resolvedStudentId) continue;
+      if (!existingMeta && !confirmedStudentIds.has(resolvedStudentId)) continue;
+
+      const status = ['H', 'S', 'I', 'A', 'T'].includes(log.status) ? log.status : 'H';
+      const rawTipe = clampStr(log.jenisPresensi, 40, 'Belajar');
+      const tipe = rawTipe.length >= 3 ? rawTipe : 'Belajar';
+
+      batch.set(doc(db, 'attendance_logs', logId), {
+        id: logId,
+        tanggal: clampDateStr(log.tanggal),
+        tipe,
+        gender: log.gender === 'Putri' ? 'Putri' : 'Putra',
+        kelas: clampStr(log.kelas, 80, 'UMUM'),
+        kamar: clampStr(studentRoomByName.get(upperStudent), 80, ''),
+        studentId: resolvedStudentId,
+        studentName: clampStr(log.namaSiswa, 120, 'SANTRI'),
+        status,
+        catatan: clampStr(log.keterangan, 250, ''),
+        mapel: clampStr(log.mapel, 120, ''),
+        materi: clampStr(log.materi, 250, ''),
+        petugas: clampStr(log.guru, 120, 'PETUGAS'),
+        authorId,
+        createdAt: existingMeta?.createdAt ?? serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      chunkCount++;
+      attendanceSynced++;
+    }
+    if (chunkCount > 0) {
+      try {
+        await batch.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'attendance_logs');
+      }
+    }
+  }
+
+  return { attendanceSynced };
 }
 
 /**
