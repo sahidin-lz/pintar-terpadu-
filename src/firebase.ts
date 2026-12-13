@@ -1166,13 +1166,17 @@ export async function syncExamDataToFirestore(
     examSchedules?: ExamScheduleItem[];
     examLogs?: ExamLog[];
   },
-  options?: { pruneRemoved?: boolean }
+  options?: { pruneRemoved?: boolean; forceLogIds?: string[] }
 ): Promise<{ examRoomsSynced: number; examSchedulesSynced: number; examLogsSynced: number }> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
     return { examRoomsSynced: 0, examSchedulesSynced: 0, examLogsSynced: 0 };
   }
   const pruneRemoved = options?.pruneRemoved === true;
+  const forceLogIdSet =
+    Array.isArray(options?.forceLogIds) && options.forceLogIds.length > 0
+      ? new Set(options.forceLogIds.map((id) => sanitizeDocId(id, 'EXLOG')))
+      : null;
   await ensureBootstrappedAdminDoc(currentUser);
   const authorId = sanitizeDocId(currentUser.uid, 'USR');
   const isBootstrappedAdmin = isBootstrappedAdminUser(currentUser);
@@ -1297,6 +1301,11 @@ export async function syncExamDataToFirestore(
         activeExamLogIds.add(exId);
         const existingMeta = existingExamLogs.get(exId);
         if (existingMeta?.authorId && existingMeta.authorId !== authorId) continue;
+        // When saving a specific Berita Acara (forceLogIdSet provided), always write the newly saved rows
+        // plus any local rows not yet present in Firestore (self-healing), while skipping unchanged older docs.
+        if (forceLogIdSet && !pruneRemoved && existingMeta && !forceLogIdSet.has(exId)) {
+          continue;
+        }
         const status = ['H', 'S', 'I', 'A', 'T'].includes(ex.status) ? ex.status : 'H';
         batch.set(doc(db, 'exam_logs', exId), {
           id: exId,
@@ -1377,10 +1386,10 @@ export async function deleteExamRoomFromFirestore(namaRuang: string): Promise<vo
 export async function syncAttendanceLogsToFirestore(
   logs: AttendanceLog[],
   studentsFallback?: Student[],
-): Promise<{ attendanceSynced: number }> {
+): Promise<{ attendanceSynced: number; skippedMissingStudents: number }> {
   const currentUser = auth.currentUser;
   if (!currentUser || !Array.isArray(logs) || logs.length === 0) {
-    return { attendanceSynced: 0 };
+    return { attendanceSynced: 0, skippedMissingStudents: 0 };
   }
   await ensureBootstrappedAdminDoc(currentUser);
   const authorId = sanitizeDocId(currentUser.uid, 'USR');
@@ -1456,7 +1465,7 @@ export async function syncAttendanceLogsToFirestore(
   }
 
   if (confirmedStudentIds.size === 0) {
-    return { attendanceSynced: 0 };
+    return { attendanceSynced: 0, skippedMissingStudents: logs.length };
   }
 
   const existingLogs = await fetchExistingDocMetaMap('attendance_logs', authorId, isBootstrappedAdmin);
@@ -1469,6 +1478,7 @@ export async function syncAttendanceLogsToFirestore(
   });
 
   let attendanceSynced = 0;
+  let skippedMissingStudents = 0;
   // Security rules evaluate exists(/students/$(studentId)) per created doc (max 20 per writeBatch).
   const chunkSize = 9;
   for (let i = 0; i < uniqueLogs.length; i += chunkSize) {
@@ -1484,8 +1494,14 @@ export async function syncAttendanceLogsToFirestore(
       const resolvedStudentId = existingMeta?.studentId
         ? sanitizeDocId(existingMeta.studentId, 'STU')
         : studentIdByName.get(upperStudent);
-      if (!resolvedStudentId) continue;
-      if (!existingMeta && !confirmedStudentIds.has(resolvedStudentId)) continue;
+      if (!resolvedStudentId) {
+        skippedMissingStudents++;
+        continue;
+      }
+      if (!existingMeta && !confirmedStudentIds.has(resolvedStudentId)) {
+        skippedMissingStudents++;
+        continue;
+      }
 
       const status = ['H', 'S', 'I', 'A', 'T'].includes(log.status) ? log.status : 'H';
       const rawTipe = clampStr(log.jenisPresensi, 40, 'Belajar');
@@ -1521,7 +1537,7 @@ export async function syncAttendanceLogsToFirestore(
     }
   }
 
-  return { attendanceSynced };
+  return { attendanceSynced, skippedMissingStudents };
 }
 
 /**

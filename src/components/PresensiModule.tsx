@@ -42,6 +42,7 @@ import {
   loadSubTab,
   matchGroupClient,
   matchTeacherClient,
+  markCloudDirty,
   mergeIntoLocalMirror,
   saveScopedState,
   saveSubTab,
@@ -522,39 +523,59 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
       if (!res.ok) {
         notify(data.error || 'Gagal menyimpan presensi.', 'error');
       } else {
+        const savedRows: AttendanceLog[] = Array.isArray(data.savedRows)
+          ? (data.savedRows as AttendanceLog[])
+          : [];
         const savedLogs: AttendanceLog[] = Array.isArray(data.attendanceLogs)
           ? (data.attendanceLogs as AttendanceLog[])
           : [];
-        if (savedLogs.length > 0) {
-          mergeIntoLocalMirror({ attendanceLogs: savedLogs });
+        const logsForMirror = savedRows.length > 0 ? [...savedLogs, ...savedRows] : savedLogs;
+        if (logsForMirror.length > 0) {
+          mergeIntoLocalMirror({ attendanceLogs: logsForMirror });
         }
         setIsEditMode(true);
         setTargetRefreshTick((n) => n + 1);
         emitDataMutated();
         onSaved?.();
 
-        if (auth.currentUser && savedLogs.length > 0) {
+        const rowsToSync =
+          savedRows.length > 0
+            ? savedRows
+            : savedLogs.filter((l) => String(l.tanggal || '').trim() === tanggal);
+
+        if (auth.currentUser && rowsToSync.length > 0) {
           const mirrorSnap = getLocalMirrorSnapshot();
           const mirrorStudents = Array.isArray(mirrorSnap?.students)
             ? (mirrorSnap.students as Student[])
             : undefined;
-          const logsForThisDate = savedLogs.filter(
-            (l) => String(l.tanggal || '').trim() === tanggal,
-          );
           try {
-            await syncAttendanceLogsToFirestore(
-              logsForThisDate.length > 0 ? logsForThisDate : savedLogs,
-              mirrorStudents,
-            );
+            const syncRes = await syncAttendanceLogsToFirestore(rowsToSync, mirrorStudents);
+            if (syncRes.attendanceSynced > 0 && syncRes.skippedMissingStudents === 0) {
+              notify(
+                (data.message || 'Presensi berhasil disimpan.') +
+                  ` (${syncRes.attendanceSynced} data tersinkron otomatis ke Firebase!)`,
+                'success',
+              );
+            } else {
+              markCloudDirty();
+              notify(
+                'Presensi tersimpan lokal. Sebagian data sedang menunggu sinkronisasi santri ke Firebase.',
+                'info',
+              );
+            }
+          } catch (fbErr) {
+            markCloudDirty();
             notify(
-              (data.message || 'Presensi berhasil disimpan.') + ' Tersinkron otomatis ke Firebase!',
-              'success',
+              `Presensi tersimpan lokal, namun sinkron Firebase tertunda: ${(fbErr as Error).message}`,
+              'error',
             );
-          } catch {
-            notify(data.message || 'Presensi berhasil disimpan.', 'success');
           }
         } else {
-          notify(data.message || 'Presensi berhasil disimpan.', 'success');
+          markCloudDirty();
+          notify(
+            'Presensi tersimpan di perangkat ini! Klik "Hubungkan Firebase" di pojok kanan atas agar otomatis masuk ke cloud.',
+            'info',
+          );
         }
       }
     } catch {

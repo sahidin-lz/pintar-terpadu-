@@ -626,7 +626,7 @@ service cloud.firestore {
           (
             existing().authorId == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'keterangan', 'jam', 'sesi', 'kondisiUjian', 'catatanKejadian', 'pengawas1', 'pengawas2', 'ruangan', 'updatedAt'
+              'status', 'keterangan', 'jam', 'sesi', 'jenisUjian', 'kondisiUjian', 'catatanKejadian', 'pengawas1', 'pengawas2', 'ruangan', 'updatedAt'
             ])
           )
         );

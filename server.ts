@@ -802,10 +802,15 @@ function registerApiRoutes() {
   });
 
   app.post('/api/ujian/simpan', (req, res) => {
+    const reqRoom = String(req.body?.ruangan || '').trim().toUpperCase();
+    if (reqRoom) {
+      store.addRuanganUjian(reqRoom);
+    }
     const result = store.simpanAbsenUjian(req.body);
     res.json({
       ...result,
       examLogs: store.getCloudSnapshot().examLogs,
+      ruanganUjian: store.getOptionsLaporan().ruanganUjian,
       quota: store.getQuotaMetrics(),
     });
   });

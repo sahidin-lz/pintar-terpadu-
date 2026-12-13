@@ -5360,7 +5360,7 @@ class PintarStore {
     mapel: string;
     materi?: string;
     siswa: StudentFormEntry[];
-  }): { message: string; savedCount: number; waTriggered?: number } {
+  }): { message: string; savedCount: number; waTriggered?: number; savedRows: AttendanceLog[] } {
     const reqGrupArr = payload.kelas
       .split(',')
       .map((x) => x.trim().toUpperCase())
@@ -5384,7 +5384,20 @@ class PintarStore {
     });
     const replaced = beforeLen !== this.db.attendanceLogs.length;
 
-    const newRows: AttendanceLog[] = payload.siswa.map((s, idx) => {
+    const hashAttendanceKey = (raw: string): string => {
+      let h1 = 0x811c9dc5;
+      let h2 = 0x9e3779b9;
+      for (let i = 0; i < raw.length; i++) {
+        const c = raw.charCodeAt(i);
+        h1 ^= c;
+        h1 = Math.imul(h1, 0x01000193);
+        h2 ^= c + i;
+        h2 = Math.imul(h2, 0x85ebca6b);
+      }
+      return `${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}`;
+    };
+
+    const newRows: AttendanceLog[] = payload.siswa.map((s) => {
       const stRec = this.db.students.find((x) => normalizeStr(x.nama) === normalizeStr(s.nama));
       const resolvedClassId = (
         s.classId && s.classId !== '-'
@@ -5400,14 +5413,17 @@ class PintarStore {
           ? s.kelompokQuran
           : stRec?.kelompokQuran || (payload.jenisPresensi === 'Al-Quran' ? payload.kelas : '-')
       ).toUpperCase();
+      const resolvedKelas = (s.kelasAsli || payload.kelas).toUpperCase();
+      const resolvedMapel = payload.jenisPresensi === 'Al-Quran' ? "AL-QUR'AN" : reqMapel;
+      const detKey = `${payload.jenisPresensi}|${payload.gender}|${payload.tanggal}|${resolvedKelas}|${resolvedMapel}|${String(s.nama || '').trim().toUpperCase()}`;
 
       return {
-        id: `L_${Date.now()}_${idx}`,
+        id: `ATT_${hashAttendanceKey(detKey)}`,
         timestamp,
         tanggal: payload.tanggal,
         guru: payload.guru.trim().toUpperCase(),
-        mapel: payload.jenisPresensi === 'Al-Quran' ? "AL-QUR'AN" : reqMapel,
-        kelas: (s.kelasAsli || payload.kelas).toUpperCase(),
+        mapel: resolvedMapel,
+        kelas: resolvedKelas,
         classId: resolvedClassId,
         halaqahId: resolvedHalaqahId,
         namaSiswa: s.nama,
@@ -5454,6 +5470,7 @@ class PintarStore {
         (waTriggered > 0 ? ` (${waTriggered} notifikasi WhatsApp Alfa terkirim ke Wali Murid)` : ''),
       savedCount: newRows.length,
       waTriggered,
+      savedRows: newRows,
     };
   }
 
@@ -5651,6 +5668,7 @@ class PintarStore {
       message: replaced
         ? 'Berita Acara & kehadiran ujian berhasil diperbarui dan terekap!'
         : 'Berita Acara & kehadiran ujian berhasil disimpan dan terekap!',
+      savedRows: newRows,
       beritaAcaraSummary: {
         totalSiswa: newRows.length,
         hadir,

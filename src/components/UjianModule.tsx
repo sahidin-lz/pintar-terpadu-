@@ -40,6 +40,7 @@ import {
   ensureServerHydratedFromMirror,
   getLocalMirrorSnapshot,
   loadSubTab,
+  markCloudDirty,
   mergeIntoLocalMirror,
   saveSubTab,
 } from '../utils/sessionPersistence';
@@ -966,11 +967,20 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
       }
 
       // Immediately merge non-destructively into local browser mirror (works even when window.fetch is read-only)
-      let allMergedExamLogs = Array.isArray(data?.examLogs) ? data.examLogs : [];
-      if (allMergedExamLogs.length > 0) {
-        const mergedSnap = mergeIntoLocalMirror({ examLogs: allMergedExamLogs });
+      const savedRows: ExamLog[] = Array.isArray(data?.savedRows) ? (data.savedRows as ExamLog[]) : [];
+      let allMergedExamLogs: ExamLog[] = Array.isArray(data?.examLogs)
+        ? (data.examLogs as ExamLog[])
+        : savedRows;
+      const mirrorPatch: Record<string, unknown> = {};
+      if (allMergedExamLogs.length > 0) mirrorPatch.examLogs = allMergedExamLogs;
+      if (Array.isArray(data?.ruanganUjian) && data.ruanganUjian.length > 0) {
+        mirrorPatch.ruanganUjian = data.ruanganUjian;
+        setLiveRuangan(data.ruanganUjian);
+      }
+      if (Object.keys(mirrorPatch).length > 0) {
+        const mergedSnap = mergeIntoLocalMirror(mirrorPatch);
         if (mergedSnap && Array.isArray(mergedSnap.examLogs)) {
-          allMergedExamLogs = mergedSnap.examLogs;
+          allMergedExamLogs = mergedSnap.examLogs as ExamLog[];
         }
       }
 
@@ -979,21 +989,41 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
       onDataUpdated?.();
       await loadRiwayatDanSusulan(undefined, true);
 
+      const forceLogIds = savedRows.map((r) => r.id).filter(Boolean);
+      const cleanRoom = ruangan.trim().toUpperCase();
       if (auth.currentUser && allMergedExamLogs.length > 0) {
         try {
-          await syncExamDataToFirestore({ examLogs: allMergedExamLogs }, { pruneRemoved: false });
-          notify('Berita Acara & kehadiran ujian berhasil disimpan dan tersinkron ke Firebase!', 'success');
+          const syncRes = await syncExamDataToFirestore(
+            {
+              ruanganUjian: cleanRoom ? [cleanRoom] : undefined,
+              examLogs: allMergedExamLogs,
+            },
+            { pruneRemoved: false, forceLogIds: forceLogIds.length > 0 ? forceLogIds : undefined },
+          );
+          if (syncRes.examLogsSynced > 0 || forceLogIds.length === 0) {
+            notify(
+              `Berita Acara & kehadiran ujian (${savedRows.length || siswaUjian.length} peserta) berhasil disimpan dan tersinkron ke Firebase!`,
+              'success',
+            );
+          } else {
+            markCloudDirty();
+            notify(
+              'Berita Acara tersimpan lokal, sedang menunggu sinkronisasi penuh ke Firebase.',
+              'info',
+            );
+          }
         } catch (fbErr) {
+          markCloudDirty();
           notify(
             `Tersimpan lokal, namun sinkron Firebase tertunda: ${(fbErr as Error).message}`,
             'error',
           );
         }
       } else {
+        markCloudDirty();
         notify(
-          data.message ||
-            'Berita Acara tersimpan! Hubungkan Firebase di pojok kanan atas agar data aman di semua perangkat.',
-          'success',
+          'Berita Acara tersimpan di perangkat ini! Klik "Hubungkan Firebase" di pojok kanan atas agar otomatis masuk ke cloud.',
+          'info',
         );
       }
     } catch (err) {

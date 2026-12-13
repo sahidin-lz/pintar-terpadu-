@@ -672,5 +672,14 @@ export function ensureServerHydratedFromMirror(
   return hydrationInFlight;
 }
 
+export function markCloudDirty(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem('pintar_cloud_dirty_v1', '1');
+  } catch {
+    // ignore storage errors
+  }
+}
+
 
 
