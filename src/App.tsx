@@ -7,6 +7,7 @@ import {
   AlertCircle,
   BarChart3,
   BookCheck,
+  BookOpen,
   CalendarClock,
   CheckCircle2,
   ChevronDown,
@@ -22,7 +23,11 @@ import {
   LogOut,
   Menu,
   Monitor,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   ShieldCheck,
+  Sun,
   Upload,
   UserCheck,
   UserX,
@@ -136,116 +141,74 @@ const MODULE_META: Record<
   ActiveModule,
   {
     title: string;
+    shortLabel: string;
     group: string;
-    tileBg: string;
-    tileActive: string;
-    rowActive: string;
-    headerAccent: string;
   }
 > = {
   dashboard: {
-    title: 'Dasbor Terpadu (Absen Harian, Pembinaan & Labkom)',
-    group: 'Dasbor & Pemantauan',
-    tileBg: 'bg-teal-50 text-teal-700',
-    tileActive: 'bg-teal-600 text-white',
-    rowActive: 'bg-teal-50/90 text-teal-950 border-teal-200 shadow-xs',
-    headerAccent: 'border-t-2 border-t-teal-600',
+    title: 'Dasbor harian',
+    shortLabel: 'Dasbor',
+    group: 'Ringkasan',
   },
   presensi: {
-    title: 'Input Presensi Harian (Tanpa Login)',
-    group: 'Halaman Tanpa Login',
-    tileBg: 'bg-emerald-50 text-emerald-700',
-    tileActive: 'bg-emerald-600 text-white',
-    rowActive: 'bg-emerald-50/90 text-emerald-950 border-emerald-200 shadow-xs',
-    headerAccent: 'border-t-2 border-t-emerald-500',
+    title: 'Buku presensi harian',
+    shortLabel: 'Presensi',
+    group: 'Kegiatan harian',
   },
   walikelas: {
-    title: 'Input Pembinaan Santri (Tanpa Login)',
-    group: 'Halaman Tanpa Login',
-    tileBg: 'bg-violet-50 text-violet-700',
-    tileActive: 'bg-violet-600 text-white',
-    rowActive: 'bg-violet-50/90 text-violet-950 border-violet-200 shadow-xs',
-    headerAccent: 'border-t-2 border-t-violet-500',
+    title: 'Pembinaan santri',
+    shortLabel: 'Pembinaan',
+    group: 'Pendampingan',
   },
   labkom: {
-    title: 'Peminjaman Labkom, Ruang SMA & Denah 40 PC',
-    group: 'Halaman Tanpa Login',
-    tileBg: 'bg-blue-50 text-blue-700',
-    tileActive: 'bg-blue-600 text-white',
-    rowActive: 'bg-blue-50/90 text-blue-950 border-blue-200 shadow-xs',
-    headerAccent: 'border-t-2 border-t-blue-500',
+    title: 'Peminjaman labkom & ruang',
+    shortLabel: 'Labkom',
+    group: 'Kegiatan harian',
   },
   monitoring: {
-    title: 'Monitoring Live, Analisis & Laporan Progres',
-    group: 'Halaman Tanpa Login',
-    tileBg: 'bg-indigo-50 text-indigo-700',
-    tileActive: 'bg-indigo-600 text-white',
-    rowActive: 'bg-indigo-50/90 text-indigo-950 border-indigo-200 shadow-xs',
-    headerAccent: 'border-t-2 border-t-indigo-500',
+    title: 'Monitoring & laporan',
+    shortLabel: 'Laporan',
+    group: 'Ringkasan',
   },
   parentportal: {
-    title: 'Portal Wali Santri (Cek NIS & Tanggal Lahir - Read Only)',
-    group: 'Halaman Tanpa Login',
-    tileBg: 'bg-teal-50 text-teal-700',
-    tileActive: 'bg-teal-700 text-white',
-    rowActive: 'bg-teal-50/90 text-teal-950 border-teal-200 shadow-xs',
-    headerAccent: 'border-t-2 border-t-teal-600',
+    title: 'Portal wali santri',
+    shortLabel: 'Portal wali',
+    group: 'Pendampingan',
   },
   ujian: {
-    title: 'Ujian & Berita Acara',
-    group: 'Halaman Tanpa Login',
-    tileBg: 'bg-amber-50 text-amber-700',
-    tileActive: 'bg-amber-600 text-white',
-    rowActive: 'bg-amber-50/90 text-amber-950 border-amber-200 shadow-xs',
-    headerAccent: 'border-t-2 border-t-amber-500',
+    title: 'Ujian & berita acara',
+    shortLabel: 'Ujian',
+    group: 'Akademik',
   },
   piket: {
-    title: 'Piket Guru & Inval',
-    group: 'Halaman Tanpa Login',
-    tileBg: 'bg-rose-50 text-rose-700',
-    tileActive: 'bg-rose-600 text-white',
-    rowActive: 'bg-rose-50/90 text-rose-950 border-rose-200 shadow-xs',
-    headerAccent: 'border-t-2 border-t-rose-500',
+    title: 'Piket & guru pengganti',
+    shortLabel: 'Piket',
+    group: 'Akademik',
   },
   jadwal: {
-    title: 'Jadwal Mengajar, Perubahan JP & Pindah Kelas',
-    group: 'Area Login (Guru & Admin)',
-    tileBg: 'bg-cyan-50 text-cyan-700',
-    tileActive: 'bg-cyan-600 text-white',
-    rowActive: 'bg-cyan-50/90 text-cyan-950 border-cyan-200 shadow-xs',
-    headerAccent: 'border-t-2 border-t-cyan-500',
+    title: 'Jadwal & perubahan JP',
+    shortLabel: 'Jadwal',
+    group: 'Akademik',
   },
   timetable: {
-    title: 'Tabel Matriks & Generator Timetable Otomatis (CSP)',
-    group: 'Area Login (Guru & Admin)',
-    tileBg: 'bg-indigo-50 text-indigo-700',
-    tileActive: 'bg-indigo-600 text-white',
-    rowActive: 'bg-indigo-50/90 text-indigo-950 border-indigo-200 shadow-xs',
-    headerAccent: 'border-t-2 border-t-indigo-500',
+    title: 'Susun matriks jadwal',
+    shortLabel: 'Matriks jadwal',
+    group: 'Akademik',
   },
   akunguru: {
-    title: "Dashboard RBAC: Guru, Wali Kelas, Musyrif & Pengampu Al-Qur'an",
-    group: 'Area Login (Guru & Admin)',
-    tileBg: 'bg-sky-50 text-sky-700',
-    tileActive: 'bg-sky-600 text-white',
-    rowActive: 'bg-sky-50/90 text-sky-950 border-sky-200 shadow-xs',
-    headerAccent: 'border-t-2 border-t-sky-500',
+    title: 'Dasbor akun guru & wali',
+    shortLabel: 'Akun saya',
+    group: 'Pengaturan',
   },
   import: {
-    title: 'Admin Super, Template & Upload SIM',
-    group: 'Area Login (Guru & Admin)',
-    tileBg: 'bg-teal-50 text-teal-700',
-    tileActive: 'bg-teal-600 text-white',
-    rowActive: 'bg-teal-50/90 text-teal-950 border-teal-200 shadow-xs',
-    headerAccent: 'border-t-2 border-t-teal-500',
+    title: 'Data santri, akun & sistem',
+    shortLabel: 'Data & sistem',
+    group: 'Pengaturan',
   },
   quota: {
-    title: 'Arsitektur Anti-Kuota & Google Sheets',
-    group: 'Area Login (Guru & Admin)',
-    tileBg: 'bg-orange-50 text-orange-700',
-    tileActive: 'bg-orange-600 text-white',
-    rowActive: 'bg-orange-50/90 text-orange-950 border-orange-200 shadow-xs',
-    headerAccent: 'border-t-2 border-t-orange-500',
+    title: 'Sinkronisasi & cadangan cloud',
+    shortLabel: 'Cloud & Sheets',
+    group: 'Pengaturan',
   },
 };
 
@@ -273,7 +236,46 @@ export default function App() {
     return loadPersistedModule(VALID_MODULES, 'presensi');
   });
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarMinimized, setSidebarMinimized] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return localStorage.getItem('pintar_sidebar_minimized_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    if (typeof document === 'undefined') return false;
+    return document.documentElement.classList.contains('dark');
+  });
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('pintar_sidebar_minimized_v1', sidebarMinimized ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [sidebarMinimized]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('dark', darkMode);
+    try {
+      localStorage.setItem('pintar_theme_v1', darkMode ? 'dark' : 'light');
+    } catch {
+      // ignore
+    }
+  }, [darkMode]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen]);
   const [bootstrap, setBootstrap] = useState<BootstrapPayload | null>(() =>
     buildInstantBootstrapFromMirror(),
   );
@@ -782,10 +784,6 @@ export default function App() {
 
   const navGroups: Array<{
     group: string;
-    badge: string;
-    cardTone: string;
-    headerTone: string;
-    badgeTone: string;
     items: Array<{
       id: ActiveModule;
       label: string;
@@ -795,61 +793,36 @@ export default function App() {
     }>;
   }> = [
     {
-      group: 'Menu Utama',
-      badge: 'Utama',
-      cardTone: 'border-emerald-200/90 bg-gradient-to-b from-emerald-50/70 via-white to-white',
-      headerTone: 'text-emerald-950 hover:text-emerald-700',
-      badgeTone: 'text-emerald-700',
+      group: 'Kegiatan harian',
       items: [
-        { id: 'presensi', label: 'Presensi Harian', sub: "Asrama · Al-Qur'an · Kelas", icon: BookCheck },
-        { id: 'labkom', label: 'Peminjaman Labkom', sub: 'Lab Komputer & Ruang SMA', icon: Monitor },
+        { id: 'presensi', label: 'Presensi harian', sub: "Asrama, Al-Qur'an, kelas", icon: BookCheck },
+        { id: 'ujian', label: 'Ujian & berita acara', sub: 'Kehadiran & susulan', icon: ClipboardCheck },
+        { id: 'walikelas', label: 'Pembinaan santri', sub: 'Catatan wali & musyrif', icon: ShieldCheck },
+        { id: 'labkom', label: 'Peminjaman labkom', sub: 'Ruang & denah PC', icon: Monitor },
       ],
     },
     {
-      group: 'Pembinaan & Wali',
-      badge: 'Santri',
-      cardTone: 'border-violet-200/90 bg-gradient-to-b from-violet-50/70 via-white to-white',
-      headerTone: 'text-violet-950 hover:text-violet-700',
-      badgeTone: 'text-violet-700',
+      group: 'Ringkasan & wali',
       items: [
-        { id: 'walikelas', label: 'Pembinaan Santri', sub: 'Wali Kelas · Guru Wali · Room Visit', icon: ShieldCheck },
-        { id: 'parentportal', label: 'Portal Wali Santri', sub: 'Cek Progres via NIS', icon: Users },
+        { id: 'dashboard', label: 'Dasbor harian', sub: 'Ringkasan Putra & Putri', icon: LayoutDashboard },
+        { id: 'monitoring', label: 'Monitoring & laporan', sub: 'Rekap harian & bulanan', icon: BarChart3 },
+        { id: 'parentportal', label: 'Portal wali santri', sub: 'Cek perkembangan via NIS', icon: Users },
       ],
     },
     {
-      group: 'Dasbor & Monitoring',
-      badge: 'Visual',
-      cardTone: 'border-indigo-200/90 bg-gradient-to-b from-indigo-50/70 via-white to-white',
-      headerTone: 'text-indigo-950 hover:text-indigo-700',
-      badgeTone: 'text-indigo-700',
+      group: 'Jadwal & piket',
       items: [
-        { id: 'dashboard', label: 'Dasbor Terpadu', sub: 'Grafik Putra & Putri', icon: LayoutDashboard },
-        { id: 'monitoring', label: 'Monitoring & Laporan', sub: 'Live KBM, Kamar & Bulanan', icon: BarChart3 },
+        { id: 'piket', label: 'Piket & pengganti', sub: 'Guru berhalangan & inval', icon: UserX },
+        { id: 'jadwal', label: 'Jadwal mengajar', sub: 'Atur JP & pindah kelas', icon: CalendarClock, requiresLogin: true },
+        { id: 'timetable', label: 'Matriks jadwal', sub: 'Susun & unduh jadwal', icon: CalendarClock, requiresLogin: true },
       ],
     },
     {
-      group: 'Akademik & Operasional',
-      badge: 'KBM',
-      cardTone: 'border-amber-200/90 bg-gradient-to-b from-amber-50/60 via-white to-white',
-      headerTone: 'text-amber-950 hover:text-amber-700',
-      badgeTone: 'text-amber-700',
+      group: 'Akun & sistem',
       items: [
-        { id: 'ujian', label: 'Ujian & Berita Acara', sub: 'Presensi & Susulan Ujian', icon: ClipboardCheck },
-        { id: 'piket', label: 'Piket & Guru Inval', sub: 'Guru Absen & Pengganti', icon: UserX },
-        { id: 'jadwal', label: 'Jadwal & Perubahan JP', sub: 'Atur JP & Pindah Kelas', icon: CalendarClock, requiresLogin: true },
-        { id: 'timetable', label: 'Tabel & Generator Timetable', sub: 'Jadwal Otomatis (CSP) · PDF & Excel', icon: CalendarClock, requiresLogin: true },
-      ],
-    },
-    {
-      group: 'Akun Peran & Admin',
-      badge: 'Login',
-      cardTone: 'border-sky-200/90 bg-gradient-to-b from-sky-50/70 via-white to-white',
-      headerTone: 'text-sky-950 hover:text-sky-700',
-      badgeTone: 'text-sky-700',
-      items: [
-        { id: 'akunguru', label: 'Dasbor Peran Guru/Wali', sub: 'Rekap Mengajar & Asrama', icon: UserCheck, requiresLogin: true },
-        { id: 'import', label: 'Admin Super & Upload', sub: 'Template Excel & Database', icon: Upload, requiresLogin: true },
-        { id: 'quota', label: 'Anti-Kuota & Sheets', sub: 'Sinkronisasi Cloud', icon: Database, requiresLogin: true },
+        { id: 'akunguru', label: 'Dasbor akun guru', sub: 'Rekap mengajar & binaan', icon: UserCheck, requiresLogin: true },
+        { id: 'import', label: 'Data & sistem', sub: 'Santri, akun & impor', icon: Upload, requiresLogin: true },
+        { id: 'quota', label: 'Sinkronisasi cloud', sub: 'Cadangan & Google Sheets', icon: Database, requiresLogin: true },
       ],
     },
   ];
@@ -930,30 +903,287 @@ export default function App() {
   };
 
   const toastLayer = (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-20 lg:bottom-5 right-3 sm:right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-1.5rem)] sm:w-full pointer-events-none"
+    >
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`pointer-events-auto flex items-start gap-2.5 rounded-lg border px-4 py-3 text-xs font-medium shadow-md ${
+          className={`pointer-events-auto flex items-start gap-2.5 rounded-lg border px-4 py-3 text-xs font-medium shadow-lg ${
             t.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              ? 'border-[#1f8a5b]/30 bg-white dark:bg-[#151d33] text-[#166643] dark:text-[#6ee0aa]'
               : t.type === 'error'
-              ? 'border-rose-200 bg-rose-50 text-rose-900'
-              : 'border-slate-200 bg-white text-slate-900'
+              ? 'border-[#c53030]/35 bg-white dark:bg-[#151d33] text-[#9b2020] dark:text-[#f59797]'
+              : 'border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] text-[#16233f] dark:text-slate-100'
           }`}
         >
           {t.type === 'success' ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
+            <CheckCircle2 className="h-4 w-4 text-[#1f8a5b] dark:text-[#4cc38a] shrink-0 mt-0.5" />
           ) : t.type === 'error' ? (
-            <AlertCircle className="h-4 w-4 text-rose-700 shrink-0 mt-0.5" />
+            <AlertCircle className="h-4 w-4 text-[#c53030] dark:text-[#f27a7a] shrink-0 mt-0.5" />
           ) : (
-            <Info className="h-4 w-4 text-sky-700 shrink-0 mt-0.5" />
+            <Info className="h-4 w-4 text-[#243b73] dark:text-[#9bb4f5] shrink-0 mt-0.5" />
           )}
-          <span className="flex-1">{t.message}</span>
+          <span className="flex-1 leading-relaxed">{t.message}</span>
         </div>
       ))}
     </div>
   );
+
+  const renderLoginGate = (title: string, description: string, adminOnly = false, fallbackModule: ActiveModule = 'presensi') => (
+    <div className="mx-auto max-w-lg py-8">
+      <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] p-6 sm:p-8 text-center space-y-4">
+        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-[#16233f]/8 dark:bg-[#9bb4f5]/12 text-[#243b73] dark:text-[#9bb4f5]">
+          <Lock className="h-5 w-5" />
+        </div>
+        <div className="space-y-1.5">
+          <h2 className="font-display text-lg font-semibold text-[#16233f] dark:text-white">
+            {title}
+          </h2>
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-md mx-auto">
+            {description}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+          {!adminOnly && (
+            <button
+              type="button"
+              onClick={() => openLoginPortal('guru')}
+              className="inline-flex items-center justify-center gap-2 min-h-[42px] rounded-lg bg-[#243b73] hover:bg-[#1b2d59] dark:bg-[#9bb4f5] dark:hover:bg-[#b6c8fa] px-4 py-2 text-xs font-semibold text-white dark:text-[#0a0f1d] transition-colors"
+            >
+              <UserCheck className="h-4 w-4" />
+              Masuk sebagai guru
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => openLoginPortal('admin')}
+            className={`inline-flex items-center justify-center gap-2 min-h-[42px] rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+              adminOnly
+                ? 'bg-[#243b73] hover:bg-[#1b2d59] dark:bg-[#9bb4f5] dark:hover:bg-[#b6c8fa] text-white dark:text-[#0a0f1d]'
+                : 'border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#1c2742] text-[#16233f] dark:text-slate-100 hover:bg-[#f4f6f9] dark:hover:bg-[#243354]'
+            }`}
+          >
+            <LogIn className="h-4 w-4" />
+            Masuk sebagai admin
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveModule(fallbackModule)}
+            className="inline-flex items-center justify-center min-h-[42px] rounded-lg px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-[#16233f] dark:hover:text-white transition-colors"
+          >
+            Kembali ke {MODULE_META[fallbackModule].shortLabel.toLowerCase()}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderSidebarContent = (isMobileDrawer = false) => {
+    const isCompact = !isMobileDrawer && sidebarMinimized;
+
+    return (
+      <div className="flex h-full flex-col bg-[#16233f] dark:bg-[#0a0f1d] text-slate-100">
+        {/* Brand header with book-gold spine line */}
+        <div
+          className={`flex h-16 items-center border-b border-white/10 ${
+            isCompact ? 'justify-center px-2' : 'justify-between px-4'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (!isMobileDrawer && isCompact) setSidebarMinimized(false);
+              }}
+              title={isCompact ? 'Perluas menu utama' : 'SIM PINTAR'}
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#f0c24b] text-[#16233f] shrink-0 transition-transform hover:scale-[1.03]"
+            >
+              <BookOpen className="h-4 w-4" />
+            </button>
+            {!isCompact && (
+              <div className="min-w-0">
+                <div className="font-display text-base font-bold tracking-tight text-white truncate">
+                  SIM PINTAR
+                </div>
+                <div className="text-[11px] text-slate-300/80 truncate">
+                  Buku absen &amp; pembinaan
+                </div>
+              </div>
+            )}
+          </div>
+          {isMobileDrawer ? (
+            <button
+              type="button"
+              onClick={() => setMenuOpen(false)}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+              aria-label="Tutup menu"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          ) : (
+            !isCompact && (
+              <button
+                type="button"
+                onClick={() => setSidebarMinimized(true)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition-colors shrink-0"
+                aria-label="Perkecil menu utama"
+                title="Perkecil menu utama"
+              >
+                <PanelLeftClose className="h-4 w-4" />
+              </button>
+            )
+          )}
+        </div>
+
+        {/* Navigation groups */}
+        <nav
+          className={`flex-1 overflow-y-auto ${
+            isCompact ? 'px-2 py-3 space-y-3' : 'px-3 py-4 space-y-5'
+          }`}
+          aria-label="Navigasi utama"
+        >
+          {navGroups.map((grp, grpIdx) => {
+            const hasActiveItem = grp.items.some((it) => it.id === activeModule);
+            const isGroupCollapsed = !isCompact && Boolean(collapsedGroups[grp.group]) && !hasActiveItem;
+            return (
+              <div
+                key={grp.group}
+                className={
+                  isCompact
+                    ? grpIdx > 0
+                      ? 'pt-2.5 border-t border-white/10 space-y-1'
+                      : 'space-y-1'
+                    : 'space-y-1'
+                }
+              >
+                {!isCompact && (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroupCollapsed(grp.group)}
+                    className="flex w-full items-center justify-between px-2.5 py-1 text-[11px] font-semibold text-slate-400 hover:text-slate-200 transition-colors"
+                  >
+                    <span>{grp.group}</span>
+                    {isGroupCollapsed ? (
+                      <ChevronRight className="h-3.5 w-3.5 opacity-70" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                    )}
+                  </button>
+                )}
+
+                {!isGroupCollapsed && (
+                  <div className="space-y-0.5">
+                    {grp.items.map((item) => {
+                      const Icon = item.icon;
+                      const active = activeModule === item.id;
+                      const locked =
+                        item.id === 'import' || item.id === 'quota'
+                          ? !unlockedTeacher ||
+                            (unlockedTeacher.peran !== 'Admin Super' && unlockedTeacher.peran !== 'Admin SIM')
+                          : Boolean(item.requiresLogin && !unlockedTeacher);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSelectModule(item.id)}
+                          aria-current={active ? 'page' : undefined}
+                          title={isCompact ? `${item.label} — ${item.sub}` : undefined}
+                          className={`relative flex w-full items-center rounded-lg transition-colors ${
+                            isCompact
+                              ? 'justify-center h-10 px-0'
+                              : 'justify-between gap-2.5 px-2.5 py-2.5 text-left'
+                          } ${
+                            active
+                              ? 'bg-white/12 text-white font-semibold'
+                              : 'text-slate-300 hover:bg-white/7 hover:text-white'
+                          }`}
+                        >
+                          {active && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[#f0c24b]"
+                            />
+                          )}
+                          {isCompact ? (
+                            <span className="relative flex items-center justify-center">
+                              <Icon
+                                className={`h-[18px] w-[18px] shrink-0 ${
+                                  active ? 'text-[#f0c24b]' : 'text-slate-300'
+                                }`}
+                              />
+                              {locked && (
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute -top-1 -right-1.5 h-1.5 w-1.5 rounded-full bg-slate-400"
+                                />
+                              )}
+                            </span>
+                          ) : (
+                            <>
+                              <span className="flex items-center gap-2.5 min-w-0">
+                                <Icon
+                                  className={`h-4 w-4 shrink-0 ${
+                                    active ? 'text-[#f0c24b]' : 'text-slate-400'
+                                  }`}
+                                />
+                                <span className="min-w-0">
+                                  <span className="block text-[13px] leading-snug truncate">
+                                    {item.label}
+                                  </span>
+                                  <span className="block text-[11px] font-normal text-slate-400 truncate">
+                                    {item.sub}
+                                  </span>
+                                </span>
+                              </span>
+                              {locked && <Lock className="h-3.5 w-3.5 shrink-0 text-slate-500" />}
+                            </>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* Quiet register footer */}
+        {isCompact ? (
+          <div className="border-t border-white/10 p-2 flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSidebarMinimized(false)}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+              aria-label="Perluas menu utama"
+              title="Perluas menu utama"
+            >
+              <PanelLeftOpen className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="border-t border-white/10 px-4 py-3 text-[11px] text-slate-300/80 space-y-1">
+            <div className="flex items-center justify-between tabular-nums">
+              <span>Santri terdaftar</span>
+              <span className="font-mono-num font-semibold text-white">
+                {bootstrap?.counts?.students ?? 0}
+              </span>
+            </div>
+            <div className="flex items-center justify-between tabular-nums text-slate-400">
+              <span>Putra {bootstrap?.counts?.byWilayah?.Putra.students ?? 0} · Putri {bootstrap?.counts?.byWilayah?.Putri.students ?? 0}</span>
+              <span>{bootstrap?.counts?.teachers ?? 0} guru</span>
+            </div>
+            <div className="pt-1 text-[10px] text-slate-400 truncate">
+              {getAcademicSemester().labelLengkap}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   if (entryMode === 'login') {
     return (
@@ -975,256 +1205,124 @@ export default function App() {
     );
   }
 
+  const mobileTabs: Array<{
+    id: ActiveModule | 'more';
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'presensi', label: 'Presensi', icon: BookCheck },
+    { id: 'dashboard', label: 'Dasbor', icon: LayoutDashboard },
+    { id: 'ujian', label: 'Ujian', icon: ClipboardCheck },
+    { id: 'walikelas', label: 'Pembinaan', icon: ShieldCheck },
+    { id: 'more', label: 'Lainnya', icon: Menu },
+  ];
+
   return (
-    <div className="min-h-screen bg-[#f4f7fb] text-slate-900 flex">
-      {/* Click-to-open Menu Backdrop */}
-      {menuOpen && (
-        <div
-          className="fixed inset-0 z-30 bg-slate-900/20 backdrop-blur-[1px]"
-          onClick={() => setMenuOpen(false)}
-        />
-      )}
-
-      {/* SIM PINTAR Professional Slide-Out Menu Drawer */}
+    <div className="min-h-screen bg-[#f4f6f9] dark:bg-[#0e1424] text-[#16233f] dark:text-slate-100 flex">
+      {/* Desktop Collapsible Ink Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-80 bg-white border-r border-slate-200/90 shadow-xl text-slate-800 flex flex-col transition-transform duration-200 ease-out ${
-          menuOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`hidden lg:block shrink-0 sticky top-0 h-screen border-r border-[#16233f]/15 dark:border-[#273454] transition-[width] duration-200 ${
+          sidebarMinimized ? 'w-[68px]' : 'w-64'
         }`}
-        aria-hidden={!menuOpen}
       >
-        <div className="flex h-16 items-center justify-between px-4 border-b border-teal-500/30 bg-gradient-to-r from-teal-600 via-emerald-600 to-sky-600 text-white">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 border border-white/30 text-white shadow-2xs shrink-0">
-              <Users className="h-4 w-4" />
-            </span>
-            <div className="min-w-0">
-              <div className="font-display text-base font-bold tracking-tight text-white truncate">
-                SIM PINTAR
-              </div>
-              <div className="text-[11px] font-medium text-teal-50 truncate">
-                Wilayah Putra &amp; Putri Terpisah
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setMenuOpen(false)}
-            className="rounded-lg border border-white/25 bg-white/15 p-1.5 text-white hover:bg-white/25 transition-colors"
-            aria-label="Tutup menu SIM PINTAR"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-teal-100 bg-gradient-to-r from-teal-50/70 via-white to-sky-50/70 text-xs">
-          <span className="font-display font-semibold tracking-tight text-slate-700">
-            Kelompok Menu
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              const anyCollapsed = navGroups.some((g) => collapsedGroups[g.group]);
-              if (anyCollapsed) {
-                setCollapsedGroups({});
-              } else {
-                setCollapsedGroups({
-                  'Dasbor & Monitoring': true,
-                  'Akademik & Operasional': true,
-                  'Akun Peran & Admin': true,
-                });
-              }
-            }}
-            className="font-display font-semibold text-teal-700 hover:text-teal-900 hover:underline"
-          >
-            {navGroups.some((g) => collapsedGroups[g.group]) ? 'Buka Semua' : 'Ringkas Menu'}
-          </button>
-        </div>
-
-        <nav className="flex-1 overflow-y-auto py-3 px-3 space-y-3">
-          {navGroups.map((grp) => {
-            const hasActiveItem = grp.items.some((it) => it.id === activeModule);
-            const isGroupCollapsed = Boolean(collapsedGroups[grp.group]) && !hasActiveItem;
-            return (
-              <div
-                key={grp.group}
-                className={`rounded-xl border p-2 shadow-2xs transition-colors ${grp.cardTone}`}
-              >
-                <button
-                  type="button"
-                  onClick={() => toggleGroupCollapsed(grp.group)}
-                  className={`flex w-full items-center justify-between px-2 py-1 font-display text-xs font-bold tracking-tight transition-colors ${grp.headerTone}`}
-                  title={isGroupCollapsed ? `Tampilkan ${grp.group}` : `Ringkas ${grp.group}`}
-                >
-                  <span className="truncate">{grp.group}</span>
-                  <span className="flex items-center gap-1.5 shrink-0">
-                    <span className={`text-[10px] font-semibold uppercase tracking-wider ${grp.badgeTone}`}>
-                      {grp.badge}
-                    </span>
-                    {isGroupCollapsed ? (
-                      <ChevronRight className="h-3.5 w-3.5 opacity-70" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5 opacity-70" />
-                    )}
-                  </span>
-                </button>
-
-                {!isGroupCollapsed && (
-                  <div className="mt-1.5 space-y-1">
-                    {grp.items.map((item) => {
-                      const Icon = item.icon;
-                      const active = activeModule === item.id;
-                      const meta = MODULE_META[item.id];
-                      const locked =
-                        item.id === 'import' || item.id === 'quota'
-                          ? !unlockedTeacher ||
-                            (unlockedTeacher.peran !== 'Admin Super' && unlockedTeacher.peran !== 'Admin SIM')
-                          : Boolean(item.requiresLogin && !unlockedTeacher);
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          title={`${item.label} — ${item.sub}`}
-                          onClick={() => handleSelectModule(item.id)}
-                          className={`flex w-full items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-left border transition-all ${
-                            active
-                              ? `${meta.rowActive} ring-1 ring-black/5`
-                              : 'border-slate-200/70 bg-white/95 text-slate-800 hover:bg-white hover:border-slate-300 hover:shadow-2xs'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5 min-w-0">
-                            <span
-                              className={`flex h-8 w-8 items-center justify-center rounded-lg shrink-0 transition-colors ${
-                                active ? meta.tileActive : meta.tileBg
-                              }`}
-                            >
-                              <Icon className="h-4 w-4" />
-                            </span>
-                            <span className="min-w-0">
-                              <span className="block font-display text-[13px] font-semibold tracking-tight leading-snug text-slate-900 truncate">
-                                {item.label}
-                              </span>
-                              <span className="block text-[11px] font-medium text-slate-500 truncate">
-                                {item.sub}
-                              </span>
-                            </span>
-                          </span>
-                          {locked && <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </nav>
-
-        <div className="border-t border-teal-200/80 p-3.5 bg-gradient-to-br from-teal-50/90 via-emerald-50/50 to-sky-50/90 text-slate-800 space-y-1">
-          <div className="font-display text-xs font-bold tracking-tight text-teal-950">
-            Ringkasan Database Aktif
-          </div>
-          <div className="font-mono-num text-xs text-teal-700 font-bold">
-            {bootstrap?.counts?.students ?? 0} Santri · {bootstrap?.counts?.teachers ?? 0} Pembina
-          </div>
-          <div className="font-mono-num text-[11px] text-slate-700">
-            Putra: <span className="font-semibold text-sky-700">{bootstrap?.counts?.byWilayah?.Putra.students ?? 0}</span> · Putri:{' '}
-            <span className="font-semibold text-rose-700">{bootstrap?.counts?.byWilayah?.Putri.students ?? 0}</span> · Labkom:{' '}
-            <span className="font-semibold text-indigo-700">{bootstrap?.counts?.labkomBookings ?? 0}</span>
-          </div>
-          <div className="text-[11px] font-medium text-slate-500">
-            {getAcademicSemester().labelLengkap}
-          </div>
-        </div>
+        {renderSidebarContent(false)}
       </aside>
+
+      {/* Mobile Slide-Over Ink Drawer (only mounted when open so hidden elements never trap focus) */}
+      {menuOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-[#0a0f1d]/50 backdrop-blur-[1px]"
+            onClick={() => setMenuOpen(false)}
+          />
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full shadow-2xl">
+            {renderSidebarContent(true)}
+          </aside>
+        </div>
+      )}
 
       {/* Main Content Shell */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar Clear: Hanya tombol Menu di kiri & Login Guru / Admin Super di kanan */}
-        <header
-          className={`sticky top-0 z-20 flex h-14 sm:h-16 items-center justify-between gap-2 sm:gap-4 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-2xs px-3 sm:px-6 lg:px-8 ${MODULE_META[activeModule].headerAccent}`}
-        >
-          <div className="flex items-center gap-3 min-w-0">
+        {/* Clean Top Header */}
+        <header className="sticky top-0 z-20 flex h-14 sm:h-16 items-center justify-between gap-2 sm:gap-4 border-b border-[#dde3ec] dark:border-[#273454] bg-white/95 dark:bg-[#151d33]/95 backdrop-blur-md px-3 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-teal-50 hover:border-teal-200 hover:text-teal-800 transition-colors shrink-0"
-              aria-label="Buka menu SIM PINTAR"
+              className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#1c2742] text-[#16233f] dark:text-slate-100 hover:bg-[#f4f6f9] dark:hover:bg-[#243354] shrink-0 transition-colors"
+              aria-label="Buka menu navigasi"
             >
               <Menu className="h-4 w-4" />
-              <span>Menu</span>
             </button>
-            <div className="flex items-center gap-2 min-w-0">
-              <span
-                className={`hidden sm:flex h-7 w-7 items-center justify-center rounded-lg shrink-0 ${MODULE_META[activeModule].tileActive}`}
-              >
-                {activeModule === 'dashboard' ? (
-                  <LayoutDashboard className="h-3.5 w-3.5" />
-                ) : activeModule === 'walikelas' ? (
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                ) : activeModule === 'labkom' ? (
-                  <Monitor className="h-3.5 w-3.5" />
-                ) : activeModule === 'import' ? (
-                  <Upload className="h-3.5 w-3.5" />
-                ) : activeModule === 'jadwal' || activeModule === 'timetable' ? (
-                  <CalendarClock className="h-3.5 w-3.5" />
-                ) : activeModule === 'monitoring' ? (
-                  <BarChart3 className="h-3.5 w-3.5" />
-                ) : (
-                  <BookCheck className="h-3.5 w-3.5" />
-                )}
-              </span>
-              <div className="flex items-center gap-2 text-xs sm:text-sm min-w-0">
-                <span className="hidden md:inline text-slate-400 whitespace-nowrap">
-                  SIM PINTAR
-                </span>
-                <span className="hidden md:inline text-slate-300" aria-hidden="true">
-                  /
-                </span>
-                <h1 className="font-display font-semibold text-slate-900 truncate">
-                  {MODULE_META[activeModule].title}
-                </h1>
-                <span className="hidden xl:inline text-slate-300" aria-hidden="true">
-                  ·
-                </span>
-                <span className="hidden xl:inline text-xs font-medium text-teal-700 whitespace-nowrap">
-                  {getAcademicSemester().labelLengkap}
-                </span>
+            <button
+              type="button"
+              onClick={() => setSidebarMinimized((prev) => !prev)}
+              className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#1c2742] text-[#16233f] dark:text-slate-100 hover:bg-[#f4f6f9] dark:hover:bg-[#243354] shrink-0 transition-colors"
+              aria-label={sidebarMinimized ? 'Perluas menu utama' : 'Perkecil menu utama'}
+              title={sidebarMinimized ? 'Perluas menu utama' : 'Perkecil menu utama'}
+            >
+              {sidebarMinimized ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </button>
+            <div className="min-w-0">
+              <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-[#16233f] dark:text-white truncate">
+                {MODULE_META[activeModule].title}
+              </h1>
+              <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <span>{MODULE_META[activeModule].group}</span>
+                <span aria-hidden="true">·</span>
+                <span>{getAcademicSemester().labelLengkap}</span>
               </div>
             </div>
           </div>
 
-          {/* Atas Clear: Tombol Cloud Firebase selalu terlihat + Login Guru / Admin Super */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Light / Dark Mode Switch */}
+            <button
+              type="button"
+              onClick={() => setDarkMode((prev) => !prev)}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#1c2742] text-slate-600 dark:text-slate-200 hover:text-[#16233f] dark:hover:text-white hover:bg-[#f4f6f9] dark:hover:bg-[#243354] transition-colors shrink-0"
+              aria-label={darkMode ? 'Beralih ke mode terang' : 'Beralih ke mode gelap'}
+              title={darkMode ? 'Mode terang' : 'Mode gelap'}
+            >
+              {darkMode ? <Sun className="h-4 w-4 text-[#f0c24b]" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            {/* Cloud Firebase Sync Button */}
             <button
               type="button"
               disabled={cloudSyncing}
               onClick={handleQuickFirebaseAction}
               title={
                 fbUser
-                  ? `Sinkronisasi Firebase Otomatis aktif (${fbUser.email}${lastCloudSyncTime ? ` · terakhir ${lastCloudSyncTime}` : ''}) — semua perubahan otomatis tersimpan tanpa perlu klik manual`
-                  : 'Hubungkan Google Firebase sekali saja agar semua data tersinkronisasi otomatis ke Cloud'
+                  ? `Sinkronisasi cloud aktif (${fbUser.email}${lastCloudSyncTime ? ` · terakhir ${lastCloudSyncTime}` : ''})`
+                  : 'Hubungkan Google Firebase agar semua data tersimpan otomatis ke cloud'
               }
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                 fbUser
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                  : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                  ? 'border-[#1f8a5b]/30 bg-[#1f8a5b]/10 text-[#166643] dark:border-[#4cc38a]/35 dark:bg-[#4cc38a]/15 dark:text-[#6ee0aa]'
+                  : 'border-[#b7791f]/35 bg-[#b7791f]/10 text-[#8f5c12] dark:border-[#e0ac4c]/35 dark:bg-[#e0ac4c]/15 dark:text-[#ecc06b]'
               }`}
             >
               {fbUser ? (
-                <CloudUpload className={`h-3.5 w-3.5 text-emerald-700 shrink-0 ${cloudSyncing ? 'animate-pulse' : ''}`} />
+                <CloudUpload className="h-3.5 w-3.5 shrink-0" />
               ) : (
-                <Cloud className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                <Cloud className="h-3.5 w-3.5 shrink-0" />
               )}
-              <span className="hidden sm:inline">
+              <span className="hidden md:inline">
                 {cloudSyncing
-                  ? 'Sinkronisasi...'
+                  ? 'Menyinkronkan...'
                   : fbUser
                   ? lastCloudSyncTime
-                    ? `Cloud Otomatis · ${lastCloudSyncTime}`
-                    : 'Cloud Otomatis'
-                  : 'Hubungkan Firebase'}
+                    ? `Cloud · ${lastCloudSyncTime}`
+                    : 'Cloud aktif'
+                  : 'Hubungkan cloud'}
               </span>
             </button>
+
             {unlockedTeacher ? (
               <>
                 <button
@@ -1236,38 +1334,38 @@ export default function App() {
                         : 'akunguru'
                     )
                   }
-                  className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 whitespace-nowrap"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9] dark:bg-[#1c2742] px-2.5 sm:px-3 text-xs font-semibold text-[#16233f] dark:text-slate-100 hover:bg-[#e9eef6] dark:hover:bg-[#243354] whitespace-nowrap transition-colors"
                 >
-                  <UserCheck className="h-3.5 w-3.5 text-teal-700" />
-                  <span className="max-w-[150px] truncate">{unlockedTeacher.nama}</span>
-                  <span className="hidden md:inline text-teal-600">· {unlockedTeacher.peran}</span>
+                  <UserCheck className="h-3.5 w-3.5 text-[#243b73] dark:text-[#9bb4f5] shrink-0" />
+                  <span className="max-w-[110px] sm:max-w-[150px] truncate">{unlockedTeacher.nama}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#1c2742] px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-200 hover:text-[#c53030] dark:hover:text-[#f27a7a] whitespace-nowrap transition-colors"
+                  title="Keluar dari akun"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Keluar</span>
                 </button>
               </>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => openLoginPortal('guru')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap transition-colors"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#1c2742] px-3 text-xs font-semibold text-[#16233f] dark:text-slate-100 hover:bg-[#f4f6f9] dark:hover:bg-[#243354] whitespace-nowrap transition-colors"
                 >
-                  <UserCheck className="h-3.5 w-3.5 text-teal-700" />
-                  <span>Login Guru</span>
+                  <UserCheck className="h-3.5 w-3.5 text-[#243b73] dark:text-[#9bb4f5]" />
+                  <span>Masuk guru</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => openLoginPortal('admin')}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700 whitespace-nowrap transition-colors shadow-xs"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#243b73] hover:bg-[#1b2d59] dark:bg-[#9bb4f5] dark:hover:bg-[#b6c8fa] px-3 text-xs font-semibold text-white dark:text-[#0a0f1d] whitespace-nowrap transition-colors"
                 >
                   <LogIn className="h-3.5 w-3.5" />
-                  <span>Admin Super</span>
+                  <span className="hidden sm:inline">Admin</span>
                 </button>
               </div>
             )}
@@ -1276,27 +1374,27 @@ export default function App() {
 
         {/* Peringatan ringkas khusus Vercel bila Firebase Cloud belum dihubungkan */}
         {isVercelHost && !fbUser && !dismissedVercelBanner && (
-          <div className="border-b border-amber-200 bg-amber-50/95 px-4 py-2 text-xs text-amber-950">
-            <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+          <div className="border-b border-[#b7791f]/25 bg-[#b7791f]/10 dark:bg-[#e0ac4c]/12 px-4 py-2 text-xs text-[#6f480e] dark:text-[#f0c24b]">
+            <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <Cloud className="h-4 w-4 text-amber-700 shrink-0" />
+                <Cloud className="h-4 w-4 shrink-0" />
                 <span>
-                  Mode Vercel aktif: data saat ini tersimpan di browser ini saja. Hubungkan <strong>Google Firebase</strong> agar seluruh input (ruang ujian, jadwal, presensi &amp; Berita Acara) tersimpan permanen lintas perangkat.
+                  Data baru tersimpan di perangkat ini. Hubungkan <strong>Google Firebase</strong> agar tersimpan permanen lintas perangkat.
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={handleQuickFirebaseAction}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-amber-600 px-3 py-1 text-xs font-semibold text-white hover:bg-amber-700"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#243b73] dark:bg-[#f0c24b] px-3 py-1 text-xs font-semibold text-white dark:text-[#16233f] hover:opacity-90"
                 >
                   <CloudUpload className="h-3.5 w-3.5" />
-                  Hubungkan Firebase Sekarang
+                  Hubungkan sekarang
                 </button>
                 <button
                   type="button"
                   onClick={() => setDismissedVercelBanner(true)}
-                  className="rounded-md p-1 text-amber-700 hover:bg-amber-100"
+                  className="rounded-md p-1 hover:bg-black/5 dark:hover:bg-white/10"
                   aria-label="Tutup pemberitahuan"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -1306,8 +1404,12 @@ export default function App() {
           </div>
         )}
 
-        {/* Main Workspace Viewport */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto space-y-5">
+        {/* Main Workspace Viewport (expands wider when sidebar is minimized) */}
+        <main
+          className={`flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 pb-24 lg:pb-10 w-full space-y-5 transition-[max-width] duration-200 ${
+            sidebarMinimized ? 'max-w-[1440px]' : 'max-w-[1240px]'
+          }`}
+        >
           {activeModule === 'dashboard' && (
             <DasborTerpaduModule
               currentUser={unlockedTeacher}
@@ -1365,46 +1467,10 @@ export default function App() {
                 notify={notify}
               />
             ) : (
-              <div className="mx-auto max-w-xl py-8">
-                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center space-y-4 shadow-xs">
-                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-cyan-50 text-cyan-700">
-                    <Lock className="h-5 w-5" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <h2 className="text-base font-semibold text-slate-900">
-                      Login Diperlukan untuk Akses Jadwal &amp; Perubahan
-                    </h2>
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      Pengaturan jadwal pelajaran per JP (Senin 6 JP, Selasa–Kamis 9 JP, Jumat 6 JP, Sabtu 7 JP), perubahan jadwal mengajar, serta pindah kelas santri hanya dapat diakses setelah Guru, Wali Kelas, Musyrif, atau Admin Super melakukan login.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => openLoginPortal('guru')}
-                      className="inline-flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
-                    >
-                      <UserCheck className="h-3.5 w-3.5" />
-                      Login Guru / Wali / Musyrif
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openLoginPortal('admin')}
-                      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-                    >
-                      <LogIn className="h-3.5 w-3.5 text-teal-700" />
-                      Login Admin Super
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModule('presensi')}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                    >
-                      Kembali ke Input Presensi
-                    </button>
-                  </div>
-                </div>
-              </div>
+              renderLoginGate(
+                'Masuk untuk membuka jadwal mengajar',
+                'Pengaturan jadwal pelajaran per JP, pengajuan pindah jadwal, dan pindah kelas santri dibuka setelah masuk dengan akun guru, wali kelas, musyrif, atau admin.',
+              )
             ))}
 
           {activeModule === 'akunguru' && (
@@ -1481,46 +1547,10 @@ export default function App() {
                 notify={notify}
               />
             ) : (
-              <div className="mx-auto max-w-xl py-8">
-                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center space-y-4 shadow-xs">
-                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
-                    <Lock className="h-5 w-5" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <h2 className="text-base font-semibold text-slate-900">
-                      Login Diperlukan untuk Membuka Tabel &amp; Generator Timetable
-                    </h2>
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      Tabel matriks jadwal (Hari × Jam Ke-), unduhan PDF/Excel per kelas maupun per guru, serta Generator Timetable Otomatis (CSP) hanya dapat dibuka setelah melakukan login.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => openLoginPortal('guru')}
-                      className="inline-flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
-                    >
-                      <UserCheck className="h-3.5 w-3.5" />
-                      Login Guru / Wali / Musyrif
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openLoginPortal('admin')}
-                      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-                    >
-                      <LogIn className="h-3.5 w-3.5 text-teal-700" />
-                      Login Admin Super
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModule('presensi')}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                    >
-                      Kembali ke Input Presensi
-                    </button>
-                  </div>
-                </div>
-              </div>
+              renderLoginGate(
+                'Masuk untuk membuka matriks jadwal',
+                'Matriks jadwal per kelas dan per guru, unduhan PDF maupun Excel, serta penyusunan jadwal otomatis dapat dibuka setelah masuk ke akun Anda.',
+              )
             ))}
 
           {activeModule === 'import' && (
@@ -1550,41 +1580,56 @@ export default function App() {
             (unlockedTeacher?.peran === 'Admin Super' || unlockedTeacher?.peran === 'Admin SIM' ? (
               <QuotaBridgeModule notify={notify} />
             ) : (
-              <div className="mx-auto max-w-xl py-6">
-                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center space-y-4">
-                  <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
-                    <Lock className="h-5 w-5" />
-                  </div>
-                  <div className="space-y-1">
-                    <h2 className="text-base font-semibold text-slate-900">
-                      Login Admin Super Diperlukan
-                    </h2>
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      Pengaturan arsitektur kuota dan integrasi Google Sheets dikelola melalui akun Admin Super.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openLoginPortal('admin')}
-                      className="inline-flex items-center gap-2 rounded-lg bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-700"
-                    >
-                      <LogIn className="h-3.5 w-3.5" />
-                      Login Admin Super
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveModule('monitoring')}
-                      className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                      Kembali ke Monitoring &amp; Laporan
-                    </button>
-                  </div>
-                </div>
-              </div>
+              renderLoginGate(
+                'Akses khusus admin',
+                'Pengaturan sinkronisasi cloud dan integrasi Google Sheets dikelola melalui akun Admin.',
+                true,
+                'monitoring',
+              )
             ))}
         </main>
       </div>
+
+      {/* Mobile Bottom Tab Bar (4 primary tabs + Lainnya, >= 44px touch targets) */}
+      <nav
+        aria-label="Navigasi cepat ponsel"
+        className="fixed bottom-0 inset-x-0 z-30 lg:hidden border-t border-[#dde3ec] dark:border-[#273454] bg-white/95 dark:bg-[#151d33]/95 backdrop-blur-md"
+      >
+        <div className="grid grid-cols-5 h-16">
+          {mobileTabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = tab.id !== 'more' && activeModule === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  if (tab.id === 'more') {
+                    setMenuOpen(true);
+                  } else {
+                    handleSelectModule(tab.id);
+                  }
+                }}
+                aria-current={isActive ? 'page' : undefined}
+                className={`relative flex flex-col items-center justify-center gap-1 min-h-[44px] text-[11px] font-medium transition-colors ${
+                  isActive
+                    ? 'text-[#243b73] dark:text-[#9bb4f5] font-semibold'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 inset-x-4 h-0.5 rounded-b-full bg-[#f0c24b]"
+                  />
+                )}
+                <Icon className="h-5 w-5" />
+                <span className="truncate">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {toastLayer}
     </div>

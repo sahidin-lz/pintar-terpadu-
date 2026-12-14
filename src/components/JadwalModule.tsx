@@ -909,18 +909,18 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
   return (
     <div className="space-y-6">
       {/* Sub-navigation (Area Terproteksi Guru & Admin) */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-b border-slate-200 pb-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200/80 w-full lg:w-auto">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-b border-[#dde3ec] dark:border-[#273454] pb-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:inline-flex items-center gap-1 rounded-xl bg-[#f4f6f9] dark:bg-[#0e1424] p-1 border border-[#dde3ec] dark:border-[#273454] w-full lg:w-auto">
           <button
             type="button"
             onClick={() => setSubTab('mengajar')}
             className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap min-w-0 ${
               subTab === 'mengajar'
-                ? 'bg-teal-600 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
             }`}
           >
-            <CalendarPlus className={`h-3.5 w-3.5 shrink-0 ${subTab === 'mengajar' ? 'text-white' : 'text-teal-600'}`} />
+            <CalendarPlus className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">Peta Jadwal &amp; Perubahan JP</span>
           </button>
           <button
@@ -928,11 +928,11 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
             onClick={() => setSubTab('master')}
             className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap min-w-0 ${
               subTab === 'master'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
             }`}
           >
-            <Users className={`h-3.5 w-3.5 shrink-0 ${subTab === 'master' ? 'text-white' : 'text-indigo-600'}`} />
+            <Users className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">Daftar Guru &amp; Daftar Kelas</span>
           </button>
           <button
@@ -940,11 +940,11 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
             onClick={() => setSubTab('pindah')}
             className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap min-w-0 ${
               subTab === 'pindah'
-                ? 'bg-violet-600 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
             }`}
           >
-            <ArrowRightLeft className={`h-3.5 w-3.5 shrink-0 ${subTab === 'pindah' ? 'text-white' : 'text-violet-600'}`} />
+            <ArrowRightLeft className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">Pindah Kelas Siswa</span>
           </button>
           <button
@@ -952,39 +952,36 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
             onClick={() => setSubTab('asrama')}
             className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap min-w-0 ${
               subTab === 'asrama'
-                ? 'bg-sky-600 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
             }`}
           >
-            <Home className={`h-3.5 w-3.5 shrink-0 ${subTab === 'asrama' ? 'text-white' : 'text-sky-600'}`} />
+            <Home className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">Kamar Musyrif/ah</span>
           </button>
         </div>
 
-        <p className="text-xs text-slate-500">
-          Khusus Guru &amp; Admin login · Senin &amp; Jumat 6 JP, Selasa–Kamis 9 JP, Sabtu 7 JP.
+        <p className="text-xs text-[#556275] dark:text-[#98a6c0]">
+          Senin &amp; Jumat 6 JP · Selasa–Kamis 9 JP · Sabtu 7 JP.
         </p>
       </div>
 
       {subTab === 'mengajar' ? (
         <div className="space-y-5">
           {/* Hybrid Schedule Toolbar: Template Excel vs Sistem (Guru Akademik & Al-Qur'an) */}
-          <div className="rounded-xl border border-teal-200 bg-gradient-to-r from-teal-50/80 via-emerald-50/50 to-white p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-700 text-white shrink-0">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#16233f] dark:bg-[#0a0f1d] text-[#f0c24b] shrink-0">
                 <FileSpreadsheet className="h-5 w-5" />
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-xs font-bold text-slate-900">
-                    Kelola Jadwal Guru Akademik &amp; Al-Qur&apos;an (Lewat Sistem, Edit Jadwal, atau Template Excel)
+                  <h3 className="font-display text-sm font-bold text-[#152033] dark:text-[#ecf1fa]">
+                    Kelola Jadwal Guru Akademik &amp; Al-Qur&apos;an
                   </h3>
-                  <span className="rounded-md bg-teal-100 px-2 py-0.5 text-[10px] font-semibold text-teal-900">
-                    Hybrid Input &amp; Edit
-                  </span>
                 </div>
-                <p className="text-[11px] text-slate-600 mt-0.5">
-                  Anda dapat menambah/mengedit jadwal secara langsung lewat form sistem di bawah, <b>klik tombol pensil (Edit)</b> pada jadwal yang sudah ada, atau <b>Unduh &amp; Upload Template Excel (.xlsx)</b>.
+                <p className="text-xs text-[#556275] dark:text-[#98a6c0] mt-0.5">
+                  Tambah atau ubah jadwal langsung lewat form, klik tombol edit pada slot jadwal, atau unduh &amp; unggah file Excel (.xlsx).
                 </p>
               </div>
             </div>
@@ -1008,19 +1005,19 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                     'success',
                   );
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 via-violet-600 to-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:brightness-105 shadow-xs whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#16233f] dark:bg-[#9bb4f5] px-3.5 py-2 text-xs font-semibold text-white dark:text-[#0a0f1d] hover:bg-[#1d2e54] dark:hover:bg-[#b2c6f8] whitespace-nowrap shrink-0"
                 title="Download seluruh kelas dalam 1 halaman penuh untuk ditempel di papan Time Table"
               >
                 <Printer className="h-3.5 w-3.5" />
-                Unduh Semua Kelas 1 Halaman (Siap Tempel)
+                Cetak Semua Kelas 1 Halaman
               </button>
               <button
                 type="button"
                 onClick={() => setSubTab('master')}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#1b2540] px-3 py-2 text-xs font-semibold text-[#152033] dark:text-[#ecf1fa] hover:bg-[#f4f6f9] dark:hover:bg-[#243154] whitespace-nowrap shrink-0"
               >
                 <Users className="h-3.5 w-3.5" />
-                Kelola Daftar Guru &amp; Kelas
+                Daftar Guru &amp; Kelas
               </button>
               <button
                 type="button"
@@ -1031,10 +1028,10 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                   setFilterKategoriJadwal('Akademik');
                   if (currentUser?.nama) setFormGuru(currentUser.nama);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#243b73] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1c2f5c] whitespace-nowrap shrink-0"
               >
                 <Plus className="h-3.5 w-3.5" />
-                + Jadwal Akademik (Sistem)
+                Jadwal Akademik
               </button>
               <button
                 type="button"
@@ -1046,30 +1043,30 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                   setFormMapel("HALAQAH AL-QUR'AN");
                   if (currentUser?.nama) setFormGuru(currentUser.nama);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#b7791f]/40 bg-[#b7791f]/10 dark:bg-[#e0ac4c]/15 px-3 py-2 text-xs font-semibold text-[#9a6518] dark:text-[#e0ac4c] hover:bg-[#b7791f]/15 whitespace-nowrap shrink-0"
               >
                 <Plus className="h-3.5 w-3.5" />
-                + Jadwal Al-Qur&apos;an (Sistem)
+                Jadwal Al-Qur&apos;an
               </button>
               <button
                 type="button"
                 onClick={handleDownloadBlankJadwalExcel}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#1b2540] px-3 py-2 text-xs font-semibold text-[#152033] dark:text-[#ecf1fa] hover:bg-[#f4f6f9] dark:hover:bg-[#243154] whitespace-nowrap shrink-0"
               >
-                <Download className="h-3.5 w-3.5 text-teal-700" />
-                Template Kosong (.xlsx)
+                <Download className="h-3.5 w-3.5 text-[#243b73] dark:text-[#9bb4f5]" />
+                Template (.xlsx)
               </button>
               <button
                 type="button"
                 onClick={handleDownloadExistingJadwalExcel}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-teal-300 bg-white px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#1b2540] px-3 py-2 text-xs font-semibold text-[#152033] dark:text-[#ecf1fa] hover:bg-[#f4f6f9] dark:hover:bg-[#243154] whitespace-nowrap shrink-0"
               >
-                <Download className="h-3.5 w-3.5 text-teal-700" />
-                Unduh &amp; Edit Jadwal Saat Ini (.xlsx)
+                <Download className="h-3.5 w-3.5 text-[#1f8a5b] dark:text-[#4cc38a]" />
+                Unduh Jadwal (.xlsx)
               </button>
-              <label className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1324] px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0">
-                <Upload className="h-3.5 w-3.5 text-teal-300" />
-                <span>{uploadingExcelJadwal ? 'Mengupload...' : 'Upload Excel Jadwal (.xlsx)'}</span>
+              <label className="inline-flex items-center gap-1.5 rounded-lg bg-[#16233f] dark:bg-[#0a0f1d] border border-[#273454] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1f3159] cursor-pointer whitespace-nowrap shrink-0">
+                <Upload className="h-3.5 w-3.5 text-[#f0c24b]" />
+                <span>{uploadingExcelJadwal ? 'Mengunggah...' : 'Unggah Excel (.xlsx)'}</span>
                 <input
                   type="file"
                   accept=".xlsx,.xls"
@@ -1084,22 +1081,22 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
           {/* Create / Edit Form (Collapsible) */}
           {formMinimized ? (
-            <div className="lg:col-span-12 rounded-xl border border-slate-200 bg-white px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                <span className="font-semibold text-slate-900">
+            <div className="lg:col-span-12 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#556275] dark:text-[#98a6c0]">
+                <span className="font-semibold text-[#152033] dark:text-[#ecf1fa]">
                   {editingId ? 'Ubah / Revisi Jadwal' : 'Buat / Ubah Jadwal Pembelajaran'}
                 </span>
-                <span className="text-slate-300">·</span>
+                <span className="opacity-40">·</span>
                 <span>{formGuru || 'Guru belum dipilih'}</span>
-                <span className="text-slate-300">·</span>
-                <span>{formHari} (JP {formJamKe || '-'})</span>
-                <span className="text-slate-300">·</span>
+                <span className="opacity-40">·</span>
+                <span className="font-mono-num">{formHari} (JP {formJamKe || '-'})</span>
+                <span className="opacity-40">·</span>
                 <span>{formKelas || 'Pilih kelas'}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setFormMinimized(false)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3 py-1.5 text-xs font-semibold text-white dark:text-[#0a0f1d] hover:bg-[#1c2f5c] whitespace-nowrap"
               >
                 <ChevronDown className="h-3.5 w-3.5" />
                 Buka Form Jadwal
@@ -1108,10 +1105,10 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
           ) : (
             <form
               onSubmit={handleSubmitSchedule}
-              className="lg:col-span-4 rounded-xl border border-slate-200 bg-white p-5 space-y-4"
+              className="lg:col-span-4 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] p-5 space-y-4"
             >
-              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                <h2 className="text-sm font-semibold text-slate-900">
+              <div className="flex items-center justify-between gap-2 border-b border-[#e8edf5] dark:border-[#24314f] pb-3">
+                <h2 className="font-display text-sm font-bold text-[#152033] dark:text-[#ecf1fa]">
                   {editingId ? 'Ubah Kelas / Mapel / Jam Ke' : 'Tambah / Atur Jadwal JP'}
                 </h2>
                 <div className="flex items-center gap-1.5">
@@ -1119,7 +1116,7 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                     <button
                       type="button"
                       onClick={resetForm}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-800"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#556275] dark:text-[#98a6c0] hover:text-[#152033] dark:hover:text-[#ecf1fa]"
                     >
                       <X className="h-3.5 w-3.5" />
                       Batal
@@ -1128,16 +1125,16 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => setFormMinimized(true)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9] dark:bg-[#0e1424] px-2 py-1 text-[11px] font-semibold text-[#556275] dark:text-[#98a6c0] hover:text-[#152033] dark:hover:text-[#ecf1fa]"
                   >
                     <ChevronUp className="h-3.5 w-3.5" />
-                    Minimize
+                    Tutup
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-[#152033] dark:text-[#ecf1fa] mb-1">
                   {formKategori === 'Al-Quran' ? "Nama Guru Al-Qur'an *" : 'Nama Guru Akademik *'}
                 </label>
                 <input
@@ -1146,7 +1143,7 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                   value={formGuru}
                   onChange={(e) => setFormGuru(e.target.value)}
                   placeholder="Ketik atau pilih nama guru..."
-                  className="h-9 w-full rounded-lg border border-slate-300 px-3 text-xs font-medium focus:border-teal-600 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#0e1424] px-3 text-xs font-medium text-[#152033] dark:text-[#ecf1fa] focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
                 />
                 <datalist id="guru-datalist">
                   {teacherSuggestions.map((t) => (
@@ -1363,60 +1360,64 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
             } space-y-4`}
           >
             {/* Controls Header Card */}
-            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+            <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] p-4 space-y-3">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900">
+                  <h3 className="font-display text-sm font-bold text-[#152033] dark:text-[#ecf1fa]">
                     Peta Jadwal {filterKategoriJadwal === 'Al-Quran' ? "Guru & Kelas Al-Qur'an" : 'Guru & Kelas Akademik'} ({visibleSchedules.length} slot aktif)
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#556275] dark:text-[#98a6c0]">
                     {filterKategoriJadwal === 'Al-Quran'
-                      ? "Menampilkan khusus Guru Al-Qur'an dan Kelas/Kelompok Al-Qur'an (terpisah dari Kelas Akademik)."
-                      : 'Menampilkan khusus Guru Akademik dan Kelas Akademik / Rombel (terpisah dari Kelompok Al-Qur\'an).'}
+                      ? "Menampilkan khusus Guru Al-Qur'an dan Kelompok Al-Qur'an."
+                      : 'Menampilkan khusus Guru Akademik dan Kelas Rombel.'}
                   </p>
                 </div>
 
-                <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1 text-xs shrink-0">
+                <div className="inline-flex items-center gap-1 rounded-lg bg-[#f4f6f9] dark:bg-[#0e1424] border border-[#dde3ec] dark:border-[#273454] p-1 text-xs shrink-0">
                   <button
                     type="button"
                     onClick={() => setViewMode('matriks')}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold ${
-                      viewMode === 'matriks' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold transition-colors ${
+                      viewMode === 'matriks'
+                        ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                        : 'text-[#556275] dark:text-[#98a6c0]'
                     }`}
                   >
-                    <Grid3X3 className="h-3.5 w-3.5 text-teal-700" />
+                    <Grid3X3 className="h-3.5 w-3.5" />
                     Matriks JP
                   </button>
                   <button
                     type="button"
                     onClick={() => setViewMode('tabel')}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold ${
-                      viewMode === 'tabel' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold transition-colors ${
+                      viewMode === 'tabel'
+                        ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                        : 'text-[#556275] dark:text-[#98a6c0]'
                     }`}
                   >
-                    <List className="h-3.5 w-3.5 text-sky-700" />
+                    <List className="h-3.5 w-3.5" />
                     Daftar Tabel
                   </button>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e8edf5] dark:border-[#24314f] pt-3">
                 <div className="flex flex-wrap items-center gap-2">
                   {/* Category Switcher: Guru & Kelas Akademik vs Guru & Kelas Al-Qur'an */}
-                  <div className="inline-flex rounded-md bg-slate-100 p-0.5 text-xs">
+                  <div className="inline-flex rounded-lg bg-[#f4f6f9] dark:bg-[#0e1424] border border-[#dde3ec] dark:border-[#273454] p-0.5 text-xs">
                     <button
                       type="button"
                       onClick={() => {
                         setFilterKategoriJadwal('Akademik');
                         setFormKategori('Akademik');
                       }}
-                      className={`rounded px-2.5 py-1 font-bold ${
+                      className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
                         filterKategoriJadwal === 'Akademik'
-                          ? 'bg-teal-700 text-white shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d]'
+                          : 'text-[#556275] dark:text-[#98a6c0] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
                       }`}
                     >
-                      Guru &amp; Kelas Akademik
+                      Akademik
                     </button>
                     <button
                       type="button"
@@ -1424,24 +1425,26 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                         setFilterKategoriJadwal('Al-Quran');
                         setFormKategori('Al-Quran');
                       }}
-                      className={`rounded px-2.5 py-1 font-bold ${
+                      className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
                         filterKategoriJadwal === 'Al-Quran'
-                          ? 'bg-amber-600 text-white shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d]'
+                          : 'text-[#556275] dark:text-[#98a6c0] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
                       }`}
                     >
-                      Guru &amp; Kelas Al-Qur&apos;an
+                      Al-Qur&apos;an
                     </button>
                   </div>
 
-                  <div className="inline-flex flex-wrap rounded-md bg-slate-100 p-0.5 text-xs">
+                  <div className="inline-flex flex-wrap rounded-lg bg-[#f4f6f9] dark:bg-[#0e1424] border border-[#dde3ec] dark:border-[#273454] p-0.5 text-xs">
                     {(['Semua', 'Putra', 'Putri'] as const).map((w) => (
                       <button
                         key={w}
                         type="button"
                         onClick={() => setFilterWilayah(w)}
-                        className={`rounded px-2.5 py-1 font-semibold ${
-                          filterWilayah === w ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                        className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                          filterWilayah === w
+                            ? 'bg-white dark:bg-[#151d33] text-[#152033] dark:text-[#ecf1fa] shadow-xs'
+                            : 'text-[#556275] dark:text-[#98a6c0]'
                         }`}
                       >
                         {w === 'Semua' ? 'Semua Wilayah' : `Wilayah ${w}`}
@@ -1452,12 +1455,14 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
 
                 <div className="flex flex-wrap items-center gap-2">
                   {currentUser && (
-                    <div className="inline-flex rounded-md bg-slate-100 p-0.5 text-xs">
+                    <div className="inline-flex rounded-lg bg-[#f4f6f9] dark:bg-[#0e1424] border border-[#dde3ec] dark:border-[#273454] p-0.5 text-xs">
                       <button
                         type="button"
                         onClick={() => setScopeFilter('mine')}
-                        className={`rounded px-2.5 py-1 font-semibold ${
-                          scopeFilter === 'mine' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                        className={`rounded-md px-2.5 py-1 font-semibold ${
+                          scopeFilter === 'mine'
+                            ? 'bg-white dark:bg-[#151d33] text-[#152033] dark:text-[#ecf1fa] shadow-xs'
+                            : 'text-[#556275] dark:text-[#98a6c0]'
                         }`}
                       >
                         Jadwal Saya
@@ -1465,8 +1470,10 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                       <button
                         type="button"
                         onClick={() => setScopeFilter('all')}
-                        className={`rounded px-2.5 py-1 font-semibold ${
-                          scopeFilter === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                        className={`rounded-md px-2.5 py-1 font-semibold ${
+                          scopeFilter === 'all'
+                            ? 'bg-white dark:bg-[#151d33] text-[#152033] dark:text-[#ecf1fa] shadow-xs'
+                            : 'text-[#556275] dark:text-[#98a6c0]'
                         }`}
                       >
                         Semua Guru
@@ -1478,7 +1485,7 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                     <select
                       value={filterHari}
                       onChange={(e) => setFilterHari(e.target.value)}
-                      className="h-8 rounded-md border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium"
+                      className="h-8 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#152033] dark:text-[#ecf1fa]"
                     >
                       <option value="SEMUA">Semua Hari</option>
                       {HARI_LIST.map((h) => (
@@ -1493,29 +1500,30 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
             </div>
 
             {viewMode === 'matriks' ? (
-              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                {/* Day Selector Bar with exact JP counts & colorful pills */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+              <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] overflow-hidden">
+                {/* Day Selector Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9] dark:bg-[#0e1424] px-4 py-3">
                   <div className="flex flex-wrap gap-1.5">
                     {HARI_CONFIG.map((cfg) => {
                       const active = selectedDayMatrix === cfg.hari;
                       const countForDay = visibleSchedules.filter(
                         (s) => String(s.hari || '').trim().toUpperCase() === cfg.hari,
                       ).length;
-                      const dayTheme = DAY_PILL_THEMES[cfg.hari] || DAY_PILL_THEMES.SENIN;
                       return (
                         <button
                           key={cfg.hari}
                           type="button"
                           onClick={() => setSelectedDayMatrix(cfg.hari)}
-                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-extrabold transition-all ${
-                            active ? dayTheme.active : dayTheme.inactive
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+                            active
+                              ? 'border-[#243b73] bg-[#243b73] text-white dark:border-[#9bb4f5] dark:bg-[#9bb4f5] dark:text-[#0a0f1d]'
+                              : 'border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] text-[#152033] dark:text-[#ecf1fa] hover:border-[#243b73]/50'
                           }`}
                         >
                           <span>{cfg.hari}</span>
                           <span
                             className={`font-mono-num text-[11px] ${
-                              active ? 'text-white/90' : 'opacity-75'
+                              active ? 'opacity-90' : 'text-[#556275] dark:text-[#98a6c0]'
                             }`}
                           >
                             ({cfg.maxJp} JP{countForDay > 0 ? ` · ${countForDay}` : ''})
@@ -1530,47 +1538,35 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-900 text-white">
-                        <th className="sticky left-0 z-10 w-24 border-r border-slate-700 bg-slate-950 px-3 py-3 font-extrabold uppercase tracking-wider">
+                      <tr className="border-b border-[#273454] bg-[#16233f] dark:bg-[#0a0f1d] text-white">
+                        <th className="sticky left-0 z-10 w-24 border-r border-[#273454] bg-[#16233f] dark:bg-[#0a0f1d] px-3 py-3 font-bold uppercase tracking-wider text-[#f0c24b]">
                           Jam Ke-
                         </th>
                         {matrixClasses.length === 0 ? (
-                          <th className="px-4 py-3 font-semibold text-slate-300">
+                          <th className="px-4 py-3 font-semibold text-white/80">
                             Slot Jadwal Hari {selectedDayMatrix} (Belum Ada Kelas Terdaftar — Klik + Isi JP untuk Membuat)
                           </th>
                         ) : (
-                          matrixClasses.map((col, colIdx) => {
-                            const headerAccent =
-                              col.gender === 'Putri'
-                                ? 'bg-gradient-to-b from-rose-900/90 to-slate-900'
-                                : colIdx % 2 === 0
-                                ? 'bg-gradient-to-b from-indigo-900/90 to-slate-900'
-                                : 'bg-gradient-to-b from-teal-900/90 to-slate-900';
-                            return (
-                              <th
-                                key={col.kelas}
-                                className={`min-w-[200px] border-r border-slate-700 px-3 py-3 font-extrabold ${headerAccent}`}
-                              >
-                                <div className="text-white tracking-wide">{col.kelas}</div>
-                                <div
-                                  className={`text-[10px] font-bold mt-0.5 ${
-                                    col.gender === 'Putri' ? 'text-rose-200' : 'text-sky-200'
-                                  }`}
-                                >
-                                  Wilayah {col.gender}
-                                </div>
-                              </th>
-                            );
-                          })
+                          matrixClasses.map((col) => (
+                            <th
+                              key={col.kelas}
+                              className="min-w-[200px] border-r border-[#273454] px-3 py-3 font-bold bg-[#16233f] dark:bg-[#0a0f1d]"
+                            >
+                              <div className="text-white tracking-wide">{col.kelas}</div>
+                              <div className="text-[10px] font-semibold mt-0.5 text-white/70">
+                                Wilayah {col.gender}
+                              </div>
+                            </th>
+                          ))
                         )}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-[#e8edf5] dark:divide-[#24314f]">
                       {Array.from({ length: dayMaxJp }, (_, idx) => idx + 1).map((jp) => (
-                        <tr key={jp} className="align-top hover:bg-slate-50/50">
-                          <td className="sticky left-0 z-10 border-r border-slate-200 bg-slate-50 px-3 py-3 font-mono-num font-bold text-slate-800 whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-teal-100/80 text-teal-900 border border-teal-200">
-                              <Clock className="h-3.5 w-3.5 text-teal-700" />
+                        <tr key={jp} className="align-top hover:bg-[#f4f6f9]/60 dark:hover:bg-[#1b2540]/60">
+                          <td className="sticky left-0 z-10 border-r border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9] dark:bg-[#0e1424] px-3 py-3 font-mono-num font-bold text-[#152033] dark:text-[#ecf1fa] whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-white dark:bg-[#151d33] text-[#152033] dark:text-[#ecf1fa] border border-[#dde3ec] dark:border-[#273454]">
+                              <Clock className="h-3.5 w-3.5 text-[#243b73] dark:text-[#9bb4f5]" />
                               JP {jp}
                             </div>
                           </td>

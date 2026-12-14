@@ -1147,19 +1147,19 @@ export const WaliKelasModule: React.FC<WaliKelasModuleProps> = ({
   return (
     <div className="space-y-6">
       {/* Sub-navigation + Wilayah Switcher */}
-      <div className="flex flex-col gap-3 border-b border-slate-200 pb-4">
+      <div className="flex flex-col gap-3 border-b border-[#dde3ec] dark:border-[#273454] pb-4">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 rounded-xl bg-slate-100 p-1.5 border border-slate-200/80 w-full xl:w-auto">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1 rounded-xl bg-[#f4f6f9] dark:bg-[#0e1424] p-1 border border-[#dde3ec] dark:border-[#273454] w-full xl:w-auto">
             <button
               type="button"
               onClick={() => setSubTab('input')}
               className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-0 ${
                 subTab === 'input'
-                  ? 'bg-violet-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                  : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
               }`}
             >
-              <Plus className={`h-3.5 w-3.5 shrink-0 ${subTab === 'input' ? 'text-white' : 'text-violet-600'}`} />
+              <Plus className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">Isi Pembinaan</span>
             </button>
             <button
@@ -1167,11 +1167,11 @@ export const WaliKelasModule: React.FC<WaliKelasModuleProps> = ({
               onClick={() => setSubTab('portofolio')}
               className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-0 ${
                 subTab === 'portofolio'
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                  : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
               }`}
             >
-              <ShieldCheck className={`h-3.5 w-3.5 shrink-0 ${subTab === 'portofolio' ? 'text-white' : 'text-sky-600'}`} />
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">Portofolio Santri</span>
             </button>
             <button
@@ -1179,11 +1179,11 @@ export const WaliKelasModule: React.FC<WaliKelasModuleProps> = ({
               onClick={() => setSubTab('database')}
               className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-0 ${
                 subTab === 'database'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                  : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
               }`}
             >
-              <CheckSquare className={`h-3.5 w-3.5 shrink-0 ${subTab === 'database' ? 'text-white' : 'text-emerald-600'}`} />
+              <CheckSquare className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate font-mono-num">DB Tahunan ({records.length})</span>
             </button>
             <button
@@ -1191,11 +1191,11 @@ export const WaliKelasModule: React.FC<WaliKelasModuleProps> = ({
               onClick={() => setSubTab('analisis')}
               className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-0 ${
                 subTab === 'analisis'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                  : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
               }`}
             >
-              <BarChart3 className={`h-3.5 w-3.5 shrink-0 ${subTab === 'analisis' ? 'text-white' : 'text-indigo-600'}`} />
+              <BarChart3 className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">Analisis Pembinaan</span>
             </button>
             <button
@@ -1203,16 +1203,16 @@ export const WaliKelasModule: React.FC<WaliKelasModuleProps> = ({
               onClick={() => setSubTab('panduan')}
               className={`col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-0 ${
                 subTab === 'panduan'
-                  ? 'bg-amber-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                  : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
               }`}
             >
-              <FileSpreadsheet className={`h-3.5 w-3.5 shrink-0 ${subTab === 'panduan' ? 'text-white' : 'text-amber-600'}`} />
+              <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">Rumus &amp; Proteksi</span>
             </button>
           </div>
 
-          <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200/80 w-full sm:w-fit shrink-0">
+          <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 rounded-xl bg-[#f4f6f9] dark:bg-[#0e1424] p-1 border border-[#dde3ec] dark:border-[#273454] w-full sm:w-fit shrink-0">
             {(['Semua', 'Putra', 'Putri'] as const).map((w) => (
               <button
                 key={w}
@@ -1220,12 +1220,8 @@ export const WaliKelasModule: React.FC<WaliKelasModuleProps> = ({
                 onClick={() => setWilayahFilter(w)}
                 className={`rounded-lg px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
                   wilayahFilter === w
-                    ? w === 'Putri'
-                      ? 'bg-rose-600 text-white shadow-sm'
-                      : w === 'Putra'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'bg-slate-900 text-white shadow-sm'
-                    : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                    ? 'bg-[#16233f] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                    : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
                 }`}
               >
                 {w === 'Semua' ? 'Semua' : `Wil. ${w}`}
@@ -1234,16 +1230,16 @@ export const WaliKelasModule: React.FC<WaliKelasModuleProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#556275] dark:text-[#98a6c0]">
           <div>
             Pembina aktif:{' '}
-            <span className="font-semibold text-violet-800">
+            <span className="font-semibold text-[#152033] dark:text-[#ecf1fa]">
               {pembinaNama || 'Belum Dipilih'} ({pembinaPeran})
             </span>
           </div>
           <div className="font-mono-num">
             Cakupan:{' '}
-            <span className="font-semibold text-slate-900">
+            <span className="font-semibold text-[#152033] dark:text-[#ecf1fa]">
               {wilayahFilter === 'Semua' ? 'Wilayah Putra & Putri' : `Wilayah ${wilayahFilter}`}
             </span>{' '}
             ({scopedStudents.length} santri)
@@ -1257,18 +1253,18 @@ export const WaliKelasModule: React.FC<WaliKelasModuleProps> = ({
       {subTab === 'input' && (
         <div className="space-y-6">
           {/* Header Mode & Pembina Context */}
-          <div className="rounded-xl border border-violet-200 bg-gradient-to-b from-violet-50/50 via-white to-white p-5 space-y-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-violet-100 pb-3">
+          <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] p-5 space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[#e8edf5] dark:border-[#24314f] pb-3">
               <div>
-                <h2 className="text-sm font-bold text-slate-900">
-                  Formulir Pembinaan Terpadu (Wali Kelas · Guru Wali · Wali Asrama)
+                <h2 className="font-display text-base font-bold text-[#152033] dark:text-[#ecf1fa]">
+                  Formulir Pembinaan Terpadu
                 </h2>
-                <p className="text-xs text-slate-500">
-                  Setiap peran memiliki <b>Momen Klasikal (Setiap Pekan Sekali)</b> untuk pembinaan bersama dan <b>Pembinaan Khusus (Satu per Satu)</b> untuk pendampingan individu.
+                <p className="text-xs text-[#556275] dark:text-[#98a6c0] mt-0.5">
+                  Pilih momen klasikal pekanan untuk seluruh kelas/kamar, atau pembinaan khusus satu per satu.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/80">
+                <div className="inline-flex rounded-xl bg-[#f4f6f9] dark:bg-[#0e1424] p-1 border border-[#dde3ec] dark:border-[#273454]">
                   <button
                     type="button"
                     onClick={() => {
@@ -1277,11 +1273,13 @@ export const WaliKelasModule: React.FC<WaliKelasModuleProps> = ({
                       setFormJadwal('Mingguan');
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      inputMode === 'batch' ? 'bg-violet-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                      inputMode === 'batch'
+                        ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                        : 'text-[#556275] dark:text-[#98a6c0] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
                     }`}
                   >
                     <Users className="h-3.5 w-3.5" />
-                    Momen Klasikal (Pekanan)
+                    Momen Klasikal
                   </button>
                   <button
                     type="button"
@@ -1291,17 +1289,19 @@ export const WaliKelasModule: React.FC<WaliKelasModuleProps> = ({
                       setFormJadwal('Tentatif');
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      inputMode === 'single' ? 'bg-violet-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                      inputMode === 'single'
+                        ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                        : 'text-[#556275] dark:text-[#98a6c0] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
                     }`}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Pembinaan Khusus (Satu per Satu)
+                    Pembinaan Khusus
                   </button>
                 </div>
                 <button
                   type="button"
                   onClick={() => setMetaMinimized((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-violet-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-50 whitespace-nowrap"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9] dark:bg-[#0e1424] px-2.5 py-1.5 text-xs font-semibold text-[#152033] dark:text-[#ecf1fa] hover:bg-[#e8edf5] dark:hover:bg-[#1b2540] whitespace-nowrap"
                 >
                   {metaMinimized ? (
                     <>
@@ -1311,7 +1311,7 @@ export const WaliKelasModule: React.FC<WaliKelasModuleProps> = ({
                   ) : (
                     <>
                       <ChevronUp className="h-3.5 w-3.5" />
-                      Minimize
+                      Ringkas
                     </>
                   )}
                 </button>
@@ -1319,29 +1319,29 @@ export const WaliKelasModule: React.FC<WaliKelasModuleProps> = ({
             </div>
 
             {metaMinimized ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-100 bg-white/80 px-3 py-2 text-xs text-slate-700">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9] dark:bg-[#0e1424] px-3 py-2 text-xs text-[#556275] dark:text-[#98a6c0]">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-semibold text-violet-900">
+                  <span className="font-semibold text-[#152033] dark:text-[#ecf1fa]">
                     {pembinaNama || 'Pembina Belum Diisi'} ({pembinaPeran})
                   </span>
-                  <span className="text-slate-400">·</span>
+                  <span className="opacity-40">·</span>
                   <span className="font-mono-num">{formTanggal}</span>
-                  <span className="text-slate-400">·</span>
+                  <span className="opacity-40">·</span>
                   <span>
                     {formBulan} (Pekan {formPekan})
                   </span>
-                  <span className="text-slate-400">·</span>
+                  <span className="opacity-40">·</span>
                   <span>{formLokasi}</span>
-                  <span className="text-slate-400">·</span>
-                  <span className="font-semibold text-slate-900">Status: {formStatus}</span>
+                  <span className="opacity-40">·</span>
+                  <span className="font-semibold text-[#152033] dark:text-[#ecf1fa]">Status: {formStatus}</span>
                 </div>
               </div>
             ) : (
               <div className="space-y-4">
                 {/* 3-Track Selector: Wali Kelas, Guru Wali, Wali Asrama */}
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
-                    Pilih Jalur Pembinaan (Mendukung Momen Klasikal Pekanan &amp; Pembinaan Khusus Satu per Satu)
+                  <label className="block text-[11px] font-semibold text-[#556275] dark:text-[#98a6c0] mb-1.5">
+                    Pilih Jalur Pembinaan
                   </label>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     {(
@@ -1369,14 +1369,14 @@ export const WaliKelasModule: React.FC<WaliKelasModuleProps> = ({
                           key={opt.jalur}
                           type="button"
                           onClick={() => selectJalurPembinaan(opt.jalur)}
-                          className={`rounded-lg border px-3 py-2 text-left transition-colors ${
+                          className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
                             active
-                              ? 'border-violet-600 bg-violet-600 text-white shadow-xs'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-violet-300 hover:bg-violet-50/60'
+                              ? 'border-[#243b73] bg-[#243b73] text-white dark:border-[#9bb4f5] dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                              : 'border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9]/60 dark:bg-[#0e1424] text-[#152033] dark:text-[#ecf1fa] hover:border-[#243b73]/50'
                           }`}
                         >
                           <div className="text-xs font-bold">{opt.title}</div>
-                          <div className={`text-[10px] mt-0.5 ${active ? 'text-violet-100' : 'text-slate-500'}`}>
+                          <div className={`text-[10px] mt-0.5 ${active ? 'opacity-85' : 'text-[#556275] dark:text-[#98a6c0]'}`}>
                             {opt.jadwal}
                           </div>
                         </button>
@@ -1388,7 +1388,7 @@ export const WaliKelasModule: React.FC<WaliKelasModuleProps> = ({
                 {/* Metadata Bar: Pembina, Tanggal, Bulan, Pekan, Lokasi, Koordinasi, Status */}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
                   <div className="col-span-2">
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Nama Pembina &amp; Peran</label>
+                    <label className="block text-[11px] font-semibold text-[#556275] dark:text-[#98a6c0] mb-1">Nama Pembina &amp; Peran</label>
                     <div className="flex gap-1.5">
                       <input
                         type="text"

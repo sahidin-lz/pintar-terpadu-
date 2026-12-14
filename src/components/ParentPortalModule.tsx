@@ -20,6 +20,7 @@ import type {
   PortfolioSummary,
   WhatsAppLogEntry,
 } from '../types';
+import { STATUS_STAMPS } from '../utils/statusStamps';
 
 interface SampleStudent {
   nis: string;
@@ -132,185 +133,180 @@ export const ParentPortalModule: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header & Form Verifikasi Wali Santri */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-200">
-          <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold uppercase tracking-wider mb-2">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              Portal Wali Santri (Read-Only Real-Time)
+      <div className="bg-white dark:bg-[#151d33] border border-[#dde3ec] dark:border-[#273454] rounded-xl overflow-hidden">
+        <div className="bg-[#16233f] dark:bg-[#0a0f1d] text-white px-5 sm:px-6 py-5 relative">
+          <div className="absolute inset-y-0 left-0 w-1 bg-[#f0c24b]" aria-hidden="true" />
+          <div className="pl-2 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f0c24b]">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Portal Wali Santri
+              </div>
+              <h2 className="mt-1 font-display text-xl font-bold text-white leading-snug">
+                Pantau Kehadiran &amp; Perkembangan Ananda
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl leading-relaxed">
+                Masukkan Nomor Induk Santri (NIS) atau nama lengkap beserta tanggal lahir untuk melihat catatan kehadiran kelas, asrama, halaqah Al-Qur&apos;an, dan pembinaan.
+              </p>
             </div>
-            <h2 className="text-xl font-bold text-slate-900">
-              Pantau Kehadiran, Halaqah Al-Qur&apos;an &amp; Rekam Jejak Pembinaan Anak
-            </h2>
-            <p className="text-sm text-slate-600 mt-1">
-              Masukkan <strong>Nomor Induk Santri (NIS)</strong> dan <strong>Tanggal Lahir</strong> untuk melihat portofolio real-time lintas divisi (Akademik, Asrama, Halaqah, dan Kedisiplinan).
-            </p>
-          </div>
-          <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 text-xs text-slate-600 max-w-xs">
-            <div className="font-bold text-slate-800 mb-0.5">Akses Aman Tanpa Login Guru</div>
-            Data ditampilkan dalam mode baca saja (Read-Only) dan tersinkronisasi otomatis dengan input Wali Kelas, Guru Mapel, dan Musyrif/ah.
+            <div className="bg-white/10 border border-white/15 rounded-lg px-4 py-3 text-xs text-slate-200 max-w-xs shrink-0">
+              <div className="font-semibold text-[#f0c24b] mb-0.5">Langsung Terhubung</div>
+              Data diperbarui otomatis dari catatan guru, wali kelas, dan wali asrama.
+            </div>
           </div>
         </div>
 
-        {/* Form Lookup */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleLookup();
-          }}
-          className="grid grid-cols-1 md:grid-cols-12 gap-4 pt-5 items-end"
-        >
-          <div className="md:col-span-5">
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-              NIS atau Nama Lengkap Santri
-            </label>
-            <input
-              type="text"
-              value={nisOrName}
-              onChange={(e) => setNisOrName(e.target.value)}
-              placeholder="Contoh: 1001 atau Nama Santri..."
-              className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:border-emerald-600 focus:bg-white font-medium text-slate-900"
-            />
-          </div>
-          <div className="md:col-span-4">
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-              Tanggal Lahir Santri
-            </label>
-            <input
-              type="date"
-              value={tanggalLahir}
-              onChange={(e) => setTanggalLahir(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:border-emerald-600 focus:bg-white font-mono-num text-slate-900"
-            />
-          </div>
-          <div className="md:col-span-3">
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-semibold text-sm rounded-lg transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
-            >
-              <Search className="w-4 h-4" />
-              {loading ? 'Memuat Portofolio...' : 'Lihat Portofolio Anak'}
-            </button>
-          </div>
-        </form>
-
-        {/* Quick Sample Selector Chips for Immediate Testing */}
-        {samples.length > 0 && (
-          <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-500 flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              Pilih Cepat Santri Terdaftar:
-            </span>
-            {samples.map((s) => (
+        <div className="p-5 sm:p-6">
+          {/* Form Lookup */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleLookup();
+            }}
+            className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end"
+          >
+            <div className="md:col-span-5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
+                NIS atau Nama Lengkap Santri
+              </label>
+              <input
+                type="text"
+                value={nisOrName}
+                onChange={(e) => setNisOrName(e.target.value)}
+                placeholder="Contoh: 1001 atau nama santri..."
+                className="h-11 w-full px-3.5 text-sm bg-[#f8fafc] dark:bg-[#0e1424] border border-[#d4dce8] dark:border-[#2b395c] rounded-lg focus:outline-none focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:bg-white dark:focus:bg-[#151d33] font-medium text-[#16233f] dark:text-slate-100"
+              />
+            </div>
+            <div className="md:col-span-4">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
+                Tanggal Lahir Santri
+              </label>
+              <input
+                type="date"
+                value={tanggalLahir}
+                onChange={(e) => setTanggalLahir(e.target.value)}
+                className="h-11 w-full px-3.5 text-sm bg-[#f8fafc] dark:bg-[#0e1424] border border-[#d4dce8] dark:border-[#2b395c] rounded-lg focus:outline-none focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:bg-white dark:focus:bg-[#151d33] font-mono-num text-[#16233f] dark:text-slate-100"
+              />
+            </div>
+            <div className="md:col-span-3">
               <button
-                key={`${s.nis}-${s.nama}`}
-                type="button"
-                onClick={() => {
-                  const q = s.nis || s.nama;
-                  const dob = s.tanggalLahir || '2009-05-12';
-                  setNisOrName(q);
-                  setTanggalLahir(dob);
-                  handleLookup(q, dob);
-                }}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
-                  student?.nama === s.nama
-                    ? 'bg-emerald-700 text-white border-emerald-700'
-                    : 'bg-slate-50 hover:bg-emerald-50 text-slate-700 border-slate-200'
-                }`}
+                type="submit"
+                disabled={loading}
+                className="w-full min-h-[44px] px-4 py-2.5 bg-[#243b73] dark:bg-[#9bb4f5] hover:bg-[#1b2e5b] dark:hover:bg-[#b5c7f8] disabled:opacity-50 text-white dark:text-[#0a0f1d] font-semibold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <span className="font-mono-num">{s.nis}</span> — {s.nama} ({s.kelas})
+                <Search className="w-4 h-4" />
+                {loading ? 'Memuat...' : 'Lihat Laporan'}
               </button>
-            ))}
-          </div>
-        )}
+            </div>
+          </form>
 
-        {error && (
-          <div className="mt-4 p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
-            {error}
-          </div>
-        )}
+          {/* Quick Sample Selector */}
+          {samples.length > 0 && (
+            <div className="mt-4 pt-4 border-t border-[#e8edf5] dark:border-[#24314f] flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <Sparkles className="w-3.5 h-3.5 text-[#b7791f] dark:text-[#e0ac4c]" />
+                Pilih cepat santri:
+              </span>
+              {samples.map((s) => (
+                <button
+                  key={`${s.nis}-${s.nama}`}
+                  type="button"
+                  onClick={() => {
+                    const q = s.nis || s.nama;
+                    const dob = s.tanggalLahir || '2009-05-12';
+                    setNisOrName(q);
+                    setTanggalLahir(dob);
+                    handleLookup(q, dob);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    student?.nama === s.nama
+                      ? 'bg-[#243b73] text-white border-[#243b73] dark:bg-[#9bb4f5] dark:text-[#0a0f1d] dark:border-[#9bb4f5]'
+                      : 'bg-[#f8fafc] dark:bg-[#0e1424] hover:bg-slate-100 dark:hover:bg-[#1a243e] text-[#16233f] dark:text-slate-200 border-[#dde3ec] dark:border-[#273454]'
+                  }`}
+                >
+                  <span className="font-mono-num">{s.nis}</span> — {s.nama} ({s.kelas})
+                </button>
+              ))}
+            </div>
+          )}
+
+          {error && (
+            <div className={`mt-4 p-3.5 rounded-lg text-sm font-medium ${STATUS_STAMPS.A.stamp}`}>
+              {error}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Hasil Portofolio Santri */}
       {student && portfolio && (
         <div className="space-y-6">
           {/* Kartu Identitas & Ringkasan Indikator Utama */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-200">
+          <div className="bg-white dark:bg-[#151d33] border border-[#dde3ec] dark:border-[#273454] rounded-xl p-5 sm:p-6">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#e8edf5] dark:border-[#24314f]">
               <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-xl bg-emerald-700 text-white flex items-center justify-center font-bold text-lg shrink-0">
+                <div className="w-12 h-12 rounded-xl bg-[#16233f] dark:bg-[#0a0f1d] text-[#f0c24b] border border-[#243b73]/40 flex items-center justify-center font-display font-bold text-lg shrink-0">
                   {student.nama.slice(0, 2).toUpperCase()}
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-lg font-bold text-slate-900">{student.nama}</h3>
-                    <span className="px-2 py-0.5 text-xs font-bold rounded-md bg-slate-100 text-slate-800 border border-slate-200 font-mono-num">
-                      NIS: {student.nis || student.id}
+                    <h3 className="font-display text-lg font-bold text-[#16233f] dark:text-white">{student.nama}</h3>
+                    <span className="px-2 py-0.5 text-xs font-semibold rounded-md bg-[#f4f6f9] dark:bg-[#0e1424] text-[#16233f] dark:text-slate-200 border border-[#dde3ec] dark:border-[#273454] font-mono-num">
+                      NIS {student.nis || student.id}
                     </span>
-                    <span
-                      className={`px-2 py-0.5 text-xs font-bold rounded-md border ${
-                        student.gender === 'Putra'
-                          ? 'bg-sky-50 text-sky-800 border-sky-200'
-                          : 'bg-amber-50 text-amber-800 border-amber-200'
-                      }`}
-                    >
+                    <span className="px-2 py-0.5 text-xs font-semibold rounded-md bg-[#243b73]/10 dark:bg-[#9bb4f5]/15 text-[#243b73] dark:text-[#9bb4f5]">
                       Wilayah {student.gender}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-1 mt-2 text-xs text-slate-600">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-1.5 mt-2.5 text-xs text-slate-600 dark:text-slate-400">
                     <div>
-                      Kelas: <strong className="text-slate-900">{student.kelas}</strong>
+                      Kelas: <strong className="text-[#16233f] dark:text-slate-100">{student.kelas}</strong>
                     </div>
                     <div>
-                      Wali Kelas: <strong className="text-slate-900">{student.waliKelas || '-'}</strong>
+                      Wali Kelas: <strong className="text-[#16233f] dark:text-slate-100">{student.waliKelas || '-'}</strong>
                     </div>
                     <div>
-                      Kamar Asrama: <strong className="text-slate-900">{student.kamar || '-'}</strong>
+                      Kamar: <strong className="text-[#16233f] dark:text-slate-100">{student.kamar || '-'}</strong>
                     </div>
                     <div>
-                      Musyrif/ah: <strong className="text-slate-900">{student.musyrif || '-'}</strong>
+                      Wali Asrama: <strong className="text-[#16233f] dark:text-slate-100">{student.musyrif || '-'}</strong>
                     </div>
                     <div>
-                      Halaqah Qur&apos;an: <strong className="text-slate-900">{student.kelompokQuran || '-'}</strong>
+                      Halaqah: <strong className="text-[#16233f] dark:text-slate-100">{student.kelompokQuran || '-'}</strong>
                     </div>
                     <div>
-                      Pengampu: <strong className="text-slate-900">{student.pengampuQuran || '-'}</strong>
+                      Pengampu: <strong className="text-[#16233f] dark:text-slate-100">{student.pengampuQuran || '-'}</strong>
                     </div>
                     <div>
                       Tgl Lahir:{' '}
-                      <strong className="text-slate-900 font-mono-num">{student.tanggalLahir || '2009-05-12'}</strong>
+                      <strong className="text-[#16233f] dark:text-slate-100 font-mono-num">{student.tanggalLahir || '-'}</strong>
                     </div>
                     <div>
-                      WA Ortu: <strong className="text-slate-900 font-mono-num">{student.waOrtu || 'Terdaftar'}</strong>
+                      Kontak Wali: <strong className="text-[#16233f] dark:text-slate-100 font-mono-num">{student.waOrtu || 'Terdaftar'}</strong>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-right">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-                    Kehadiran Lintas Divisi
-                  </div>
-                  <div className="text-2xl font-extrabold text-emerald-900 font-mono-num">{overallPct}%</div>
+              <div className="flex items-center gap-3 shrink-0">
+                <div className={`px-4 py-2.5 rounded-lg text-right ${STATUS_STAMPS.H.stamp}`}>
+                  <div className="text-[11px] font-semibold">Kehadiran</div>
+                  <div className="text-2xl font-bold font-mono-num">{overallPct}%</div>
                 </div>
                 <div
-                  className={`px-4 py-2.5 rounded-lg border text-right ${
-                    portfolio.netPoin >= 0
-                      ? 'bg-sky-50 border-sky-200 text-sky-900'
-                      : 'bg-rose-50 border-rose-200 text-rose-900'
+                  className={`px-4 py-2.5 rounded-lg text-right ${
+                    portfolio.netPoin >= 0 ? STATUS_STAMPS.S.stamp : STATUS_STAMPS.A.stamp
                   }`}
                 >
-                  <div className="text-[11px] font-bold uppercase tracking-wider">Saldo Poin Karakter</div>
-                  <div className="text-2xl font-extrabold font-mono-num">
+                  <div className="text-[11px] font-semibold">Poin Karakter</div>
+                  <div className="text-2xl font-bold font-mono-num">
                     {portfolio.netPoin > 0 ? `+${portfolio.netPoin}` : portfolio.netPoin}
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* 4 Metrik Presensi Lintas Divisi + Ibadah */}
+            {/* 4 Metrik Presensi + Ibadah */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 pt-5">
               {(
                 [
@@ -323,48 +319,48 @@ export const ParentPortalModule: React.FC = () => {
                 const stat = portfolio.rekapPresensi[item.key];
                 const Icon = item.icon;
                 return (
-                  <div key={item.key} className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-700 mb-2">
+                  <div key={item.key} className="p-3.5 rounded-lg bg-[#f8fafc] dark:bg-[#11192c] border border-[#dde3ec] dark:border-[#273454]">
+                    <div className="flex items-center justify-between text-xs font-bold text-[#16233f] dark:text-slate-100 mb-2.5">
                       <span>{item.label}</span>
-                      <Icon className="w-4 h-4 text-slate-500" />
+                      <Icon className="w-4 h-4 text-slate-400" />
                     </div>
-                    <div className="grid grid-cols-4 gap-1 text-center">
-                      <div className="bg-white border border-slate-200 rounded py-1">
-                        <div className="text-[10px] font-bold text-emerald-700">H</div>
-                        <div className="text-xs font-extrabold font-mono-num text-slate-900">
+                    <div className="grid grid-cols-4 gap-1.5 text-center">
+                      <div className="bg-white dark:bg-[#151d33] border border-[#e8edf5] dark:border-[#24314f] rounded py-1.5">
+                        <div className={`text-[10px] font-bold font-mono-num ${STATUS_STAMPS.H.text}`}>H</div>
+                        <div className="text-xs font-bold font-mono-num text-[#16233f] dark:text-white">
                           {(stat.H || 0) + (stat.T || 0)}
                         </div>
                       </div>
-                      <div className="bg-white border border-slate-200 rounded py-1">
-                        <div className="text-[10px] font-bold text-amber-700">S</div>
-                        <div className="text-xs font-extrabold font-mono-num text-slate-900">{stat.S || 0}</div>
+                      <div className="bg-white dark:bg-[#151d33] border border-[#e8edf5] dark:border-[#24314f] rounded py-1.5">
+                        <div className={`text-[10px] font-bold font-mono-num ${STATUS_STAMPS.S.text}`}>S</div>
+                        <div className="text-xs font-bold font-mono-num text-[#16233f] dark:text-white">{stat.S || 0}</div>
                       </div>
-                      <div className="bg-white border border-slate-200 rounded py-1">
-                        <div className="text-[10px] font-bold text-sky-700">I</div>
-                        <div className="text-xs font-extrabold font-mono-num text-slate-900">{stat.I || 0}</div>
+                      <div className="bg-white dark:bg-[#151d33] border border-[#e8edf5] dark:border-[#24314f] rounded py-1.5">
+                        <div className={`text-[10px] font-bold font-mono-num ${STATUS_STAMPS.I.text}`}>I</div>
+                        <div className="text-xs font-bold font-mono-num text-[#16233f] dark:text-white">{stat.I || 0}</div>
                       </div>
-                      <div className="bg-white border border-slate-200 rounded py-1">
-                        <div className="text-[10px] font-bold text-rose-700">A</div>
-                        <div className="text-xs font-extrabold font-mono-num text-slate-900">{stat.A || 0}</div>
+                      <div className="bg-white dark:bg-[#151d33] border border-[#e8edf5] dark:border-[#24314f] rounded py-1.5">
+                        <div className={`text-[10px] font-bold font-mono-num ${STATUS_STAMPS.A.text}`}>A</div>
+                        <div className="text-xs font-bold font-mono-num text-[#16233f] dark:text-white">{stat.A || 0}</div>
                       </div>
                     </div>
                   </div>
                 );
               })}
 
-              <div className="p-3.5 rounded-lg bg-emerald-50/70 border border-emerald-200">
-                <div className="flex items-center justify-between text-xs font-bold text-emerald-900 mb-2">
-                  <span>Rata-rata Ibadah</span>
-                  <UserCheck className="w-4 h-4 text-emerald-700" />
+              <div className="p-3.5 rounded-lg bg-[#f8fafc] dark:bg-[#11192c] border border-[#dde3ec] dark:border-[#273454]">
+                <div className="flex items-center justify-between text-xs font-bold text-[#16233f] dark:text-slate-100 mb-2.5">
+                  <span>Pemantauan Ibadah</span>
+                  <UserCheck className={`w-4 h-4 ${STATUS_STAMPS.H.text}`} />
                 </div>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-600">Sholat Wajib:</span>
-                    <span className="font-bold text-emerald-900 font-mono-num">{portfolio.persenSholatWajib}%</span>
+                    <span className="text-slate-500 dark:text-slate-400">Sholat Wajib</span>
+                    <span className={`font-bold font-mono-num ${STATUS_STAMPS.H.text}`}>{portfolio.persenSholatWajib}%</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-600">Amalan Sunnah:</span>
-                    <span className="font-bold text-emerald-900 font-mono-num">{portfolio.persenSholatSunnah}%</span>
+                    <span className="text-slate-500 dark:text-slate-400">Amalan Sunnah</span>
+                    <span className={`font-bold font-mono-num ${STATUS_STAMPS.H.text}`}>{portfolio.persenSholatSunnah}%</span>
                   </div>
                 </div>
               </div>
@@ -372,43 +368,13 @@ export const ParentPortalModule: React.FC = () => {
           </div>
 
           {/* Sub-Tab Navigasi Portofolio */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 rounded-xl bg-slate-100 p-1.5 border border-slate-200/80">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 rounded-xl bg-[#e9eef6] dark:bg-[#151d33] p-1 border border-[#dde3ec] dark:border-[#273454]">
             {[
-              {
-                id: 'ringkasan',
-                label: 'Ringkasan & WA',
-                icon: MessageSquare,
-                activeCls: 'bg-teal-600 text-white shadow-sm',
-                iconCls: 'text-teal-600',
-              },
-              {
-                id: 'presensi',
-                label: `Ketidakhadiran (${portfolio.recentAbsenIssues.length})`,
-                icon: CheckCircle2,
-                activeCls: 'bg-sky-600 text-white shadow-sm',
-                iconCls: 'text-sky-600',
-              },
-              {
-                id: 'quran',
-                label: `Al-Qur'an (${halaqahLogs.length})`,
-                icon: BookOpen,
-                activeCls: 'bg-emerald-600 text-white shadow-sm',
-                iconCls: 'text-emerald-600',
-              },
-              {
-                id: 'pembinaan',
-                label: `Pembinaan (${portfolio.riwayatPembinaan.length})`,
-                icon: FileText,
-                activeCls: 'bg-violet-600 text-white shadow-sm',
-                iconCls: 'text-violet-600',
-              },
-              {
-                id: 'lampiran',
-                label: `Lampiran (${attachments.length})`,
-                icon: Paperclip,
-                activeCls: 'bg-amber-600 text-white shadow-sm',
-                iconCls: 'text-amber-600',
-              },
+              { id: 'ringkasan', label: 'Ringkasan & WA', icon: MessageSquare },
+              { id: 'presensi', label: `Ketidakhadiran (${portfolio.recentAbsenIssues.length})`, icon: CheckCircle2 },
+              { id: 'quran', label: `Al-Qur'an (${halaqahLogs.length})`, icon: BookOpen },
+              { id: 'pembinaan', label: `Pembinaan (${portfolio.riwayatPembinaan.length})`, icon: FileText },
+              { id: 'lampiran', label: `Lampiran (${attachments.length})`, icon: Paperclip },
             ].map((t, idx) => {
               const Icon = t.icon;
               const isActive = activeTab === t.id;
@@ -419,13 +385,13 @@ export const ParentPortalModule: React.FC = () => {
                   onClick={() => setActiveTab(t.id as typeof activeTab)}
                   className={`${
                     idx === 4 ? 'col-span-2 sm:col-span-1' : ''
-                  } px-2.5 py-2 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap min-w-0 ${
+                  } px-3 py-2 min-h-[40px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap min-w-0 ${
                     isActive
-                      ? t.activeCls
-                      : 'bg-white/70 text-slate-700 hover:bg-white hover:text-slate-900'
+                      ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d]'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-[#1e2947] hover:text-[#16233f] dark:hover:text-white'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : t.iconCls}`} />
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate font-mono-num">{t.label}</span>
                 </button>
               );
@@ -436,41 +402,39 @@ export const ParentPortalModule: React.FC = () => {
           {activeTab === 'ringkasan' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Pembinaan Terakhir */}
-              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-                <h4 className="text-sm font-bold text-slate-900 mb-3 flex items-center justify-between">
-                  <span>Rekam Jejak Pembinaan &amp; Karakter Terbaru</span>
-                  <span className="text-xs font-mono-num text-slate-500">
-                    {portfolio.riwayatPembinaan.length} Catatan
+              <div className="bg-white dark:bg-[#151d33] border border-[#dde3ec] dark:border-[#273454] rounded-xl p-5">
+                <h4 className="font-display text-sm font-bold text-[#16233f] dark:text-white mb-3 flex items-center justify-between">
+                  <span>Catatan Pembinaan Terbaru</span>
+                  <span className="text-xs font-mono-num font-normal text-slate-500 dark:text-slate-400">
+                    {portfolio.riwayatPembinaan.length} catatan
                   </span>
                 </h4>
                 {portfolio.riwayatPembinaan.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-6 text-center">
-                    Belum ada catatan pembinaan khusus untuk santri ini. Alhamdulillah kondisi kondusif.
+                  <p className="text-xs text-slate-500 dark:text-slate-400 py-6 text-center">
+                    Belum ada catatan pembinaan khusus untuk ananda. Alhamdulillah kondisi baik.
                   </p>
                 ) : (
                   <div className="space-y-3">
                     {portfolio.riwayatPembinaan.slice(0, 5).map((rec: PembinaanRecord) => (
-                      <div key={rec.id} className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                      <div key={rec.id} className="p-3.5 rounded-lg bg-[#f8fafc] dark:bg-[#11192c] border border-[#e8edf5] dark:border-[#24314f] space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-slate-900">
-                            {rec.kategori} — <span className="font-mono-num text-slate-600">{rec.tanggal}</span>
+                          <span className="text-xs font-bold text-[#16233f] dark:text-white">
+                            {rec.kategori} · <span className="font-mono-num font-normal text-slate-500 dark:text-slate-400">{rec.tanggal}</span>
                           </span>
                           <span
-                            className={`px-2 py-0.5 text-[11px] font-bold rounded border font-mono-num ${
-                              rec.poin >= 0
-                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                : 'bg-rose-50 text-rose-800 border-rose-200'
+                            className={`px-2 py-0.5 text-[11px] font-bold rounded font-mono-num ${
+                              rec.poin >= 0 ? STATUS_STAMPS.H.stamp : STATUS_STAMPS.A.stamp
                             }`}
                           >
-                            {rec.poin > 0 ? `+${rec.poin}` : rec.poin} Poin
+                            {rec.poin > 0 ? `+${rec.poin}` : rec.poin} poin
                           </span>
                         </div>
-                        <p className="text-xs text-slate-700">{rec.catatan}</p>
-                        <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-200/70">
+                        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{rec.catatan}</p>
+                        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1.5 border-t border-[#e8edf5] dark:border-[#24314f]">
                           <span>
-                            Pembina: {rec.pembinaNama} ({rec.pembinaPeran})
+                            {rec.pembinaNama} ({rec.pembinaPeran})
                           </span>
-                          <span className="font-semibold text-slate-700">Status: {rec.statusTindakLanjut}</span>
+                          <span className="font-semibold text-[#16233f] dark:text-slate-200">{rec.statusTindakLanjut}</span>
                         </div>
                       </div>
                     ))}
@@ -478,33 +442,32 @@ export const ParentPortalModule: React.FC = () => {
                 )}
               </div>
 
-              {/* Log Notifikasi WhatsApp Otomatis ke Orang Tua */}
-              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-                <h4 className="text-sm font-bold text-slate-900 mb-3 flex items-center justify-between">
-                  <span>Riwayat Notifikasi WhatsApp Gateway ke Wali Santri</span>
-                  <span className="text-xs font-mono-num text-emerald-700 font-semibold">Auto-Trigger Aktif</span>
+              {/* Log Notifikasi WhatsApp */}
+              <div className="bg-white dark:bg-[#151d33] border border-[#dde3ec] dark:border-[#273454] rounded-xl p-5">
+                <h4 className="font-display text-sm font-bold text-[#16233f] dark:text-white mb-3 flex items-center justify-between">
+                  <span>Riwayat Pesan WhatsApp ke Orang Tua</span>
+                  <span className={`text-xs font-semibold ${STATUS_STAMPS.H.text}`}>Otomatis</span>
                 </h4>
                 {whatsappAlerts.length === 0 ? (
-                  <div className="p-6 rounded-lg bg-slate-50 border border-slate-200 text-center space-y-1">
-                    <div className="text-xs font-semibold text-slate-700">
-                      Tidak Ada Peringatan Alfa / Eskalasi Pelanggaran
+                  <div className="p-6 rounded-lg bg-[#f8fafc] dark:bg-[#11192c] border border-[#e8edf5] dark:border-[#24314f] text-center space-y-1">
+                    <div className="text-xs font-semibold text-[#16233f] dark:text-slate-200">
+                      Tidak ada peringatan ketidakhadiran
                     </div>
-                    <p className="text-xs text-slate-500">
-                      Notifikasi WhatsApp otomatis dikirimkan ke nomor orang tua apabila santri tercatat berstatus{' '}
-                      <strong>Alfa (A)</strong> atau mendapat <strong>Eskalasi Pembinaan</strong>.
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      Pemberitahuan WhatsApp dikirimkan secara otomatis apabila ananda tercatat Alfa atau memerlukan perhatian khusus.
                     </p>
                   </div>
                 ) : (
                   <div className="space-y-3">
                     {whatsappAlerts.map((w) => (
-                      <div key={w.id} className="p-3.5 rounded-lg bg-emerald-50/50 border border-emerald-200 space-y-1">
+                      <div key={w.id} className="p-3.5 rounded-lg bg-[#f8fafc] dark:bg-[#11192c] border border-[#e8edf5] dark:border-[#24314f] space-y-1">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-emerald-950">{w.triggerType}</span>
-                          <span className="font-mono-num text-[11px] text-slate-500">{w.timestamp}</span>
+                          <span className="font-bold text-[#16233f] dark:text-white">{w.triggerType}</span>
+                          <span className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400">{w.timestamp}</span>
                         </div>
-                        <p className="text-xs text-slate-700 whitespace-pre-line">{w.pesan}</p>
-                        <div className="text-[11px] text-emerald-800 font-mono-num">
-                          Tujuan: {w.nomorTujuan} • Status: {w.status} ({w.provider})
+                        <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-line">{w.pesan}</p>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
+                          Tujuan: {w.nomorTujuan} · {w.status}
                         </div>
                       </div>
                     ))}
@@ -515,55 +478,50 @@ export const ParentPortalModule: React.FC = () => {
           )}
 
           {activeTab === 'presensi' && (
-            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-              <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-                <h4 className="text-sm font-bold text-slate-900">
-                  Riwayat Ketidakhadiran (Sakit / Izin / Alfa) Lintas Divisi
+            <div className="bg-white dark:bg-[#151d33] border border-[#dde3ec] dark:border-[#273454] rounded-xl overflow-hidden">
+              <div className="p-4 border-b border-[#e8edf5] dark:border-[#24314f] flex items-center justify-between">
+                <h4 className="font-display text-sm font-bold text-[#16233f] dark:text-white">
+                  Riwayat Ketidakhadiran (Sakit, Izin, Alfa)
                 </h4>
-                <span className="text-xs text-slate-500 font-mono-num">
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
                   {portfolio.recentAbsenIssues.length} catatan
                 </span>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
+                <table className="ledger-table w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                      <th className="py-3 px-4 font-bold">Tanggal</th>
-                      <th className="py-3 px-4 font-bold">Divisi</th>
-                      <th className="py-3 px-4 font-bold">Konteks / Mata Pelajaran</th>
-                      <th className="py-3 px-4 font-bold">Status</th>
-                      <th className="py-3 px-4 font-bold">Keterangan</th>
+                    <tr className="bg-[#f8fafc] dark:bg-[#11192c] border-b border-[#e8edf5] dark:border-[#24314f] text-slate-600 dark:text-slate-300">
+                      <th className="py-3 px-4 font-semibold">Tanggal</th>
+                      <th className="py-3 px-4 font-semibold">Bagian</th>
+                      <th className="py-3 px-4 font-semibold">Kegiatan / Mapel</th>
+                      <th className="py-3 px-4 font-semibold">Status</th>
+                      <th className="py-3 px-4 font-semibold">Keterangan</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200">
+                  <tbody className="divide-y divide-[#e8edf5] dark:divide-[#24314f]">
                     {portfolio.recentAbsenIssues.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="py-8 text-center text-slate-500">
-                          Alhamdulillah, tidak ada catatan Sakit, Izin, atau Alfa pada santri ini.
+                        <td colSpan={5} className="py-8 text-center text-slate-500 dark:text-slate-400">
+                          Alhamdulillah, tidak ada catatan Sakit, Izin, atau Alfa.
                         </td>
                       </tr>
                     ) : (
-                      portfolio.recentAbsenIssues.map((log, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50">
-                          <td className="py-2.5 px-4 font-mono-num font-semibold text-slate-900">{log.tanggal}</td>
-                          <td className="py-2.5 px-4 font-semibold text-slate-700">{log.divisi}</td>
-                          <td className="py-2.5 px-4 text-slate-800 font-medium">{log.konteks}</td>
-                          <td className="py-2.5 px-4">
-                            <span
-                              className={`px-2 py-0.5 rounded font-bold font-mono-num border ${
-                                log.status === 'S'
-                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                  : log.status === 'I'
-                                  ? 'bg-sky-50 text-sky-800 border-sky-200'
-                                  : 'bg-rose-50 text-rose-800 border-rose-200'
-                              }`}
-                            >
-                              {log.status}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-4 text-slate-600">{log.keterangan || '-'}</td>
-                        </tr>
-                      ))
+                      portfolio.recentAbsenIssues.map((log, idx) => {
+                        const st = STATUS_STAMPS[log.status as AttendanceStatus] || STATUS_STAMPS.A;
+                        return (
+                          <tr key={idx} className="hover:bg-[#f8fafc] dark:hover:bg-[#1a243e]">
+                            <td className="py-2.5 px-4 font-mono-num font-semibold text-[#16233f] dark:text-slate-100">{log.tanggal}</td>
+                            <td className="py-2.5 px-4 font-medium text-slate-700 dark:text-slate-300">{log.divisi}</td>
+                            <td className="py-2.5 px-4 text-[#16233f] dark:text-slate-200 font-medium">{log.konteks}</td>
+                            <td className="py-2.5 px-4">
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded font-bold font-mono-num ${st.stamp}`}>
+                                {st.code} · {st.label}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400">{log.keterangan || '-'}</td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -572,48 +530,53 @@ export const ParentPortalModule: React.FC = () => {
           )}
 
           {activeTab === 'quran' && (
-            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div className="bg-white dark:bg-[#151d33] border border-[#dde3ec] dark:border-[#273454] rounded-xl p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#e8edf5] dark:border-[#24314f]">
                 <div>
-                  <h4 className="text-sm font-bold text-slate-900">
-                    Rekam Jejak Halaqah Al-Qur&apos;an (Ziyadah, Tilawah &amp; Murajaah)
+                  <h4 className="font-display text-sm font-bold text-[#16233f] dark:text-white">
+                    Perkembangan Halaqah Al-Qur&apos;an
                   </h4>
-                  <p className="text-xs text-slate-600">
-                    Kelompok Halaqah: <strong>{student.kelompokQuran || '-'}</strong> • Pengampu:{' '}
-                    <strong>{student.pengampuQuran || '-'}</strong>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Kelompok: <strong className="text-[#16233f] dark:text-slate-200">{student.kelompokQuran || '-'}</strong> · Pengampu:{' '}
+                    <strong className="text-[#16233f] dark:text-slate-200">{student.pengampuQuran || '-'}</strong>
                   </p>
                 </div>
               </div>
               {halaqahLogs.length === 0 ? (
-                <p className="text-xs text-slate-500 py-6 text-center">
-                  Belum ada catatan setoran halaqah spesifik pada periode ini.
+                <p className="text-xs text-slate-500 dark:text-slate-400 py-6 text-center">
+                  Belum ada catatan setoran halaqah pada periode ini.
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
+                  <table className="ledger-table w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                        <th className="py-2.5 px-4 font-bold">Tanggal</th>
-                        <th className="py-2.5 px-4 font-bold">Kelompok</th>
-                        <th className="py-2.5 px-4 font-bold">Pengampu</th>
-                        <th className="py-2.5 px-4 font-bold">Kehadiran</th>
-                        <th className="py-2.5 px-4 font-bold">Setoran Ziyadah</th>
-                        <th className="py-2.5 px-4 font-bold">Tilawah</th>
-                        <th className="py-2.5 px-4 font-bold">Murajaah</th>
+                      <tr className="bg-[#f8fafc] dark:bg-[#11192c] border-b border-[#e8edf5] dark:border-[#24314f] text-slate-600 dark:text-slate-300">
+                        <th className="py-2.5 px-4 font-semibold">Tanggal</th>
+                        <th className="py-2.5 px-4 font-semibold">Kelompok</th>
+                        <th className="py-2.5 px-4 font-semibold">Pengampu</th>
+                        <th className="py-2.5 px-4 font-semibold">Kehadiran</th>
+                        <th className="py-2.5 px-4 font-semibold">Setoran</th>
+                        <th className="py-2.5 px-4 font-semibold">Tilawah</th>
+                        <th className="py-2.5 px-4 font-semibold">Murajaah</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {halaqahLogs.map((q, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50">
-                          <td className="py-2.5 px-4 font-mono-num font-semibold">{q.tanggal}</td>
-                          <td className="py-2.5 px-4">{q.kelompok}</td>
-                          <td className="py-2.5 px-4">{q.guru}</td>
-                          <td className="py-2.5 px-4 font-bold">{q.status}</td>
-                          <td className="py-2.5 px-4 font-medium text-emerald-800">{q.setoran}</td>
-                          <td className="py-2.5 px-4 text-slate-700">{q.tilawah}</td>
-                          <td className="py-2.5 px-4 text-slate-700">{q.murajaah}</td>
-                        </tr>
-                      ))}
+                    <tbody className="divide-y divide-[#e8edf5] dark:divide-[#24314f]">
+                      {halaqahLogs.map((q, idx) => {
+                        const st = STATUS_STAMPS[q.status] || STATUS_STAMPS.H;
+                        return (
+                          <tr key={idx} className="hover:bg-[#f8fafc] dark:hover:bg-[#1a243e]">
+                            <td className="py-2.5 px-4 font-mono-num font-semibold text-[#16233f] dark:text-slate-100">{q.tanggal}</td>
+                            <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300">{q.kelompok}</td>
+                            <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300">{q.guru}</td>
+                            <td className="py-2.5 px-4">
+                              <span className={`inline-flex px-2 py-0.5 rounded font-bold font-mono-num ${st.stamp}`}>{st.code}</span>
+                            </td>
+                            <td className={`py-2.5 px-4 font-medium ${STATUS_STAMPS.H.text}`}>{q.setoran}</td>
+                            <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300">{q.tilawah}</td>
+                            <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300">{q.murajaah}</td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -622,38 +585,38 @@ export const ParentPortalModule: React.FC = () => {
           )}
 
           {activeTab === 'pembinaan' && (
-            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-              <h4 className="text-sm font-bold text-slate-900 mb-3">
-                Daftar Lengkap Pembinaan, Prestasi &amp; Kedisiplinan Santri
+            <div className="bg-white dark:bg-[#151d33] border border-[#dde3ec] dark:border-[#273454] rounded-xl p-5">
+              <h4 className="font-display text-sm font-bold text-[#16233f] dark:text-white mb-3">
+                Daftar Lengkap Pembinaan &amp; Prestasi
               </h4>
               {portfolio.riwayatPembinaan.length === 0 ? (
-                <p className="text-xs text-slate-500 py-6 text-center">Belum ada catatan pembinaan.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 py-6 text-center">Belum ada catatan pembinaan.</p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
+                  <table className="ledger-table w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase">
-                        <th className="py-2.5 px-3 font-bold">Tanggal</th>
-                        <th className="py-2.5 px-3 font-bold">Kategori</th>
-                        <th className="py-2.5 px-3 font-bold">Uraian Catatan</th>
-                        <th className="py-2.5 px-3 font-bold">Tindak Lanjut</th>
-                        <th className="py-2.5 px-3 font-bold">Poin</th>
-                        <th className="py-2.5 px-3 font-bold">Status</th>
-                        <th className="py-2.5 px-3 font-bold">Pembina</th>
+                      <tr className="bg-[#f8fafc] dark:bg-[#11192c] border-b border-[#e8edf5] dark:border-[#24314f] text-slate-600 dark:text-slate-300">
+                        <th className="py-2.5 px-3 font-semibold">Tanggal</th>
+                        <th className="py-2.5 px-3 font-semibold">Kategori</th>
+                        <th className="py-2.5 px-3 font-semibold">Catatan</th>
+                        <th className="py-2.5 px-3 font-semibold">Tindak Lanjut</th>
+                        <th className="py-2.5 px-3 font-semibold">Poin</th>
+                        <th className="py-2.5 px-3 font-semibold">Status</th>
+                        <th className="py-2.5 px-3 font-semibold">Pembina</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-[#e8edf5] dark:divide-[#24314f]">
                       {portfolio.riwayatPembinaan.map((rec) => (
-                        <tr key={rec.id} className="hover:bg-slate-50">
-                          <td className="py-2.5 px-3 font-mono-num">{rec.tanggal}</td>
-                          <td className="py-2.5 px-3 font-bold text-slate-800">{rec.kategori}</td>
-                          <td className="py-2.5 px-3 text-slate-700">{rec.catatan}</td>
-                          <td className="py-2.5 px-3 text-slate-600">{rec.tindakLanjut}</td>
-                          <td className="py-2.5 px-3 font-mono-num font-bold">
+                        <tr key={rec.id} className="hover:bg-[#f8fafc] dark:hover:bg-[#1a243e]">
+                          <td className="py-2.5 px-3 font-mono-num text-[#16233f] dark:text-slate-100">{rec.tanggal}</td>
+                          <td className="py-2.5 px-3 font-semibold text-[#16233f] dark:text-slate-100">{rec.kategori}</td>
+                          <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300">{rec.catatan}</td>
+                          <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400">{rec.tindakLanjut}</td>
+                          <td className="py-2.5 px-3 font-mono-num font-bold text-[#16233f] dark:text-slate-100">
                             {rec.poin > 0 ? `+${rec.poin}` : rec.poin}
                           </td>
-                          <td className="py-2.5 px-3 font-semibold">{rec.statusTindakLanjut}</td>
-                          <td className="py-2.5 px-3 text-slate-600">{rec.pembinaNama}</td>
+                          <td className="py-2.5 px-3 font-semibold text-[#16233f] dark:text-slate-200">{rec.statusTindakLanjut}</td>
+                          <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400">{rec.pembinaNama}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -664,34 +627,34 @@ export const ParentPortalModule: React.FC = () => {
           )}
 
           {activeTab === 'lampiran' && (
-            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs">
-              <h4 className="text-sm font-bold text-slate-900 mb-3">
-                Arsip Bukti Lampiran Cloud (Surat Sakit Dokter, Sertifikat Lomba, Surat Izin)
+            <div className="bg-white dark:bg-[#151d33] border border-[#dde3ec] dark:border-[#273454] rounded-xl p-5">
+              <h4 className="font-display text-sm font-bold text-[#16233f] dark:text-white mb-3">
+                Arsip Lampiran (Surat Sakit, Sertifikat, Surat Izin)
               </h4>
               {attachments.length === 0 ? (
-                <p className="text-xs text-slate-500 py-6 text-center">
-                  Belum ada file lampiran bukti yang diunggah untuk santri ini.
+                <p className="text-xs text-slate-500 dark:text-slate-400 py-6 text-center">
+                  Belum ada file lampiran yang diunggah untuk ananda.
                 </p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {attachments.map((att) => (
-                    <div key={att.id} className="p-3.5 rounded-lg border border-slate-200 bg-slate-50 space-y-2">
+                    <div key={att.id} className="p-3.5 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#11192c] space-y-2">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold">
+                        <span className={`px-2 py-0.5 rounded font-semibold ${STATUS_STAMPS.H.stamp}`}>
                           {att.kategoriLampiran}
                         </span>
-                        <span className="font-mono-num text-slate-500">{att.timestamp}</span>
+                        <span className="font-mono-num text-slate-500 dark:text-slate-400">{att.timestamp}</span>
                       </div>
-                      <div className="text-xs font-bold text-slate-900 truncate">{att.fileName}</div>
+                      <div className="text-xs font-bold text-[#16233f] dark:text-white truncate">{att.fileName}</div>
                       {att.url.startsWith('data:image') && (
                         <img
                           src={att.url}
                           alt={att.fileName}
-                          className="w-full h-36 object-cover rounded border border-slate-200 bg-white"
+                          className="w-full h-36 object-cover rounded border border-[#dde3ec] dark:border-[#273454] bg-white"
                         />
                       )}
-                      <div className="text-[11px] text-slate-500">
-                        Diunggah oleh: {att.uploadedBy} ({att.storageProvider})
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Diunggah oleh {att.uploadedBy}
                       </div>
                     </div>
                   ))}

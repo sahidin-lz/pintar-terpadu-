@@ -1,25 +1,76 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
-    --font-display: 'Outfit', system-ui, sans-serif;
-    --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+    --font-sans: 'Figtree', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+    /* Buku Absen Modern — Terang */
+    --ink: #16233f;
+    --ink-soft: #25365e;
+    --canvas: #f4f6f9;
+    --surface: #ffffff;
+    --surface-subtle: #eef1f6;
+    --border-hairline: #dde3ec;
+    --brand: #243b73;
+    --brand-hover: #1b2d59;
+    --gold: #f0c24b;
+
+    /* Stempel Status H · T · S · I · A */
+    --status-h: #1f8a5b;
+    --status-t: #b7791f;
+    --status-s: #2b6cb0;
+    --status-i: #6b46c1;
+    --status-a: #c53030;
+  }
+
+  .dark {
+    /* Buku Absen Modern — Gelap */
+    --ink: #0a0f1d;
+    --ink-soft: #131c33;
+    --canvas: #0e1424;
+    --surface: #151d33;
+    --surface-subtle: #1c2742;
+    --border-hairline: #273454;
+    --brand: #9bb4f5;
+    --brand-hover: #b6c8fa;
+    --gold: #f0c24b;
+
+    --status-h: #4cc38a;
+    --status-t: #e0ac4c;
+    --status-s: #6aa6ec;
+    --status-i: #a58af0;
+    --status-a: #f27a7a;
+  }
+
+  html {
+    overflow-x: clip;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #f4f7fb;
-    background-image:
-      radial-gradient(at 0% 0%, rgba(20, 184, 166, 0.05) 0px, transparent 50%),
-      radial-gradient(at 100% 0%, rgba(14, 165, 233, 0.05) 0px, transparent 50%);
-    background-attachment: fixed;
-    color: #0f172a;
+    background-color: var(--canvas);
+    color: #16233f;
+    overflow-x: clip;
+  }
+
+  .dark body,
+  html.dark body {
+    background-color: var(--canvas);
+    color: #e6ecf7;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
     text-wrap: balance;
+  }
+
+  /* Visible accessible keyboard focus ring across all interactive elements */
+  :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
   }
 
   .tabular-nums {
@@ -32,10 +83,28 @@
   }
 }
 
+/* Sticky register table headers & crisp ledger lines */
+.ledger-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+/* Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 @media print {
   body {
     background: #ffffff !important;
-    background-image: none !important;
     color: #000000 !important;
   }
   .no-print {

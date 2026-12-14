@@ -45,6 +45,7 @@ import {
   loadSubTab,
   saveSubTab,
 } from '../utils/sessionPersistence';
+import { STATUS_STAMPS } from '../utils/statusStamps';
 
 export type DashboardTargetModule =
   | 'dashboard'
@@ -206,40 +207,62 @@ export const DasborTerpaduModule: React.FC<DasborTerpaduModuleProps> = ({
   const putraRoomsFilled = putraRooms.filter((r) => r.filledToday).length;
   const putriRoomsFilled = putriRooms.filter((r) => r.filledToday).length;
 
+  const avgPresenceToday = useMemo(() => {
+    if (!analisis) return null;
+    const items: number[] = [];
+    if (showPutra) {
+      if (analisis.divisiByWilayah.Putra.Asrama.total > 0) items.push(analisis.divisiByWilayah.Putra.Asrama.persenHadir);
+      if (analisis.divisiByWilayah.Putra.AlQuran.total > 0) items.push(analisis.divisiByWilayah.Putra.AlQuran.persenHadir);
+      if (analisis.divisiByWilayah.Putra.Belajar.total > 0) items.push(analisis.divisiByWilayah.Putra.Belajar.persenHadir);
+    }
+    if (showPutri) {
+      if (analisis.divisiByWilayah.Putri.Asrama.total > 0) items.push(analisis.divisiByWilayah.Putri.Asrama.persenHadir);
+      if (analisis.divisiByWilayah.Putri.AlQuran.total > 0) items.push(analisis.divisiByWilayah.Putri.AlQuran.persenHadir);
+      if (analisis.divisiByWilayah.Putri.Belajar.total > 0) items.push(analisis.divisiByWilayah.Putri.Belajar.persenHadir);
+    }
+    if (items.length === 0) return null;
+    return Math.round(items.reduce((a, b) => a + b, 0) / items.length);
+  }, [analisis, showPutra, showPutri]);
+
+  const totalRoomsActive =
+    (showPutra ? putraRooms.length : 0) + (showPutri ? putriRooms.length : 0);
+  const totalRoomsFilled =
+    (showPutra ? putraRoomsFilled : 0) + (showPutri ? putriRoomsFilled : 0);
+  const totalKbmFilled =
+    (showPutra ? analisis?.monitoringRingkasan.Putra.diisiKbm ?? 0 : 0) +
+    (showPutri ? analisis?.monitoringRingkasan.Putri.diisiKbm ?? 0 : 0);
+  const totalKbmScheduled =
+    (showPutra ? analisis?.monitoringRingkasan.Putra.totalJadwalKbm ?? 0 : 0) +
+    (showPutri ? analisis?.monitoringRingkasan.Putri.totalJadwalKbm ?? 0 : 0);
+
   return (
     <div className="space-y-6">
-      {/* Header & Filter Bar */}
-      <div className="rounded-xl border border-teal-200/70 bg-gradient-to-br from-teal-50/40 via-white to-sky-50/40 p-5 shadow-xs space-y-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      {/* Buku Absen Hero Summary & Filter Bar */}
+      <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] overflow-hidden">
+        <div className="border-b border-[#e8edf5] dark:border-[#24314f] px-5 py-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h2 className="font-display text-lg font-bold tracking-tight text-slate-900">
-              Dasbor Terpadu SIM PINTAR · Wilayah Putra &amp; Putri Terpisah
+            <h2 className="font-display text-lg font-bold tracking-tight text-[#16233f] dark:text-white">
+              Ringkasan Harian · {formatTanggalIndo(tanggal)}
             </h2>
-            <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-              Pusat kendali 3 jalur <b>Absen Harian</b> (Asrama, Al-Qur&apos;an, Akademik), 3 jalur{' '}
-              <b>Pembinaan</b> (Wali Kelas Mingguan, Guru Wali Tentatif, Room Visit Asrama Tentatif), dan{' '}
-              <b>Peminjaman Labkom &amp; Ruang SMA</b>.
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Pantauan absen harian, catatan pembinaan santri, kamar asrama, dan penggunaan ruang belajar.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="grid grid-cols-3 rounded-xl bg-slate-100 p-1 border border-slate-200/80">
+            <div className="grid grid-cols-3 rounded-lg bg-[#f4f6f9] dark:bg-[#0e1424] p-1 border border-[#dde3ec] dark:border-[#24314f]">
               {(['Semua', 'Putra', 'Putri'] as const).map((w) => (
                 <button
                   key={w}
                   type="button"
                   onClick={() => setWilayah(w)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     wilayah === w
-                      ? w === 'Putri'
-                        ? 'bg-rose-500 text-white shadow-xs'
-                        : w === 'Putra'
-                        ? 'bg-sky-600 text-white shadow-xs'
-                        : 'bg-teal-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d]'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-[#16233f] dark:hover:text-white'
                   }`}
                 >
-                  {w === 'Semua' ? 'Semua (Terpisah)' : `Wil. ${w}`}
+                  {w === 'Semua' ? 'Semua' : w}
                 </button>
               ))}
             </div>
@@ -248,14 +271,14 @@ export const DasborTerpaduModule: React.FC<DasborTerpaduModuleProps> = ({
               type="date"
               value={tanggal}
               onChange={(e) => setTanggal(e.target.value)}
-              className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold font-mono-num text-slate-900 focus:border-teal-600 focus:outline-none"
+              className="h-9 rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-semibold font-mono-num text-[#16233f] dark:text-slate-100 focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
             />
 
             <button
               type="button"
               onClick={loadAnalytics}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-white dark:bg-[#1a243e] px-3 py-2 text-xs font-semibold text-[#16233f] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#223052] disabled:opacity-50 transition-colors"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               Segarkan
@@ -267,352 +290,330 @@ export const DasborTerpaduModule: React.FC<DasborTerpaduModuleProps> = ({
               onClick={() => {
                 if (!analisis) return;
                 downloadAnalyticsDashboardPdf(analisis, null, wilayah);
-                notify('Laporan PDF Dasbor Terpadu berhasil diunduh.', 'success');
+                notify('Laporan PDF Dasbor berhasil diunduh.', 'success');
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3 py-2 text-xs font-semibold text-white dark:text-[#0a0f1d] hover:bg-[#1b2e5b] dark:hover:bg-[#b5c7f8] disabled:opacity-50 transition-colors"
             >
               <FileDown className="h-3.5 w-3.5" />
-              Unduh PDF Dasbor
+              Unduh PDF
             </button>
           </div>
         </div>
 
-        {/* Strict Wilayah Separation Summary Row */}
-        <div className={`grid grid-cols-1 gap-4 ${showPutra && showPutri ? 'lg:grid-cols-2' : ''}`}>
-          {showPutra && (
-            <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-sky-200/70 pb-2.5">
-                <div>
-                  <div className="text-xs font-bold uppercase tracking-wider text-sky-900">
-                    Wilayah Putra (Terisolasi)
-                  </div>
-                  <div className="text-[11px] text-sky-800/80 mt-0.5">
-                    Data santri, kamar asrama, jadwal KBM, &amp; pembinaan khusus Putra
-                  </div>
-                </div>
-                <span className="font-mono-num text-xs font-bold text-sky-900">
-                  {counts?.byWilayah?.Putra.students ?? analisis?.pembinaanAnalisis.Putra.totalSantri ?? 0} Santri
+        {/* Focal Daily Register Highlight + Wilayah Split */}
+        <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          {/* Primary Ink Highlight Card */}
+          <div className="lg:col-span-4 rounded-xl bg-[#16233f] dark:bg-[#0a0f1d] border border-[#243b73]/40 p-5 text-white flex flex-col justify-between relative overflow-hidden">
+            <div className="absolute inset-y-0 left-0 w-1 bg-[#f0c24b]" aria-hidden="true" />
+            <div className="pl-2 space-y-2">
+              <div className="text-xs font-semibold text-[#f0c24b]">Kehadiran hari ini</div>
+              <div className="flex items-baseline gap-2">
+                <span className="font-mono-num text-4xl font-bold tracking-tight">
+                  {avgPresenceToday !== null ? `${avgPresenceToday}%` : '—'}
                 </span>
+                <span className="text-xs text-slate-300">rata-rata tercatat</span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="pt-2 grid grid-cols-2 gap-3 border-t border-white/10 text-xs">
                 <div>
-                  <div className="text-[11px] text-slate-500">Kamar &amp; Wali Asrama</div>
-                  <div className="font-mono-num text-base font-bold text-slate-900">
-                    {putraRoomsFilled}/{putraRooms.length || counts?.byWilayah?.Putra.rooms || 0}
-                  </div>
-                  <div className="text-[10px] text-slate-500">Terisi {formatTanggalIndo(tanggal)}</div>
-                </div>
-                <div>
-                  <div className="text-[11px] text-slate-500">KBM / Halaqah Hari Ini</div>
-                  <div className="font-mono-num text-base font-bold text-slate-900">
-                    {analisis?.monitoringRingkasan.Putra.diisiKbm ?? 0}/
-                    {analisis?.monitoringRingkasan.Putra.totalJadwalKbm ?? 0}
-                  </div>
-                  <div className="text-[10px] text-slate-500">Jadwal berjalan</div>
-                </div>
-                <div>
-                  <div className="text-[11px] text-slate-500">Catatan Pembinaan</div>
-                  <div className="font-mono-num text-base font-bold text-violet-700">
-                    {analisis?.pembinaanAnalisis.Putra.totalCatatan ?? 0}
-                  </div>
-                  <div className="text-[10px] text-slate-500">
-                    Wajib {analisis?.pembinaanAnalisis.Putra.persenSholatWajib ?? 0}%
+                  <div className="text-slate-400">Kamar terisi</div>
+                  <div className="font-mono-num text-base font-bold text-white mt-0.5">
+                    {totalRoomsFilled}/{totalRoomsActive}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-slate-500">Peminjaman Labkom</div>
-                  <div className="font-mono-num text-base font-bold text-blue-700">
-                    {analisis?.labkomRingkasan?.putraTotal ?? 0}
-                  </div>
-                  <div className="text-[10px] text-slate-500">
-                    Hari ini: {analisis?.labkomRingkasan?.putraHariIni ?? 0}
+                  <div className="text-slate-400">KBM terisi</div>
+                  <div className="font-mono-num text-base font-bold text-white mt-0.5">
+                    {totalKbmFilled}/{totalKbmScheduled}
                   </div>
                 </div>
               </div>
             </div>
-          )}
+            <button
+              type="button"
+              onClick={() => onNavigate('presensi')}
+              className="mt-4 ml-2 inline-flex items-center justify-between rounded-lg bg-[#f0c24b] px-3.5 py-2.5 text-xs font-bold text-[#16233f] hover:bg-[#e5b53b] transition-colors"
+            >
+              <span>Isi presensi sekarang</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
 
-          {showPutri && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-rose-200/70 pb-2.5">
-                <div>
-                  <div className="text-xs font-bold uppercase tracking-wider text-rose-900">
-                    Wilayah Putri (Terisolasi)
+          {/* Wilayah Putra & Putri Cards */}
+          <div className={`lg:col-span-8 grid grid-cols-1 gap-4 ${showPutra && showPutri ? 'md:grid-cols-2' : ''}`}>
+            {showPutra && (
+              <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#11192c] p-4 flex flex-col justify-between space-y-3">
+                <div className="flex items-center justify-between border-b border-[#e8edf5] dark:border-[#24314f] pb-2.5">
+                  <div>
+                    <div className="font-display text-sm font-bold text-[#16233f] dark:text-white">
+                      Wilayah Putra
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      Kamar asrama, jadwal KBM &amp; pembinaan
+                    </div>
                   </div>
-                  <div className="text-[11px] text-rose-800/80 mt-0.5">
-                    Data santri, kamar asrama, jadwal KBM, &amp; pembinaan khusus Putri
-                  </div>
+                  <span className="font-mono-num text-xs font-bold text-[#2b6cb0] dark:text-[#6aa6ec]">
+                    {counts?.byWilayah?.Putra.students ?? analisis?.pembinaanAnalisis.Putra.totalSantri ?? 0} santri
+                  </span>
                 </div>
-                <span className="font-mono-num text-xs font-bold text-rose-900">
-                  {counts?.byWilayah?.Putri.students ?? analisis?.pembinaanAnalisis.Putri.totalSantri ?? 0} Santri
-                </span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div>
-                  <div className="text-[11px] text-slate-500">Kamar &amp; Wali Asrama</div>
-                  <div className="font-mono-num text-base font-bold text-slate-900">
-                    {putriRoomsFilled}/{putriRooms.length || counts?.byWilayah?.Putri.rooms || 0}
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <div className="text-slate-500 dark:text-slate-400">Kamar terisi</div>
+                    <div className="font-mono-num text-lg font-bold text-[#16233f] dark:text-white">
+                      {putraRoomsFilled}/{putraRooms.length || counts?.byWilayah?.Putra.rooms || 0}
+                    </div>
                   </div>
-                  <div className="text-[10px] text-slate-500">Terisi {formatTanggalIndo(tanggal)}</div>
-                </div>
-                <div>
-                  <div className="text-[11px] text-slate-500">KBM / Halaqah Hari Ini</div>
-                  <div className="font-mono-num text-base font-bold text-slate-900">
-                    {analisis?.monitoringRingkasan.Putri.diisiKbm ?? 0}/
-                    {analisis?.monitoringRingkasan.Putri.totalJadwalKbm ?? 0}
+                  <div>
+                    <div className="text-slate-500 dark:text-slate-400">Jadwal KBM</div>
+                    <div className="font-mono-num text-lg font-bold text-[#16233f] dark:text-white">
+                      {analisis?.monitoringRingkasan.Putra.diisiKbm ?? 0}/
+                      {analisis?.monitoringRingkasan.Putra.totalJadwalKbm ?? 0}
+                    </div>
                   </div>
-                  <div className="text-[10px] text-slate-500">Jadwal berjalan</div>
-                </div>
-                <div>
-                  <div className="text-[11px] text-slate-500">Catatan Pembinaan</div>
-                  <div className="font-mono-num text-base font-bold text-violet-700">
-                    {analisis?.pembinaanAnalisis.Putri.totalCatatan ?? 0}
+                  <div>
+                    <div className="text-slate-500 dark:text-slate-400">Catatan pembinaan</div>
+                    <div className="font-mono-num text-lg font-bold text-[#6b46c1] dark:text-[#a58af0]">
+                      {analisis?.pembinaanAnalisis.Putra.totalCatatan ?? 0}
+                    </div>
                   </div>
-                  <div className="text-[10px] text-slate-500">
-                    Wajib {analisis?.pembinaanAnalisis.Putri.persenSholatWajib ?? 0}%
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[11px] text-slate-500">Peminjaman Labkom</div>
-                  <div className="font-mono-num text-base font-bold text-blue-700">
-                    {analisis?.labkomRingkasan?.putriTotal ?? 0}
-                  </div>
-                  <div className="text-[10px] text-slate-500">
-                    Hari ini: {analisis?.labkomRingkasan?.putriHariIni ?? 0}
+                  <div>
+                    <div className="text-slate-500 dark:text-slate-400">Booking labkom</div>
+                    <div className="font-mono-num text-lg font-bold text-[#243b73] dark:text-[#9bb4f5]">
+                      {analisis?.labkomRingkasan?.putraTotal ?? 0}
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
+
+            {showPutri && (
+              <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#11192c] p-4 flex flex-col justify-between space-y-3">
+                <div className="flex items-center justify-between border-b border-[#e8edf5] dark:border-[#24314f] pb-2.5">
+                  <div>
+                    <div className="font-display text-sm font-bold text-[#16233f] dark:text-white">
+                      Wilayah Putri
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      Kamar asrama, jadwal KBM &amp; pembinaan
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-xs font-bold text-[#6b46c1] dark:text-[#a58af0]">
+                    {counts?.byWilayah?.Putri.students ?? analisis?.pembinaanAnalisis.Putri.totalSantri ?? 0} santri
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <div className="text-slate-500 dark:text-slate-400">Kamar terisi</div>
+                    <div className="font-mono-num text-lg font-bold text-[#16233f] dark:text-white">
+                      {putriRoomsFilled}/{putriRooms.length || counts?.byWilayah?.Putri.rooms || 0}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500 dark:text-slate-400">Jadwal KBM</div>
+                    <div className="font-mono-num text-lg font-bold text-[#16233f] dark:text-white">
+                      {analisis?.monitoringRingkasan.Putri.diisiKbm ?? 0}/
+                      {analisis?.monitoringRingkasan.Putri.totalJadwalKbm ?? 0}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500 dark:text-slate-400">Catatan pembinaan</div>
+                    <div className="font-mono-num text-lg font-bold text-[#6b46c1] dark:text-[#a58af0]">
+                      {analisis?.pembinaanAnalisis.Putri.totalCatatan ?? 0}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500 dark:text-slate-400">Booking labkom</div>
+                    <div className="font-mono-num text-lg font-bold text-[#243b73] dark:text-[#9bb4f5]">
+                      {analisis?.labkomRingkasan?.putriTotal ?? 0}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
       {/* SECTION 1 & 2: ABSEN HARIAN & PEMBINAAN SANTRI */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
-        {/* Komponen 1: Absen Harian (3 Jalur) */}
-        <div className="xl:col-span-6 rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <div className="border-b border-slate-200 px-5 py-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        {/* Absen Harian */}
+        <div className="xl:col-span-6 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] overflow-hidden">
+          <div className="border-b border-[#e8edf5] dark:border-[#24314f] px-5 py-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                Komponen Absen Harian (Asrama · Al-Qur&apos;an · Akademik)
+              <h3 className="font-display text-sm font-bold text-[#16233f] dark:text-white">
+                Kehadiran per Jalur Presensi
               </h3>
-              <p className="text-xs text-slate-500">
-                Capaian kehadiran (%) per jalur presensi yang dipisahkan antara Putra dan Putri.
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Asrama, Al-Qur&apos;an, dan Akademik antara Putra dan Putri.
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('presensi')}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f8a5b] dark:bg-[#4cc38a] px-3 py-1.5 text-xs font-semibold text-white dark:text-[#0a0f1d] hover:opacity-90 whitespace-nowrap shrink-0 transition-opacity"
             >
               <BookCheck className="h-3.5 w-3.5" />
-              Buka Input Presensi
+              Buka presensi
             </button>
           </div>
 
           <div className="p-5 space-y-5">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate('presensi', {
-                    presensiJenis: 'Asrama',
-                    wilayah: wilayah === 'Semua' ? undefined : wilayah,
-                  })
-                }
-                className="text-left rounded-lg border border-slate-200 bg-slate-50/70 p-3 hover:border-indigo-300 hover:bg-indigo-50/50 transition-colors"
-              >
-                <div className="flex items-center justify-between text-indigo-700">
-                  <span className="text-xs font-bold">Absen Asrama</span>
-                  <Home className="h-3.5 w-3.5" />
-                </div>
-                <div className="mt-1.5 font-mono-num text-xs text-slate-700">
-                  {showPutra && (
-                    <div>
-                      Putra: <b>{analisis?.divisiByWilayah.Putra.Asrama.persenHadir ?? 100}%</b> (
-                      {analisis?.divisiByWilayah.Putra.Asrama.total ?? 0} log)
+              {[
+                {
+                  jenis: 'Asrama' as const,
+                  title: 'Asrama',
+                  sub: 'Wali Asrama per kamar',
+                  icon: Home,
+                  pa: analisis?.divisiByWilayah.Putra.Asrama,
+                  pi: analisis?.divisiByWilayah.Putri.Asrama,
+                },
+                {
+                  jenis: 'Al-Quran' as const,
+                  title: "Al-Qur'an",
+                  sub: 'Halaqah & setoran',
+                  icon: BookMarked,
+                  pa: analisis?.divisiByWilayah.Putra.AlQuran,
+                  pi: analisis?.divisiByWilayah.Putri.AlQuran,
+                },
+                {
+                  jenis: 'Belajar' as const,
+                  title: 'Akademik',
+                  sub: 'KBM kelas per JP',
+                  icon: BookOpen,
+                  pa: analisis?.divisiByWilayah.Putra.Belajar,
+                  pi: analisis?.divisiByWilayah.Putri.Belajar,
+                },
+              ].map((card) => {
+                const Icon = card.icon;
+                return (
+                  <button
+                    key={card.jenis}
+                    type="button"
+                    onClick={() =>
+                      onNavigate('presensi', {
+                        presensiJenis: card.jenis,
+                        wilayah: wilayah === 'Semua' ? undefined : wilayah,
+                      })
+                    }
+                    className="text-left rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#11192c] p-3.5 hover:border-[#243b73] dark:hover:border-[#9bb4f5] transition-colors"
+                  >
+                    <div className="flex items-center justify-between text-[#243b73] dark:text-[#9bb4f5]">
+                      <span className="text-xs font-bold">{card.title}</span>
+                      <Icon className="h-3.5 w-3.5" />
                     </div>
-                  )}
-                  {showPutri && (
-                    <div>
-                      Putri: <b>{analisis?.divisiByWilayah.Putri.Asrama.persenHadir ?? 100}%</b> (
-                      {analisis?.divisiByWilayah.Putri.Asrama.total ?? 0} log)
+                    <div className="mt-2 font-mono-num text-xs text-slate-700 dark:text-slate-300 space-y-0.5">
+                      {showPutra && (
+                        <div>
+                          Putra: <b className="text-[#16233f] dark:text-white">{card.pa?.persenHadir ?? 100}%</b>{' '}
+                          <span className="text-slate-400">({card.pa?.total ?? 0})</span>
+                        </div>
+                      )}
+                      {showPutri && (
+                        <div>
+                          Putri: <b className="text-[#16233f] dark:text-white">{card.pi?.persenHadir ?? 100}%</b>{' '}
+                          <span className="text-slate-400">({card.pi?.total ?? 0})</span>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-                <div className="mt-2 text-[11px] font-semibold text-indigo-700">Wali Asrama per Kamar →</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate('presensi', {
-                    presensiJenis: 'Al-Quran',
-                    wilayah: wilayah === 'Semua' ? undefined : wilayah,
-                  })
-                }
-                className="text-left rounded-lg border border-slate-200 bg-slate-50/70 p-3 hover:border-emerald-300 hover:bg-emerald-50/50 transition-colors"
-              >
-                <div className="flex items-center justify-between text-emerald-700">
-                  <span className="text-xs font-bold">Absen Al-Qur&apos;an</span>
-                  <BookMarked className="h-3.5 w-3.5" />
-                </div>
-                <div className="mt-1.5 font-mono-num text-xs text-slate-700">
-                  {showPutra && (
-                    <div>
-                      Putra: <b>{analisis?.divisiByWilayah.Putra.AlQuran.persenHadir ?? 100}%</b> (
-                      {analisis?.divisiByWilayah.Putra.AlQuran.total ?? 0} log)
-                    </div>
-                  )}
-                  {showPutri && (
-                    <div>
-                      Putri: <b>{analisis?.divisiByWilayah.Putri.AlQuran.persenHadir ?? 100}%</b> (
-                      {analisis?.divisiByWilayah.Putri.AlQuran.total ?? 0} log)
-                    </div>
-                  )}
-                </div>
-                <div className="mt-2 text-[11px] font-semibold text-emerald-700">Halaqah &amp; Setoran →</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate('presensi', {
-                    presensiJenis: 'Belajar',
-                    wilayah: wilayah === 'Semua' ? undefined : wilayah,
-                  })
-                }
-                className="text-left rounded-lg border border-slate-200 bg-slate-50/70 p-3 hover:border-sky-300 hover:bg-sky-50/50 transition-colors"
-              >
-                <div className="flex items-center justify-between text-sky-700">
-                  <span className="text-xs font-bold">Absen Akademik</span>
-                  <BookOpen className="h-3.5 w-3.5" />
-                </div>
-                <div className="mt-1.5 font-mono-num text-xs text-slate-700">
-                  {showPutra && (
-                    <div>
-                      Putra: <b>{analisis?.divisiByWilayah.Putra.Belajar.persenHadir ?? 100}%</b> (
-                      {analisis?.divisiByWilayah.Putra.Belajar.total ?? 0} log)
-                    </div>
-                  )}
-                  {showPutri && (
-                    <div>
-                      Putri: <b>{analisis?.divisiByWilayah.Putri.Belajar.persenHadir ?? 100}%</b> (
-                      {analisis?.divisiByWilayah.Putri.Belajar.total ?? 0} log)
-                    </div>
-                  )}
-                </div>
-                <div className="mt-2 text-[11px] font-semibold text-sky-700">KBM Kelas per JP →</div>
-              </button>
+                    <div className="mt-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">{card.sub} →</div>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="h-60 w-full">
               <ResponsiveContainer width="100%" height={240}>
                 <BarChart data={presensiChartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="komponen" tick={{ fontSize: 12, fill: '#475569' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.25} />
+                  <XAxis dataKey="komponen" tick={{ fontSize: 12, fill: '#64748b' }} />
                   <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#64748b' }} unit="%" />
                   <Tooltip
                     formatter={(value) => [`${value ?? 0}%`, 'Kehadiran']}
-                    contentStyle={{ fontSize: 12, borderRadius: 8, borderColor: '#e2e8f0' }}
+                    contentStyle={{ fontSize: 12, borderRadius: 8, borderColor: '#cbd5e1' }}
                   />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  {showPutra && <Bar dataKey="Putra" name="Wilayah Putra (%)" fill="#0284c7" radius={[4, 4, 0, 0]} />}
-                  {showPutri && <Bar dataKey="Putri" name="Wilayah Putri (%)" fill="#e11d48" radius={[4, 4, 0, 0]} />}
+                  {showPutra && <Bar dataKey="Putra" name="Putra (%)" fill={STATUS_STAMPS.S.hexLight} radius={[4, 4, 0, 0]} />}
+                  {showPutri && <Bar dataKey="Putri" name="Putri (%)" fill={STATUS_STAMPS.I.hexLight} radius={[4, 4, 0, 0]} />}
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
         </div>
 
-        {/* Komponen 2: Pembinaan Santri (Mingguan & Tentatif) */}
-        <div className="xl:col-span-6 rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <div className="border-b border-slate-200 px-5 py-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        {/* Pembinaan Santri */}
+        <div className="xl:col-span-6 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] overflow-hidden">
+          <div className="border-b border-[#e8edf5] dark:border-[#24314f] px-5 py-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                Komponen Pembinaan Santri (Mingguan &amp; Tentatif)
+              <h3 className="font-display text-sm font-bold text-[#16233f] dark:text-white">
+                Catatan Pembinaan Santri
               </h3>
-              <p className="text-xs text-slate-500">
-                Wali Kelas berjadwal <b>Mingguan</b> · Guru Wali &amp; Room Visit Asrama berjadwal <b>Tentatif</b>.
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Wali Kelas rutin mingguan, Guru Wali dan kunjungan kamar sesuai kebutuhan.
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('walikelas')}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3 py-1.5 text-xs font-semibold text-white dark:text-[#0a0f1d] hover:opacity-90 whitespace-nowrap shrink-0 transition-opacity"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              Buka Input Pembinaan
+              Buka pembinaan
             </button>
           </div>
 
           <div className="p-5 space-y-5">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate('walikelas', {
-                    pembinaanJalur: 'Wali Kelas',
-                    wilayah: wilayah === 'Semua' ? undefined : wilayah,
-                  })
-                }
-                className="text-left rounded-lg border border-slate-200 bg-slate-50/70 p-3 hover:border-violet-300 hover:bg-violet-50/50 transition-colors"
-              >
-                <div className="text-xs font-bold text-violet-900">Pembinaan Wali Kelas</div>
-                <div className="text-[11px] text-violet-700 font-semibold mt-0.5">Jadwal: Mingguan (Rutin)</div>
-                <div className="mt-2 font-mono-num text-xl font-bold text-slate-900">
-                  {activeJalurCounts.waliKelasMingguan}
-                </div>
-                <div className="mt-1 text-[11px] font-semibold text-violet-700">Input Klasikal / Individu →</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate('walikelas', {
-                    pembinaanJalur: 'Guru Wali',
-                    wilayah: wilayah === 'Semua' ? undefined : wilayah,
-                  })
-                }
-                className="text-left rounded-lg border border-slate-200 bg-slate-50/70 p-3 hover:border-amber-300 hover:bg-amber-50/50 transition-colors"
-              >
-                <div className="text-xs font-bold text-amber-900">Pembinaan Guru Wali</div>
-                <div className="text-[11px] text-amber-700 font-semibold mt-0.5">Jadwal: Tentatif / Kesempatan</div>
-                <div className="mt-2 font-mono-num text-xl font-bold text-slate-900">
-                  {activeJalurCounts.guruWaliTentatif}
-                </div>
-                <div className="mt-1 text-[11px] font-semibold text-amber-700">Pendampingan Personal →</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate('walikelas', {
-                    pembinaanJalur: 'Room Visit Asrama',
-                    wilayah: wilayah === 'Semua' ? undefined : wilayah,
-                  })
-                }
-                className="text-left rounded-lg border border-slate-200 bg-slate-50/70 p-3 hover:border-teal-300 hover:bg-teal-50/50 transition-colors"
-              >
-                <div className="text-xs font-bold text-teal-900">Room Visit Asrama</div>
-                <div className="text-[11px] text-teal-700 font-semibold mt-0.5">Jadwal: Tentatif · Wali Asrama</div>
-                <div className="mt-2 font-mono-num text-xl font-bold text-slate-900">
-                  {activeJalurCounts.roomVisitAsrama}
-                </div>
-                <div className="mt-1 text-[11px] font-semibold text-teal-700">Kunjungan Kamar →</div>
-              </button>
+              {[
+                {
+                  jalur: 'Wali Kelas' as const,
+                  title: 'Wali Kelas',
+                  sub: 'Mingguan rutin',
+                  val: activeJalurCounts.waliKelasMingguan,
+                },
+                {
+                  jalur: 'Guru Wali' as const,
+                  title: 'Guru Wali',
+                  sub: 'Pendampingan personal',
+                  val: activeJalurCounts.guruWaliTentatif,
+                },
+                {
+                  jalur: 'Room Visit Asrama' as const,
+                  title: 'Kunjungan Kamar',
+                  sub: 'Wali Asrama',
+                  val: activeJalurCounts.roomVisitAsrama,
+                },
+              ].map((item) => (
+                <button
+                  key={item.jalur}
+                  type="button"
+                  onClick={() =>
+                    onNavigate('walikelas', {
+                      pembinaanJalur: item.jalur,
+                      wilayah: wilayah === 'Semua' ? undefined : wilayah,
+                    })
+                  }
+                  className="text-left rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#11192c] p-3.5 hover:border-[#243b73] dark:hover:border-[#9bb4f5] transition-colors"
+                >
+                  <div className="text-xs font-bold text-[#16233f] dark:text-white">{item.title}</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{item.sub}</div>
+                  <div className="mt-2 font-mono-num text-2xl font-bold text-[#243b73] dark:text-[#9bb4f5]">
+                    {item.val}
+                  </div>
+                  <div className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">Lihat catatan →</div>
+                </button>
+              ))}
             </div>
 
             <div className="h-60 w-full">
               <ResponsiveContainer width="100%" height={240}>
                 <BarChart data={pembinaanTrackChartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="jalur" tick={{ fontSize: 11, fill: '#475569' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.25} />
+                  <XAxis dataKey="jalur" tick={{ fontSize: 11, fill: '#64748b' }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} />
-                  <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, borderColor: '#e2e8f0' }} />
+                  <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, borderColor: '#cbd5e1' }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  {showPutra && <Bar dataKey="Putra" name="Wilayah Putra (Catatan)" fill="#0284c7" radius={[4, 4, 0, 0]} />}
-                  {showPutri && <Bar dataKey="Putri" name="Wilayah Putri (Catatan)" fill="#e11d48" radius={[4, 4, 0, 0]} />}
+                  {showPutra && <Bar dataKey="Putra" name="Putra" fill={STATUS_STAMPS.S.hexLight} radius={[4, 4, 0, 0]} />}
+                  {showPutri && <Bar dataKey="Putri" name="Putri" fill={STATUS_STAMPS.I.hexLight} radius={[4, 4, 0, 0]} />}
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -620,70 +621,70 @@ export const DasborTerpaduModule: React.FC<DasborTerpaduModuleProps> = ({
         </div>
       </div>
 
-      {/* SECTION 3: PEMINJAMAN LABKOM & MATRIKS WALI ASRAMA PER KAMAR */}
+      {/* SECTION 3: LABKOM & STATUS PENGISIAN KAMAR ASRAMA */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
-        {/* Komponen 3: Peminjaman Labkom & Ruang SMA */}
-        <div className="xl:col-span-5 rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <div className="border-b border-slate-200 px-5 py-4 flex items-center justify-between gap-2">
+        {/* Peminjaman Labkom */}
+        <div className="xl:col-span-5 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] overflow-hidden">
+          <div className="border-b border-[#e8edf5] dark:border-[#24314f] px-5 py-4 flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Peminjaman Labkom &amp; Ruang SMA</h3>
-              <p className="text-xs text-slate-500">
-                Pemakaian laboratorium komputer &amp; ruang belajar terpisah Kampus Putra vs Putri.
+              <h3 className="font-display text-sm font-bold text-[#16233f] dark:text-white">Labkom &amp; Ruang SMA</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Pemakaian ruang komputer &amp; ruang belajar.
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('labkom')}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-white dark:bg-[#1a243e] px-3 py-1.5 text-xs font-semibold text-[#16233f] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#223052] whitespace-nowrap shrink-0 transition-colors"
             >
               <Monitor className="h-3.5 w-3.5" />
-              Kelola Labkom
+              Kelola
             </button>
           </div>
 
           <div className="p-5 space-y-4">
             <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-3">
-                <div className="text-slate-600 font-medium">Booking Kampus Putra</div>
-                <div className="mt-1 font-mono-num text-2xl font-bold text-sky-900">
+              <div className="rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#11192c] p-3">
+                <div className="text-slate-500 dark:text-slate-400 font-medium">Kampus Putra</div>
+                <div className="mt-1 font-mono-num text-2xl font-bold text-[#16233f] dark:text-white">
                   {analisis?.labkomRingkasan?.putraTotal ?? 0}
                 </div>
-                <div className="text-[11px] text-sky-700 font-mono-num">
+                <div className="text-[11px] text-[#2b6cb0] dark:text-[#6aa6ec] font-mono-num">
                   Hari ini: {analisis?.labkomRingkasan?.putraHariIni ?? 0} sesi
                 </div>
               </div>
-              <div className="rounded-lg border border-rose-200 bg-rose-50/50 p-3">
-                <div className="text-slate-600 font-medium">Booking Kampus Putri</div>
-                <div className="mt-1 font-mono-num text-2xl font-bold text-rose-900">
+              <div className="rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#11192c] p-3">
+                <div className="text-slate-500 dark:text-slate-400 font-medium">Kampus Putri</div>
+                <div className="mt-1 font-mono-num text-2xl font-bold text-[#16233f] dark:text-white">
                   {analisis?.labkomRingkasan?.putriTotal ?? 0}
                 </div>
-                <div className="text-[11px] text-rose-700 font-mono-num">
+                <div className="text-[11px] text-[#6b46c1] dark:text-[#a58af0] font-mono-num">
                   Hari ini: {analisis?.labkomRingkasan?.putriHariIni ?? 0} sesi
                 </div>
               </div>
             </div>
 
             {labkomChartData.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center space-y-2">
+              <div className="rounded-lg border border-dashed border-[#d4dce8] dark:border-[#2b395c] bg-[#f8fafc] dark:bg-[#0e1424] p-6 text-center space-y-2">
                 <Monitor className="h-6 w-6 text-slate-400 mx-auto" />
-                <div className="text-xs font-semibold text-slate-700">
-                  Data Peminjaman Labkom Saat Ini Kosong
+                <div className="text-xs font-semibold text-[#16233f] dark:text-slate-200">
+                  Belum ada peminjaman labkom
                 </div>
-                <p className="text-[11px] text-slate-500">
-                  Jadwal tetap, denah 40 PC, dan form peminjaman baru Putra/Putri siap digunakan di modul Labkom &amp; Ruang SMA.
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Jadwal tetap, denah 40 PC, dan formulir peminjaman tersedia di menu Labkom &amp; Ruang.
                 </p>
               </div>
             ) : (
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height={224}>
                   <BarChart data={labkomChartData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="lab" tick={{ fontSize: 10, fill: '#475569' }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.25} />
+                    <XAxis dataKey="lab" tick={{ fontSize: 10, fill: '#64748b' }} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} />
-                    <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, borderColor: '#e2e8f0' }} />
+                    <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, borderColor: '#cbd5e1' }} />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
-                    {showPutra && <Bar dataKey="putra" name="Kampus Putra" fill="#0284c7" radius={[4, 4, 0, 0]} />}
-                    {showPutri && <Bar dataKey="putri" name="Kampus Putri" fill="#e11d48" radius={[4, 4, 0, 0]} />}
+                    {showPutra && <Bar dataKey="putra" name="Kampus Putra" fill={STATUS_STAMPS.S.hexLight} radius={[4, 4, 0, 0]} />}
+                    {showPutri && <Bar dataKey="putri" name="Kampus Putri" fill={STATUS_STAMPS.I.hexLight} radius={[4, 4, 0, 0]} />}
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -691,52 +692,51 @@ export const DasborTerpaduModule: React.FC<DasborTerpaduModuleProps> = ({
           </div>
         </div>
 
-        {/* Matriks Wali Asrama & Kamar Berbeda-Beda (Putra & Putri Terpisah) */}
-        <div className="xl:col-span-7 rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <div className="border-b border-slate-200 px-5 py-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        {/* Status Pengisian Kamar Asrama */}
+        <div className="xl:col-span-7 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] overflow-hidden">
+          <div className="border-b border-[#e8edf5] dark:border-[#24314f] px-5 py-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                Penugasan Wali Asrama per Kamar (Berbeda per Kamar · Putra &amp; Putri Terpisah)
+              <h3 className="font-display text-sm font-bold text-[#16233f] dark:text-white">
+                Status Presensi Kamar Asrama
               </h3>
-              <p className="text-xs text-slate-500">
-                Setiap asrama/kamar dikelola oleh Wali Asrama (Musyrif / Musyrifah) masing-masing untuk absen asrama &amp; room visit.
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Pantau kamar yang sudah dan belum mengisi absen asrama hari ini.
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('monitoring')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-white dark:bg-[#1a243e] px-3 py-1.5 text-xs font-semibold text-[#16233f] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#223052] whitespace-nowrap shrink-0 transition-colors"
             >
               <BarChart3 className="h-3.5 w-3.5" />
-              Monitoring Live
+              Monitoring
             </button>
           </div>
 
-          <div className={`grid grid-cols-1 divide-y divide-slate-200 ${showPutra && showPutri ? 'md:grid-cols-2 md:divide-y-0 md:divide-x' : ''}`}>
+          <div className={`grid grid-cols-1 divide-y divide-[#e8edf5] dark:divide-[#24314f] ${showPutra && showPutri ? 'md:grid-cols-2 md:divide-y-0 md:divide-x' : ''}`}>
             {showPutra && (
               <div className="p-4 space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-sky-900">Asrama Wilayah Putra ({putraRooms.length} Kamar)</span>
-                  <span className="font-mono-num font-semibold text-slate-600">
+                  <span className="font-bold text-[#16233f] dark:text-white">Asrama Putra ({putraRooms.length})</span>
+                  <span className="font-mono-num font-semibold text-slate-500 dark:text-slate-400">
                     {putraRoomsFilled}/{putraRooms.length} terisi
                   </span>
                 </div>
-                <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-lg">
+                <div className="max-h-64 overflow-y-auto divide-y divide-[#e8edf5] dark:divide-[#24314f] border border-[#e8edf5] dark:border-[#24314f] rounded-lg">
                   {putraRooms.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-slate-500">Belum ada kamar Putra terdaftar.</div>
+                    <div className="p-4 text-center text-xs text-slate-500 dark:text-slate-400">Belum ada kamar Putra terdaftar.</div>
                   ) : (
                     putraRooms.map((rm) => (
-                      <div key={`putra-${rm.kamar}`} className="flex items-center justify-between px-3 py-2 text-xs hover:bg-slate-50">
+                      <div key={`putra-${rm.kamar}`} className="flex items-center justify-between px-3 py-2 text-xs hover:bg-[#f8fafc] dark:hover:bg-[#1a243e]">
                         <div className="min-w-0">
-                          <div className="font-semibold text-slate-900 truncate">{rm.kamar}</div>
-                          <div className="text-[11px] text-slate-500 truncate">
-                            Wali Asrama: <span className="font-medium text-slate-700">{rm.waliAsrama}</span> ·{' '}
-                            <span className="font-mono-num">{rm.studentCount} santri</span>
+                          <div className="font-semibold text-[#16233f] dark:text-slate-100 truncate">{rm.kamar}</div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {rm.waliAsrama} · <span className="font-mono-num">{rm.studentCount} santri</span>
                           </div>
                         </div>
                         <span
-                          className={`text-[11px] font-semibold shrink-0 ml-2 ${
-                            rm.filledToday ? 'text-emerald-700' : 'text-amber-700'
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-semibold shrink-0 ml-2 ${
+                            rm.filledToday ? STATUS_STAMPS.H.stamp : STATUS_STAMPS.T.stamp
                           }`}
                         >
                           {rm.filledToday ? 'Sudah' : 'Belum'}
@@ -751,27 +751,26 @@ export const DasborTerpaduModule: React.FC<DasborTerpaduModuleProps> = ({
             {showPutri && (
               <div className="p-4 space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-rose-900">Asrama Wilayah Putri ({putriRooms.length} Kamar)</span>
-                  <span className="font-mono-num font-semibold text-slate-600">
+                  <span className="font-bold text-[#16233f] dark:text-white">Asrama Putri ({putriRooms.length})</span>
+                  <span className="font-mono-num font-semibold text-slate-500 dark:text-slate-400">
                     {putriRoomsFilled}/{putriRooms.length} terisi
                   </span>
                 </div>
-                <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-lg">
+                <div className="max-h-64 overflow-y-auto divide-y divide-[#e8edf5] dark:divide-[#24314f] border border-[#e8edf5] dark:border-[#24314f] rounded-lg">
                   {putriRooms.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-slate-500">Belum ada kamar Putri terdaftar.</div>
+                    <div className="p-4 text-center text-xs text-slate-500 dark:text-slate-400">Belum ada kamar Putri terdaftar.</div>
                   ) : (
                     putriRooms.map((rm) => (
-                      <div key={`putri-${rm.kamar}`} className="flex items-center justify-between px-3 py-2 text-xs hover:bg-slate-50">
+                      <div key={`putri-${rm.kamar}`} className="flex items-center justify-between px-3 py-2 text-xs hover:bg-[#f8fafc] dark:hover:bg-[#1a243e]">
                         <div className="min-w-0">
-                          <div className="font-semibold text-slate-900 truncate">{rm.kamar}</div>
-                          <div className="text-[11px] text-slate-500 truncate">
-                            Wali Asrama: <span className="font-medium text-slate-700">{rm.waliAsrama}</span> ·{' '}
-                            <span className="font-mono-num">{rm.studentCount} santri</span>
+                          <div className="font-semibold text-[#16233f] dark:text-slate-100 truncate">{rm.kamar}</div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {rm.waliAsrama} · <span className="font-mono-num">{rm.studentCount} santri</span>
                           </div>
                         </div>
                         <span
-                          className={`text-[11px] font-semibold shrink-0 ml-2 ${
-                            rm.filledToday ? 'text-emerald-700' : 'text-amber-700'
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-semibold shrink-0 ml-2 ${
+                            rm.filledToday ? STATUS_STAMPS.H.stamp : STATUS_STAMPS.T.stamp
                           }`}
                         >
                           {rm.filledToday ? 'Sudah' : 'Belum'}
@@ -786,95 +785,95 @@ export const DasborTerpaduModule: React.FC<DasborTerpaduModuleProps> = ({
         </div>
       </div>
 
-      {/* SECTION 4: PETA TUGAS, PERAN & DASBOR MASING-MASING KOMPONEN */}
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-        <div className="border-b border-slate-200 px-5 py-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+      {/* SECTION 4: AKSES CEPAT PER PERAN */}
+      <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] overflow-hidden">
+        <div className="border-b border-[#e8edf5] dark:border-[#24314f] px-5 py-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">
-              Peta Peran, Tugas &amp; Dasbor Masing-Masing Komponen
+            <h3 className="font-display text-sm font-bold text-[#16233f] dark:text-white">
+              Akses Cepat Berdasarkan Tugas
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               {currentUser
-                ? `Masuk sebagai ${currentUser.nama} (${currentUser.peran} · Wilayah ${currentUser.genderScope})`
-                : 'Pilih peran atau modul tugas di bawah untuk langsung masuk ke dasbor & halaman kerjanya.'}
+                ? `Masuk sebagai ${currentUser.nama} (${currentUser.peran} · ${currentUser.genderScope})`
+                : 'Pilih halaman kerja sesuai peran harian Anda.'}
             </p>
           </div>
           <button
             type="button"
             onClick={() => onNavigate('akunguru')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-[#f8fafc] dark:bg-[#1a243e] px-3 py-1.5 text-xs font-semibold text-[#16233f] dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#223052] whitespace-nowrap shrink-0 transition-colors"
           >
-            <UserCheck className="h-3.5 w-3.5 text-teal-700" />
-            Buka Dasbor Peran Pribadi
+            <UserCheck className="h-3.5 w-3.5 text-[#243b73] dark:text-[#9bb4f5]" />
+            Rekapan saya
           </button>
         </div>
 
-        <div className="grid grid-cols-1 divide-y divide-slate-200 md:grid-cols-2 lg:grid-cols-3 md:divide-y-0 md:gap-px md:bg-slate-200">
+        <div className="grid grid-cols-1 divide-y divide-[#e8edf5] dark:divide-[#24314f] md:grid-cols-2 lg:grid-cols-3 md:divide-y-0 md:gap-px md:bg-[#e8edf5] dark:md:bg-[#24314f]">
           {[
             {
-              title: 'Wali Asrama (Musyrif / Musyrifah)',
-              jadwal: 'Harian Asrama · Room Visit Tentatif',
-              tugas: 'Mengisi absen kamar asrama berbeda per pembina serta mencatat kunjungan kamar (Room Visit) dan pemantauan ibadah.',
-              cta: 'Input Absen Asrama',
+              title: 'Wali Asrama',
+              jadwal: 'Absen kamar · Kunjungan kamar',
+              tugas: 'Mengisi absen kamar asrama serta mencatat kunjungan kamar dan pemantauan ibadah.',
+              cta: 'Isi absen asrama',
               icon: Home,
               action: () => onNavigate('presensi', { presensiJenis: 'Asrama' }),
             },
             {
               title: 'Wali Kelas',
-              jadwal: 'Pembinaan Mingguan (Rutin)',
-              tugas: 'Melakukan pembinaan klasikal/individu pekanan per kelas, memantau portofolio ibadah 8 checklist, dan analisis kelas.',
-              cta: 'Buka Pembinaan Mingguan',
+              jadwal: 'Pembinaan mingguan',
+              tugas: 'Pembinaan rutin pekanan per kelas, pantauan ibadah santri, dan rekap kehadiran kelas.',
+              cta: 'Buka pembinaan',
               icon: ShieldCheck,
               action: () => onNavigate('walikelas', { pembinaanJalur: 'Wali Kelas' }),
             },
             {
               title: 'Guru Wali',
-              jadwal: 'Pembinaan Tentatif / Kesempatan',
-              tugas: 'Pendampingan personal fleksibel sesuai kesempatan bagi santri perwalian, koordinasi kasus dengan Wali Kelas & Asrama.',
-              cta: 'Input Guru Wali',
+              jadwal: 'Pendampingan personal',
+              tugas: 'Pendampingan personal santri perwalian dan koordinasi bersama Wali Kelas & Asrama.',
+              cta: 'Catat pendampingan',
               icon: Users,
               action: () => onNavigate('walikelas', { pembinaanJalur: 'Guru Wali' }),
             },
             {
               title: "Pengampu Al-Qur'an",
-              jadwal: 'Harian Halaqah · Setoran & Murajaah',
-              tugas: 'Mencatat kehadiran halaqah Putra/Putri, tilawah, murajaah, serta setoran ziyadah harian santri.',
-              cta: "Input Absen Al-Qur'an",
+              jadwal: 'Halaqah harian',
+              tugas: 'Mencatat kehadiran halaqah, tilawah, murajaah, serta setoran harian santri.',
+              cta: "Isi absen Al-Qur'an",
               icon: BookMarked,
               action: () => onNavigate('presensi', { presensiJenis: 'Al-Quran' }),
             },
             {
-              title: 'Guru Akademik & Jadwal JP',
-              jadwal: 'Harian KBM per JP',
-              tugas: 'Mengisi presensi kelas per mata pelajaran, mencatat materi pembelajaran, serta mengelola perubahan jadwal JP.',
-              cta: 'Input Absen Akademik',
+              title: 'Guru Akademik',
+              jadwal: 'KBM per jam pelajaran',
+              tugas: 'Mengisi presensi kelas per mata pelajaran, mencatat materi, serta mengecek jadwal.',
+              cta: 'Isi absen akademik',
               icon: CalendarClock,
               action: () => onNavigate('presensi', { presensiJenis: 'Belajar' }),
             },
             {
-              title: 'Pengelola Labkom, Ujian & Piket',
-              jadwal: 'Peminjaman & Operasional Harian',
-              tugas: 'Peminjaman Labkom & Ruang SMA Putra/Putri, berita acara ujian, serta piket guru inval & monitoring live.',
-              cta: 'Buka Peminjaman Labkom',
+              title: 'Labkom, Ujian & Piket',
+              jadwal: 'Operasional harian',
+              tugas: 'Peminjaman ruang labkom, berita acara ujian, serta piket guru inval.',
+              cta: 'Buka labkom & ruang',
               icon: Monitor,
               action: () => onNavigate('labkom'),
             },
           ].map((role) => {
             const Icon = role.icon;
             return (
-              <div key={role.title} className="bg-white p-5 flex flex-col justify-between gap-4">
-                <div className="space-y-2">
+              <div key={role.title} className="bg-white dark:bg-[#151d33] p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="text-sm font-bold text-slate-900">{role.title}</div>
-                    <Icon className="h-4 w-4 text-teal-700 shrink-0 mt-0.5" />
+                    <div className="font-display text-sm font-bold text-[#16233f] dark:text-white">{role.title}</div>
+                    <Icon className="h-4 w-4 text-[#243b73] dark:text-[#9bb4f5] shrink-0 mt-0.5" />
                   </div>
-                  <div className="text-[11px] font-semibold text-teal-700">{role.jadwal}</div>
-                  <p className="text-xs text-slate-600 leading-relaxed">{role.tugas}</p>
+                  <div className="text-xs font-medium text-[#243b73] dark:text-[#9bb4f5]">{role.jadwal}</div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{role.tugas}</p>
                 </div>
                 <button
                   type="button"
                   onClick={role.action}
-                  className="inline-flex items-center justify-between w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:border-teal-300 hover:bg-teal-50/70 hover:text-teal-900 transition-colors"
+                  className="inline-flex items-center justify-between w-full rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#0e1424] px-3 py-2 text-xs font-semibold text-[#16233f] dark:text-slate-100 hover:border-[#243b73] dark:hover:border-[#9bb4f5] transition-colors"
                 >
                   <span>{role.cta}</span>
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -885,39 +884,39 @@ export const DasborTerpaduModule: React.FC<DasborTerpaduModuleProps> = ({
         </div>
 
         {/* Secondary operational links */}
-        <div className="border-t border-slate-200 bg-slate-50/70 px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="text-slate-600 font-medium">Layanan Terintegrasi Lainnya:</span>
+        <div className="border-t border-[#e8edf5] dark:border-[#24314f] bg-[#f8fafc] dark:bg-[#11192c] px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-slate-500 dark:text-slate-400 font-medium">Layanan lainnya:</span>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => onNavigate('monitoring')}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] px-2.5 py-1.5 font-semibold text-[#16233f] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1a243e] transition-colors"
             >
-              <BarChart3 className="h-3 w-3 text-indigo-600" />
-              Monitoring &amp; Laporan Bulanan
+              <BarChart3 className="h-3.5 w-3.5 text-[#243b73] dark:text-[#9bb4f5]" />
+              Monitoring &amp; Laporan
             </button>
             <button
               type="button"
               onClick={() => onNavigate('ujian')}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] px-2.5 py-1.5 font-semibold text-[#16233f] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1a243e] transition-colors"
             >
-              <ClipboardCheck className="h-3 w-3 text-amber-600" />
-              Ujian &amp; Susulan
+              <ClipboardCheck className="h-3.5 w-3.5 text-[#b7791f] dark:text-[#e0ac4c]" />
+              Ujian &amp; Berita Acara
             </button>
             <button
               type="button"
               onClick={() => onNavigate('piket')}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] px-2.5 py-1.5 font-semibold text-[#16233f] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1a243e] transition-colors"
             >
-              <UserX className="h-3 w-3 text-rose-600" />
+              <UserX className="h-3.5 w-3.5 text-[#c53030] dark:text-[#f27a7a]" />
               Piket &amp; Guru Inval
             </button>
             <button
               type="button"
               onClick={() => onNavigate('parentportal')}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] px-2.5 py-1.5 font-semibold text-[#16233f] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1a243e] transition-colors"
             >
-              <CheckCircle2 className="h-3 w-3 text-teal-600" />
+              <CheckCircle2 className="h-3.5 w-3.5 text-[#1f8a5b] dark:text-[#4cc38a]" />
               Portal Wali Santri
             </button>
           </div>

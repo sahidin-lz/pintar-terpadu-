@@ -35,6 +35,7 @@ import {
   getKopFooterReservedHeight,
   preloadKopAssets,
 } from '../utils/pdfKopHelper';
+import { STATUS_STAMPS } from '../utils/statusStamps';
 import {
   emitDataMutated,
   ensureServerHydratedFromMirror,
@@ -1311,15 +1312,15 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 pb-4">
-        <div className="grid grid-cols-3 sm:inline-flex gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200/80 w-full sm:w-auto">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[#dde3ec] dark:border-[#273454] pb-4">
+        <div className="grid grid-cols-3 sm:inline-flex gap-1 rounded-xl bg-[#f4f6f9] dark:bg-[#0e1424] p-1 border border-[#dde3ec] dark:border-[#273454] w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setSubTab('pelaksanaan')}
             className={`rounded-lg px-2.5 sm:px-4 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap truncate ${
               subTab === 'pelaksanaan'
-                ? 'bg-amber-600 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
             }`}
           >
             Pelaksanaan Ujian
@@ -1329,8 +1330,8 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
             onClick={() => setSubTab('jadwal')}
             className={`rounded-lg px-2.5 sm:px-4 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap truncate ${
               subTab === 'jadwal'
-                ? 'bg-teal-700 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
             }`}
           >
             Jadwal Ujian ({wilayahSchedules.length})
@@ -1340,8 +1341,8 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
             onClick={() => setSubTab('susulan')}
             className={`rounded-lg px-2.5 sm:px-4 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap truncate ${
               subTab === 'susulan'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
             }`}
           >
             Rekap BA &amp; Susulan ({riwayat.length})
@@ -1354,12 +1355,12 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
             onClick={syncMasterFromServer}
             disabled={loadingMaster}
             title="Sinkronkan ruangan, nama guru, dan jadwal ujian terbaru dari Admin"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] px-2.5 py-2 text-xs font-semibold text-[#152033] dark:text-[#ecf1fa] hover:bg-[#f4f6f9] dark:hover:bg-[#1b2540]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loadingMaster ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">Segarkan</span>
           </button>
-          <div className="grid grid-cols-2 sm:inline-flex gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200/80 w-full sm:w-auto">
+          <div className="grid grid-cols-2 sm:inline-flex gap-1 rounded-xl bg-[#f4f6f9] dark:bg-[#0e1424] p-1 border border-[#dde3ec] dark:border-[#273454] w-full sm:w-auto">
             {(['Putri', 'Putra'] as const).map((g) => (
               <button
                 key={g}
@@ -1367,10 +1368,8 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                 onClick={() => setGender(g)}
                 className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                   gender === g
-                    ? g === 'Putri'
-                      ? 'bg-rose-600 text-white shadow-sm'
-                      : 'bg-sky-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                    ? 'bg-[#16233f] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                    : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#152033] dark:hover:text-[#ecf1fa]'
                 }`}
               >
                 Wilayah {g}
@@ -1384,19 +1383,19 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
       {subTab === 'pelaksanaan' ? (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
           {/* Left Controls */}
-          <div className="lg:col-span-4 xl:col-span-3 rounded-xl border border-slate-200 bg-white p-5 space-y-3.5">
+          <div className="lg:col-span-4 xl:col-span-3 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] p-5 space-y-3.5">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">Kontrol Ruang Ujian</h3>
-              <span className="text-[11px] font-medium text-teal-700">
+              <h3 className="font-display text-sm font-bold text-[#152033] dark:text-[#ecf1fa]">Kontrol Ruang Ujian</h3>
+              <span className="font-mono-num text-[11px] font-medium text-[#556275] dark:text-[#98a6c0]">
                 {allRuangan.length} ruang · {orderedTeachers.length} guru
               </span>
             </div>
 
             {/* Quick pick from Admin Exam Schedules */}
             {wilayahSchedules.length > 0 && (
-              <div className="rounded-lg border border-teal-200 bg-teal-50/60 p-2.5 space-y-1.5">
-                <label className="flex items-center gap-1.5 text-[11px] font-bold text-teal-900">
-                  <CalendarClock className="h-3.5 w-3.5 text-teal-700" />
+              <div className="rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9] dark:bg-[#0e1424] p-2.5 space-y-1.5">
+                <label className="flex items-center gap-1.5 text-[11px] font-bold text-[#152033] dark:text-[#ecf1fa]">
+                  <CalendarClock className="h-3.5 w-3.5 text-[#243b73] dark:text-[#9bb4f5]" />
                   Pilih dari Jadwal Ujian Admin
                 </label>
                 <select
@@ -1636,21 +1635,21 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
               </div>
             )}
 
-            <div className="rounded-xl border border-slate-200 bg-white">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 px-5 py-4">
+            <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33]">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-[#dde3ec] dark:border-[#273454] px-5 py-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-semibold text-slate-900">
+                    <h3 className="font-display text-sm font-bold text-[#152033] dark:text-[#ecf1fa]">
                       Peserta Ujian {kelas ? `· ${kelas}` : ''}
                     </h3>
                     {savedBaTimestamp && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                      <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${STATUS_STAMPS.H.stamp}`}>
                         <CheckCircle2 className="h-3 w-3" />
                         BA Tersimpan ({savedBaTimestamp})
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#556275] dark:text-[#98a6c0]">
                     {ruangan || 'Belum pilih ruang'} · {mapel || '-'} · {sesi || 'Sesi 1'} ({jam || '-'}) · Pengawas: {pengawas1 || '-'}
                     {pengawas2 ? ` & ${pengawas2}` : ''}
                   </p>
@@ -1662,47 +1661,47 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                       onClick={() =>
                         setSiswaUjian((prev) => prev.map((item) => ({ ...item, status: 'H', keterangan: '' })))
                       }
-                      className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${STATUS_STAMPS.H.stamp}`}
                     >
-                      Tandai Semua Hadir
+                      Semua hadir
                     </button>
                   )}
-                  <span className="font-mono-num text-xs font-semibold text-slate-700">{siswaUjian.length} peserta</span>
+                  <span className="font-mono-num text-xs font-semibold text-[#556275] dark:text-[#98a6c0]">{siswaUjian.length} peserta</span>
                 </div>
               </div>
 
               {siswaUjian.length > 0 && (
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 border-b border-slate-100 bg-slate-50/70 px-5 py-3 text-center">
-                  <div className="rounded-lg border border-slate-200 bg-white py-1.5 px-2">
-                    <div className="text-[10px] font-semibold uppercase text-slate-500">Terdaftar</div>
-                    <div className="font-mono-num text-sm font-bold text-slate-900">{baLiveStats.total}</div>
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 border-b border-[#e8edf5] dark:border-[#24314f] bg-[#f4f6f9] dark:bg-[#0e1424] px-5 py-3 text-center">
+                  <div className="rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] py-1.5 px-2">
+                    <div className="text-[10px] font-semibold uppercase text-[#556275] dark:text-[#98a6c0]">Terdaftar</div>
+                    <div className="font-mono-num text-sm font-bold text-[#152033] dark:text-[#ecf1fa]">{baLiveStats.total}</div>
                   </div>
-                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 py-1.5 px-2">
-                    <div className="text-[10px] font-semibold uppercase text-emerald-700">Hadir (H)</div>
-                    <div className="font-mono-num text-sm font-bold text-emerald-800">{baLiveStats.hadir}</div>
+                  <div className={`rounded-lg border py-1.5 px-2 ${STATUS_STAMPS.H.stamp}`}>
+                    <div className="text-[10px] font-semibold uppercase">Hadir (H)</div>
+                    <div className="font-mono-num text-sm font-bold">{baLiveStats.hadir}</div>
                   </div>
-                  <div className="rounded-lg border border-amber-200 bg-amber-50/60 py-1.5 px-2">
-                    <div className="text-[10px] font-semibold uppercase text-amber-700">Sakit (S)</div>
-                    <div className="font-mono-num text-sm font-bold text-amber-800">{baLiveStats.sakit}</div>
+                  <div className={`rounded-lg border py-1.5 px-2 ${STATUS_STAMPS.S.stamp}`}>
+                    <div className="text-[10px] font-semibold uppercase">Sakit (S)</div>
+                    <div className="font-mono-num text-sm font-bold">{baLiveStats.sakit}</div>
                   </div>
-                  <div className="rounded-lg border border-sky-200 bg-sky-50/60 py-1.5 px-2">
-                    <div className="text-[10px] font-semibold uppercase text-sky-700">Izin (I)</div>
-                    <div className="font-mono-num text-sm font-bold text-sky-800">{baLiveStats.izin}</div>
+                  <div className={`rounded-lg border py-1.5 px-2 ${STATUS_STAMPS.I.stamp}`}>
+                    <div className="text-[10px] font-semibold uppercase">Izin (I)</div>
+                    <div className="font-mono-num text-sm font-bold">{baLiveStats.izin}</div>
                   </div>
-                  <div className="rounded-lg border border-rose-200 bg-rose-50/60 py-1.5 px-2">
-                    <div className="text-[10px] font-semibold uppercase text-rose-700">Alfa (A)</div>
-                    <div className="font-mono-num text-sm font-bold text-rose-800">{baLiveStats.alfa}</div>
+                  <div className={`rounded-lg border py-1.5 px-2 ${STATUS_STAMPS.A.stamp}`}>
+                    <div className="text-[10px] font-semibold uppercase">Alfa (A)</div>
+                    <div className="font-mono-num text-sm font-bold">{baLiveStats.alfa}</div>
                   </div>
-                  <div className="rounded-lg border border-teal-200 bg-teal-50/60 py-1.5 px-2">
-                    <div className="text-[10px] font-semibold uppercase text-teal-700">Kehadiran</div>
-                    <div className="font-mono-num text-sm font-bold text-teal-800">{baLiveStats.persen}%</div>
+                  <div className="rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] py-1.5 px-2">
+                    <div className="text-[10px] font-semibold uppercase text-[#556275] dark:text-[#98a6c0]">Kehadiran</div>
+                    <div className="font-mono-num text-sm font-bold text-[#243b73] dark:text-[#9bb4f5]">{baLiveStats.persen}%</div>
                   </div>
                 </div>
               )}
 
               <div className="p-5">
                 {siswaUjian.length === 0 ? (
-                  <div className="py-14 text-center text-xs text-slate-500">
+                  <div className="py-14 text-center text-xs text-[#556275] dark:text-[#98a6c0]">
                     Pilih salah satu <b>Jadwal Ujian</b> atau lengkapi kontrol ruang ujian di sebelah kiri lalu klik <b>Tarik Daftar Peserta</b>.
                   </div>
                 ) : (
@@ -1710,21 +1709,24 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                     {siswaUjian.map((s, idx) => (
                       <div
                         key={s.nama}
-                        className={`rounded-lg border p-3.5 ${
-                          s.status !== 'H' ? 'border-amber-200 bg-amber-50/40' : 'border-slate-200 bg-white'
+                        className={`rounded-lg border p-3.5 transition-colors ${
+                          s.status !== 'H'
+                            ? 'border-[#b7791f]/40 bg-[#b7791f]/5 dark:border-[#e0ac4c]/35 dark:bg-[#e0ac4c]/5'
+                            : 'border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="truncate text-xs font-semibold text-slate-900">
-                              {idx + 1}. {s.nama}
+                            <div className="truncate text-xs font-semibold text-[#152033] dark:text-[#ecf1fa]">
+                              <span className="font-mono-num text-[#556275] dark:text-[#98a6c0] mr-1">{idx + 1}.</span>
+                              {s.nama}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-[#556275] dark:text-[#98a6c0]">
                               {s.kelasAsli}
                               {s.syncedFromAsrama ? ' · Sinkron Asrama' : ''}
                             </div>
                           </div>
-                          <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5">
+                          <div className="inline-flex gap-1">
                             {(['H', 'S', 'I', 'A'] as const).map((code) => (
                               <button
                                 key={code}
@@ -1742,16 +1744,10 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                                     ),
                                   )
                                 }
-                                className={`h-7 w-7 rounded text-xs font-bold ${
+                                className={`min-h-[36px] min-w-[36px] rounded-md border text-xs font-bold transition-colors ${
                                   s.status === code
-                                    ? code === 'H'
-                                      ? 'bg-emerald-600 text-white'
-                                      : code === 'S'
-                                      ? 'bg-amber-600 text-white'
-                                      : code === 'I'
-                                      ? 'bg-sky-600 text-white'
-                                      : 'bg-rose-600 text-white'
-                                    : 'text-slate-500 hover:bg-slate-200'
+                                    ? STATUS_STAMPS[code].activeBtn
+                                    : STATUS_STAMPS[code].idleBtn
                                 }`}
                               >
                                 {code}
@@ -1768,7 +1764,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                             )
                           }
                           placeholder="Keterangan ujian..."
-                          className="mt-2 h-8 w-full rounded border border-slate-200 px-2.5 text-xs"
+                          className="mt-2 h-8 w-full rounded-md border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#0e1424] px-2.5 text-xs text-[#152033] dark:text-[#ecf1fa]"
                         />
                       </div>
                     ))}
@@ -1778,12 +1774,12 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
             </div>
 
             {/* FORMULIR BERITA ACARA PELAKSANAAN UJIAN */}
-            <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] p-5 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e8edf5] dark:border-[#24314f] pb-3">
                 <div className="flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-teal-700" />
+                  <FileText className="h-4 w-4 text-[#243b73] dark:text-[#9bb4f5]" />
                   <div>
-                    <h4 className="text-sm font-semibold text-slate-900">
+                    <h4 className="font-display text-sm font-bold text-[#152033] dark:text-[#ecf1fa]">
                       Formulir Berita Acara Pelaksanaan Ujian
                     </h4>
                     <p className="text-[11px] text-slate-500">

@@ -47,6 +47,7 @@ import {
   saveScopedState,
   saveSubTab,
 } from '../utils/sessionPersistence';
+import { STATUS_ORDER, STATUS_STAMPS } from '../utils/statusStamps';
 
 interface PresensiModuleProps {
   initialGuru?: string;
@@ -604,57 +605,38 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
       ? "Pengampu Al-Qur'an"
       : 'Guru Akademik';
 
+  const handleMarkAllHadir = () => {
+    setSiswaList((prev) =>
+      prev.map((item) => ({
+        ...item,
+        status: 'H',
+        keterangan: '',
+        syncedFromAsrama: false,
+      })),
+    );
+    setOpenReasonIdx(null);
+    notify('Semua santri ditandai Hadir.', 'info');
+  };
+
   const syncedCount = siswaList.filter((s) => s.syncedFromAsrama).length;
   const counts = siswaList.reduce(
     (acc, s) => {
       acc[s.status]++;
       return acc;
     },
-    { H: 0, T: 0, S: 0, I: 0, A: 0 } as Record<AttendanceStatus, number>
+    { H: 0, T: 0, S: 0, I: 0, A: 0 } as Record<AttendanceStatus, number>,
   );
 
-  const panelTint =
-    jenis === 'Asrama'
-      ? 'border-indigo-200 bg-gradient-to-b from-indigo-50/60 via-white to-white'
-      : jenis === 'Al-Quran'
-      ? 'border-emerald-200 bg-gradient-to-b from-emerald-50/60 via-white to-white'
-      : 'border-sky-200 bg-gradient-to-b from-sky-50/60 via-white to-white';
-
-  const saveBtnClass =
-    jenis === 'Asrama'
-      ? 'bg-indigo-600 hover:bg-indigo-700'
-      : jenis === 'Al-Quran'
-      ? 'bg-emerald-600 hover:bg-emerald-700'
-      : 'bg-sky-600 hover:bg-sky-700';
-
   return (
-    <div className="space-y-6">
-      {/* Division Switcher & Zero-Login Teacher Attribution Notice */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 pb-4">
-        <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200/80 w-full sm:w-auto">
+    <div className={`space-y-5 ${siswaList.length > 0 ? 'pb-20 lg:pb-0' : ''}`}>
+      {/* Division Switcher & Quick Link Bar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[#dde3ec] dark:border-[#24314f] pb-4">
+        <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 rounded-xl bg-[#e9eef6] dark:bg-[#151d33] p-1 border border-[#dde3ec] dark:border-[#273454] w-full sm:w-auto">
           {(
             [
-              {
-                id: 'Asrama',
-                label: 'Asrama',
-                icon: Home,
-                activeCls: 'bg-indigo-600 text-white shadow-sm',
-                iconInactiveCls: 'text-indigo-600',
-              },
-              {
-                id: 'Belajar',
-                label: 'Akademik',
-                icon: BookOpen,
-                activeCls: 'bg-sky-600 text-white shadow-sm',
-                iconInactiveCls: 'text-sky-600',
-              },
-              {
-                id: 'Al-Quran',
-                label: "Al-Qur'an",
-                icon: BookMarked,
-                activeCls: 'bg-emerald-600 text-white shadow-sm',
-                iconInactiveCls: 'text-emerald-600',
-              },
+              { id: 'Asrama', label: 'Asrama', icon: Home },
+              { id: 'Belajar', label: 'Akademik', icon: BookOpen },
+              { id: 'Al-Quran', label: "Al-Qur'an", icon: BookMarked },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -664,57 +646,58 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setJenis(tab.id)}
-                className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg px-2.5 sm:px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap min-w-0 ${
-                  active ? tab.activeCls : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg px-2.5 sm:px-4 py-2 min-h-[40px] text-xs font-semibold transition-colors whitespace-nowrap min-w-0 ${
+                  active
+                    ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d]'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-[#1e2947] hover:text-[#16233f] dark:hover:text-white'
                 }`}
               >
-                <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-white' : tab.iconInactiveCls}`} />
+                <Icon className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{tab.label}</span>
               </button>
             );
           })}
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-slate-600">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-teal-700">
-            <UserCheck className="h-4 w-4" />
-            Input cepat tanpa login · Otomatis masuk ke rekapan akun guru
+        <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300">
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300">
+            <UserCheck className="h-4 w-4 text-[#1f8a5b] dark:text-[#4cc38a]" />
+            Tersimpan otomatis ke rekapan guru
           </span>
           {namaGuru.trim() && (
             <button
               type="button"
               onClick={copyQuickLink}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-white dark:bg-[#151d33] px-3 py-1.5 min-h-[36px] text-xs font-semibold text-[#243b73] dark:text-[#9bb4f5] hover:bg-slate-50 dark:hover:bg-[#1a243e] whitespace-nowrap shrink-0 transition-colors"
             >
-              <Copy className="h-3 w-3" />
-              Salin Link Saya
+              <Copy className="h-3.5 w-3.5" />
+              Salin tautan saya
             </button>
           )}
         </div>
       </div>
 
       {/* Main 2-Column Workspace */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
         {/* Left / Minimized Control Panel */}
         {controlsMinimized ? (
-          <div className={`lg:col-span-12 rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${panelTint}`}>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
-              <span className="font-bold text-slate-900">Kontrol Presensi:</span>
-              <span className="font-semibold">{jenis}</span>
+          <div className="lg:col-span-12 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+              <span className="font-semibold text-[#16233f] dark:text-white">{jenis}</span>
               <span aria-hidden="true">·</span>
-              <span className="font-semibold">{gender}</span>
+              <span className="font-semibold text-[#16233f] dark:text-white">Wilayah {gender}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono-num">{tanggal} ({hari})</span>
               {namaGuru && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-semibold text-slate-900">{namaGuru}</span>
+                  <span className="font-semibold text-[#16233f] dark:text-white">{namaGuru}</span>
                 </>
               )}
               {grupAktif && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-semibold text-teal-800">{grupAktif}</span>
+                  <span className="font-semibold text-[#243b73] dark:text-[#9bb4f5]">{grupAktif}</span>
                 </>
               )}
             </div>
@@ -724,584 +707,571 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
                   type="button"
                   disabled={saving}
                   onClick={handleSave}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white shadow-sm disabled:bg-slate-300 ${saveBtnClass}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-white dark:text-[#0a0f1d] hover:bg-[#1b2e5b] dark:hover:bg-[#b5c7f8] disabled:opacity-50 transition-colors"
                 >
                   <Save className="h-3.5 w-3.5" />
-                  {saving ? 'Menyimpan...' : isEditMode ? 'Perbarui Presensi' : 'Simpan Presensi'}
+                  {saving ? 'Menyimpan...' : isEditMode ? 'Perbarui presensi' : 'Simpan presensi'}
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setControlsMinimized(false)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-white dark:bg-[#1a243e] px-3 py-2 min-h-[40px] text-xs font-semibold text-[#16233f] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#223052] whitespace-nowrap transition-colors"
               >
                 <ChevronDown className="h-3.5 w-3.5" />
-                Tampilkan Kontrol
+                Ubah filter
               </button>
             </div>
           </div>
         ) : (
-        <div className={`lg:col-span-4 xl:col-span-3 rounded-xl border p-5 space-y-4 ${panelTint}`}>
-          <div className="flex items-center justify-between border-b border-slate-200/70 pb-3">
+          <div className="lg:col-span-4 xl:col-span-3 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#e8edf5] dark:border-[#24314f] pb-3">
+              <div>
+                <h2 className="font-display text-sm font-bold text-[#16233f] dark:text-white">Pengaturan Sesi</h2>
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">{hari}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setControlsMinimized(true)}
+                title="Ringkas panel pengaturan"
+                className="inline-flex items-center gap-1 rounded-md border border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#0e1424] px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a243e] transition-colors"
+              >
+                <ChevronUp className="h-3.5 w-3.5" />
+                Ringkas
+              </button>
+            </div>
+
+            {/* Wilayah Putra / Putri */}
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Kontrol Presensi</h2>
-              <span className="text-[11px] font-semibold text-slate-500 font-mono-num">{hari}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setControlsMinimized(true)}
-              title="Minimize panel kontrol"
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
-            >
-              <ChevronUp className="h-3.5 w-3.5" />
-              Minimize
-            </button>
-          </div>
-
-          {/* Wilayah Putra / Putri */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Wilayah Asrama / Kelas</label>
-            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
-              {(['Putri', 'Putra'] as const).map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => setGender(g)}
-                  className={`rounded-lg py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
-                    gender === g
-                      ? g === 'Putri'
-                        ? 'bg-rose-600 text-white shadow-sm'
-                        : 'bg-sky-600 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Wilayah {g}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Tanggal */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Tanggal Presensi</label>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setTanggal((t) => shiftDateStr(t, -1))}
-                aria-label="Hari sebelumnya"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <input
-                type="date"
-                value={tanggal}
-                onChange={(e) => setTanggal(e.target.value)}
-                className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 font-mono-num focus:border-teal-600 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setTanggal((t) => shiftDateStr(t, 1))}
-                aria-label="Hari berikutnya"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* Nama Guru */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{roleLabel}</label>
-            <select
-              value={namaGuru}
-              onChange={(e) => setNamaGuru(e.target.value)}
-              className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-900 focus:border-teal-600 focus:outline-none"
-            >
-              <option value="">
-                {jenis === 'Belajar' && teachers.length === 0
-                  ? `-- Tidak ada guru akademik terjadwal hari ${hari} --`
-                  : jenis === 'Al-Quran' && teachers.length === 0
-                  ? `-- Tidak ada guru Al-Qur'an terjadwal hari ${hari} --`
-                  : `-- Pilih ${roleLabel} --`}
-              </option>
-              {teachers.map((t) => {
-                const hint =
-                  jenis === 'Asrama' && t.kamarBinaan?.length
-                    ? ` (${t.kamarBinaan.join(', ')})`
-                    : jenis === 'Al-Quran' && t.kelompokQuranBinaan?.length
-                    ? ` (${t.kelompokQuranBinaan.join(', ')})`
-                    : jenis === 'Belajar' && t.waliKelasOf
-                    ? ` (Wali Kelas ${t.waliKelasOf})`
-                    : '';
-                return (
-                  <option key={t.id} value={t.nama}>
-                    {t.nama}
-                    {hint}
-                  </option>
-                );
-              })}
-            </select>
-            {namaGuru && (() => {
-              const activeT = teachers.find((t) => t.nama === namaGuru);
-              if (!activeT) return null;
-              const allRoles = Array.from(new Set([activeT.peran, ...(activeT.peranTambahan || [])]));
-              return (
-                <div className="mt-1.5 rounded-lg border border-slate-200/80 bg-white/90 px-2.5 py-1.5 text-[11px] text-slate-600 space-y-0.5">
-                  <div className="font-semibold text-slate-800">
-                    Peran: {allRoles.join(' · ')}
-                  </div>
-                  {activeT.waliKelasOf && (
-                    <div>Wali Kelas: <span className="font-semibold text-sky-800">{activeT.waliKelasOf}</span></div>
-                  )}
-                  {activeT.kamarBinaan && activeT.kamarBinaan.length > 0 && (
-                    <div>Kamar Binaan: <span className="font-semibold text-indigo-800">{activeT.kamarBinaan.join(', ')}</span></div>
-                  )}
-                  {activeT.kelompokQuranBinaan && activeT.kelompokQuranBinaan.length > 0 && (
-                    <div>Kode Kelas Al-Qur&apos;an: <span className="font-semibold text-emerald-800">{activeT.kelompokQuranBinaan.join(', ')}</span></div>
-                  )}
-                </div>
-              );
-            })()}
-          </div>
-
-          {/* Kamar / Kelas / Halaqah */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-semibold text-slate-700">
-                {jenis === 'Asrama'
-                  ? 'Kamar Binaan (Semua / Per Kamar)'
-                  : jenis === 'Al-Quran'
-                  ? "Jadwal & Kode Kelas Al-Qur'an"
-                  : 'Jadwal Kelas & Mapel'}
-              </label>
-              {(() => {
-                const singleOpts = targetOptions.filter((o) => !o.isBatchAll);
-                if (singleOpts.length === 0) return null;
-                const filledCount = singleOpts.filter((o) => o.filledToday).length;
-                return (
-                  <span
-                    className={`text-[11px] font-bold font-mono-num ${
-                      filledCount === singleOpts.length && singleOpts.length > 0
-                        ? 'text-emerald-700'
-                        : filledCount > 0
-                        ? 'text-teal-700'
-                        : 'text-slate-500'
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">Wilayah</label>
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#f4f6f9] dark:bg-[#0e1424] border border-[#dde3ec] dark:border-[#24314f] p-1">
+                {(['Putri', 'Putra'] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setGender(g)}
+                    className={`rounded-md py-2 min-h-[38px] text-xs font-semibold transition-colors whitespace-nowrap ${
+                      gender === g
+                        ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d]'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-[#16233f] dark:hover:text-white'
                     }`}
                   >
-                    Progres: {filledCount}/{singleOpts.length} Selesai
-                  </span>
+                    Wilayah {g}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Tanggal */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">Tanggal</label>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setTanggal((t) => shiftDateStr(t, -1))}
+                  aria-label="Hari sebelumnya"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-[#f8fafc] dark:bg-[#0e1424] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a243e] transition-colors"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <input
+                  type="date"
+                  value={tanggal}
+                  onChange={(e) => setTanggal(e.target.value)}
+                  className="h-10 min-w-0 flex-1 rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-semibold text-[#16233f] dark:text-slate-100 font-mono-num focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setTanggal((t) => shiftDateStr(t, 1))}
+                  aria-label="Hari berikutnya"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-[#f8fafc] dark:bg-[#0e1424] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1a243e] transition-colors"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Nama Guru */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">{roleLabel}</label>
+              <select
+                value={namaGuru}
+                onChange={(e) => setNamaGuru(e.target.value)}
+                className="h-10 w-full rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-slate-100 focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
+              >
+                <option value="">
+                  {jenis === 'Belajar' && teachers.length === 0
+                    ? `-- Tidak ada jadwal akademik hari ${hari} --`
+                    : jenis === 'Al-Quran' && teachers.length === 0
+                    ? `-- Tidak ada jadwal Al-Qur'an hari ${hari} --`
+                    : `-- Pilih ${roleLabel} --`}
+                </option>
+                {teachers.map((t) => {
+                  const hint =
+                    jenis === 'Asrama' && t.kamarBinaan?.length
+                      ? ` (${t.kamarBinaan.join(', ')})`
+                      : jenis === 'Al-Quran' && t.kelompokQuranBinaan?.length
+                      ? ` (${t.kelompokQuranBinaan.join(', ')})`
+                      : jenis === 'Belajar' && t.waliKelasOf
+                      ? ` (Wali Kelas ${t.waliKelasOf})`
+                      : '';
+                  return (
+                    <option key={t.id} value={t.nama}>
+                      {t.nama}
+                      {hint}
+                    </option>
+                  );
+                })}
+              </select>
+              {namaGuru && (() => {
+                const activeT = teachers.find((t) => t.nama === namaGuru);
+                if (!activeT) return null;
+                const allRoles = Array.from(new Set([activeT.peran, ...(activeT.peranTambahan || [])]));
+                return (
+                  <div className="mt-2 rounded-lg border border-[#e8edf5] dark:border-[#24314f] bg-[#f8fafc] dark:bg-[#0e1424] px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
+                    <div className="font-semibold text-[#16233f] dark:text-slate-100">
+                      {allRoles.join(' · ')}
+                    </div>
+                    {activeT.waliKelasOf && (
+                      <div>Wali Kelas: <span className="font-semibold text-[#16233f] dark:text-slate-100">{activeT.waliKelasOf}</span></div>
+                    )}
+                    {activeT.kamarBinaan && activeT.kamarBinaan.length > 0 && (
+                      <div>Kamar: <span className="font-semibold text-[#16233f] dark:text-slate-100">{activeT.kamarBinaan.join(', ')}</span></div>
+                    )}
+                    {activeT.kelompokQuranBinaan && activeT.kelompokQuranBinaan.length > 0 && (
+                      <div>Halaqah: <span className="font-semibold text-[#16233f] dark:text-slate-100">{activeT.kelompokQuranBinaan.join(', ')}</span></div>
+                    )}
+                  </div>
                 );
               })()}
             </div>
-            <select
-              value={selectedTarget}
-              onChange={(e) => setSelectedTarget(e.target.value)}
-              disabled={loadingTargets || targetOptions.length === 0}
-              className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-900 disabled:bg-slate-100 disabled:text-slate-400 focus:border-teal-600 focus:outline-none"
-            >
-              <option value="">
-                {loadingTargets
-                  ? 'Memuat jadwal...'
-                  : !namaGuru
-                  ? '-- Pilih guru dahulu --'
-                  : targetOptions.length === 0
-                  ? jenis === 'Belajar'
-                    ? `Tidak ada jadwal akademik hari ${hari}`
-                    : jenis === 'Al-Quran'
-                    ? `Tidak ada jadwal Al-Qur'an hari ${hari}`
-                    : 'Tidak ada jadwal / kamar'
-                  : '-- Pilih Target --'}
-              </option>
-              {targetOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
 
-            {/* Quick Clickable Progress Chips per Kamar / Jadwal */}
-            {(() => {
-              const singleOpts = targetOptions.filter((o) => !o.isBatchAll);
-              if (singleOpts.length === 0) return null;
-              return (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {singleOpts.map((opt) => {
-                    const isSelected = selectedTarget === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => setSelectedTarget(opt.value)}
-                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors ${
-                          opt.filledToday
-                            ? isSelected
-                              ? 'border-emerald-600 bg-emerald-600 text-white'
-                              : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                            : isSelected
-                            ? 'border-slate-700 bg-slate-800 text-white'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {opt.filledToday && <Check className="h-3 w-3 shrink-0" />}
-                        <span>{opt.grup}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              );
-            })()}
-          </div>
-
-          {/* Materi / Catatan */}
-          {jenis !== 'Al-Quran' && (
+            {/* Kamar / Kelas / Halaqah */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                {jenis === 'Asrama' ? 'Catatan Asrama' : 'Materi Pembelajaran'}
-              </label>
-              <textarea
-                rows={3}
-                value={materi}
-                onChange={(e) => setMateri(e.target.value.toUpperCase())}
-                placeholder={jenis === 'Asrama' ? 'Catatan apel pagi / kebersihan...' : 'Pokok bahasan hari ini...'}
-                className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs font-medium text-slate-900 focus:border-teal-600 focus:outline-none"
-              />
-            </div>
-          )}
+              <div className="flex items-center justify-between mb-1.5 gap-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  {jenis === 'Asrama'
+                    ? 'Kamar binaan'
+                    : jenis === 'Al-Quran'
+                    ? "Kelompok Al-Qur'an"
+                    : 'Kelas & mata pelajaran'}
+                </label>
+                {(() => {
+                  const singleOpts = targetOptions.filter((o) => !o.isBatchAll);
+                  if (singleOpts.length === 0) return null;
+                  const filledCount = singleOpts.filter((o) => o.filledToday).length;
+                  return (
+                    <span
+                      className={`text-[11px] font-semibold font-mono-num ${
+                        filledCount === singleOpts.length && singleOpts.length > 0
+                          ? STATUS_STAMPS.H.text
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {filledCount}/{singleOpts.length} selesai
+                    </span>
+                  );
+                })()}
+              </div>
+              <select
+                value={selectedTarget}
+                onChange={(e) => setSelectedTarget(e.target.value)}
+                disabled={loadingTargets || targetOptions.length === 0}
+                className="h-10 w-full rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-slate-100 disabled:opacity-50 focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
+              >
+                <option value="">
+                  {loadingTargets
+                    ? 'Memuat jadwal...'
+                    : !namaGuru
+                    ? '-- Pilih nama terlebih dahulu --'
+                    : targetOptions.length === 0
+                    ? jenis === 'Belajar'
+                      ? `Tidak ada jadwal hari ${hari}`
+                      : jenis === 'Al-Quran'
+                      ? `Tidak ada jadwal Al-Qur'an hari ${hari}`
+                      : 'Tidak ada kamar terdaftar'
+                    : '-- Pilih target --'}
+                </option>
+                {targetOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
 
-          {/* Save Button */}
-          <button
-            type="button"
-            disabled={saving || siswaList.length === 0}
-            onClick={handleSave}
-            className={`flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:bg-slate-300 transition-colors ${saveBtnClass}`}
-          >
-            <Save className="h-4 w-4" />
-            {saving ? 'Menyimpan Batch...' : isEditMode ? 'Perbarui Presensi' : 'Simpan Presensi'}
-          </button>
-        </div>
+              {/* Quick Clickable Progress Buttons per Kamar / Jadwal */}
+              {(() => {
+                const singleOpts = targetOptions.filter((o) => !o.isBatchAll);
+                if (singleOpts.length === 0) return null;
+                return (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {singleOpts.map((opt) => {
+                      const isSelected = selectedTarget === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setSelectedTarget(opt.value)}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                            opt.filledToday
+                              ? isSelected
+                                ? STATUS_STAMPS.H.activeBtn
+                                : STATUS_STAMPS.H.stamp
+                              : isSelected
+                              ? 'border-[#243b73] bg-[#243b73] text-white dark:border-[#9bb4f5] dark:bg-[#9bb4f5] dark:text-[#0a0f1d]'
+                              : 'border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#0e1424] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1a243e]'
+                          }`}
+                        >
+                          {opt.filledToday && <Check className="h-3 w-3 shrink-0" />}
+                          <span>{opt.grup}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Materi / Catatan */}
+            {jenis !== 'Al-Quran' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
+                  {jenis === 'Asrama' ? 'Catatan asrama' : 'Materi hari ini'}
+                </label>
+                <textarea
+                  rows={3}
+                  value={materi}
+                  onChange={(e) => setMateri(e.target.value.toUpperCase())}
+                  placeholder={jenis === 'Asrama' ? 'Catatan apel pagi atau kebersihan...' : 'Pokok bahasan hari ini...'}
+                  className="w-full rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-white dark:bg-[#0e1424] p-2.5 text-xs text-[#16233f] dark:text-slate-100 focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
+                />
+              </div>
+            )}
+
+            {/* Desktop Save Button */}
+            <button
+              type="button"
+              disabled={saving || siswaList.length === 0}
+              onClick={handleSave}
+              className="flex w-full min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-4 py-2.5 text-sm font-semibold text-white dark:text-[#0a0f1d] hover:bg-[#1b2e5b] dark:hover:bg-[#b5c7f8] disabled:cursor-not-allowed disabled:opacity-45 transition-colors"
+            >
+              <Save className="h-4 w-4" />
+              {saving ? 'Menyimpan...' : isEditMode ? 'Perbarui presensi' : 'Simpan presensi'}
+            </button>
+          </div>
         )}
 
-        {/* Right Student Roster */}
+        {/* Right Student Ledger */}
         <div
           className={`${
             controlsMinimized ? 'lg:col-span-12' : 'lg:col-span-8 xl:col-span-9'
-          } rounded-xl border border-slate-200 bg-white overflow-hidden`}
+          } rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] overflow-hidden`}
         >
-          {/* Header Bar */}
-          <div className="border-b border-slate-200 bg-slate-50/70 px-5 py-4 space-y-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  {selectedTarget
-                    ? `${
-                        jenis === 'Asrama'
-                          ? 'Kamar'
-                          : jenis === 'Al-Quran'
-                          ? 'Kelompok Halaqah (halaqah_id)'
-                          : 'Rombel Reguler (class_id)'
-                      } ${grupAktif}`
-                    : `Daftar Santri · Wilayah ${gender}`}
-                </h3>
-                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                  <span className={`font-semibold ${gender === 'Putri' ? 'text-rose-700' : 'text-sky-700'}`}>
-                    Wilayah {gender}
-                  </span>
+          {/* Ledger Header Bar */}
+          <div className="border-b border-[#dde3ec] dark:border-[#24314f] bg-[#f8fafc] dark:bg-[#11192c] px-4 sm:px-5 py-4 space-y-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-display text-lg font-bold text-[#16233f] dark:text-white leading-tight">
+                    {selectedTarget
+                      ? `${
+                          jenis === 'Asrama'
+                            ? 'Kamar'
+                            : jenis === 'Al-Quran'
+                            ? 'Halaqah'
+                            : 'Kelas'
+                        } ${grupAktif}`
+                      : `Daftar Santri · Wilayah ${gender}`}
+                  </h3>
+                  {isEditMode ? (
+                    <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${STATUS_STAMPS.H.stamp}`}>
+                      <Check className="h-3.5 w-3.5" />
+                      Tersimpan
+                    </span>
+                  ) : siswaList.length > 0 ? (
+                    <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${STATUS_STAMPS.T.stamp}`}>
+                      Belum disimpan
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+                  <span className="font-medium text-[#16233f] dark:text-slate-200">Wilayah {gender}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{selectedTarget ? selectedTarget.split('|')[1] : 'Pilih guru dan jadwal di panel kontrol'}</span>
+                  <span>{selectedTarget ? selectedTarget.split('|')[1] : 'Pilih guru dan kelas pada panel di samping'}</span>
                   {isValidGuruName(namaGuru) && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="font-semibold text-slate-800">Pengampu/Pembina: {namaGuru}</span>
+                      <span className="font-medium text-[#16233f] dark:text-slate-200">{namaGuru}</span>
                     </>
                   )}
-                  {siswaList.length > 0 && (
+                  {syncedCount > 0 && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono-num font-semibold text-slate-800">{siswaList.length} santri</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono-num font-bold text-emerald-700">H:{counts.H}</span>
-                      <span className="font-mono-num font-bold text-amber-700">T:{counts.T}</span>
-                      <span className="font-mono-num font-bold text-sky-700">S:{counts.S}</span>
-                      <span className="font-mono-num font-bold text-violet-700">I:{counts.I}</span>
-                      <span className="font-mono-num font-bold text-rose-700">A:{counts.A}</span>
+                      <span className={`inline-flex items-center gap-1 font-medium ${STATUS_STAMPS.S.text}`}>
+                        <AlertCircle className="h-3.5 w-3.5" />
+                        {syncedCount} sinkron dari asrama
+                      </span>
                     </>
                   )}
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                {isEditMode ? (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800">
+              {siswaList.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleMarkAllHadir}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#1f8a5b]/30 dark:border-[#4cc38a]/35 bg-[#1f8a5b]/10 dark:bg-[#4cc38a]/15 px-3 py-2 min-h-[38px] text-xs font-semibold text-[#166643] dark:text-[#6ee0aa] hover:bg-[#1f8a5b]/15 dark:hover:bg-[#4cc38a]/25 transition-colors"
+                  >
                     <Check className="h-3.5 w-3.5" />
-                    Tersimpan · Terhubung ke Monitoring & Akun Guru
-                  </span>
-                ) : siswaList.length > 0 ? (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 font-semibold text-amber-800">
-                    Belum Disimpan Hari Ini
-                  </span>
-                ) : null}
-                {syncedCount > 0 && (
-                  <span className="inline-flex items-center gap-1 font-semibold text-sky-700">
-                    <AlertCircle className="h-3.5 w-3.5" />
-                    {syncedCount} sinkron otomatis dari Asrama
-                  </span>
-                )}
-              </div>
+                    Semua hadir
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handleSave}
+                    className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3.5 py-2 min-h-[38px] text-xs font-semibold text-white dark:text-[#0a0f1d] hover:bg-[#1b2e5b] dark:hover:bg-[#b5c7f8] disabled:opacity-50 transition-colors"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    {saving ? 'Menyimpan...' : isEditMode ? 'Perbarui' : 'Simpan'}
+                  </button>
+                </div>
+              )}
             </div>
 
-            {/* Dual-Entity Info Banner (class_id vs halaqah_id & Rotasi Paten Al-Qur'an Senin-Kamis) */}
-            {jenis === 'Al-Quran' && (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-[11px] text-emerald-900 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="font-bold">Mode KBM Al-Qur&apos;an (Halaqah Lintas Rombel):</span>{' '}
-                  Daftar siswa dimuat berdasarkan <b>halaqah_id ({grupAktif || 'Kelompok Halaqah'})</b> dan tetap menyimpan referensi <b>class_id (Rombel Reguler)</b> tiap siswa untuk pantauan <b>Wali Kelas</b>.
+            {/* Live Counter Strip & Proportional Status Bar */}
+            {siswaList.length > 0 && (
+              <div className="space-y-2 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-num">
+                    <span className="font-semibold text-[#16233f] dark:text-slate-100">
+                      {siswaList.length} santri
+                    </span>
+                    <span className="text-slate-300 dark:text-slate-600">|</span>
+                    {STATUS_ORDER.map((code) => (
+                      <span key={code} className={`font-semibold ${STATUS_STAMPS[code].text}`}>
+                        {counts[code]} {code}
+                      </span>
+                    ))}
+                  </div>
+                  <span className="hidden sm:inline text-[11px] text-slate-500 dark:text-slate-400">
+                    H Hadir · T Terlambat · S Sakit · I Izin · A Alfa
+                  </span>
                 </div>
-                <div className="font-semibold text-emerald-800 bg-white/90 border border-emerald-200 rounded px-2 py-0.5 shrink-0">
-                  {hari === 'SENIN'
-                    ? 'Rotasi Senin: Kls 10 (Jam 1–2) · Kls 11 (Jam 3–4) · Kls 12 (Jam 5–6)'
-                    : hari === 'SELASA'
-                    ? 'Rotasi Selasa: Kls 11 (Jam 1–2) · Kls 12 (Jam 3–4) · Kls 10 (Jam 5–6)'
-                    : hari === 'RABU'
-                    ? 'Rotasi Rabu: Kls 12 (Jam 1–2) · Kls 10 (Jam 3–4) · Kls 11 (Jam 5–6)'
-                    : hari === 'KAMIS'
-                    ? 'Rotasi Kamis: Kls 10 (Jam 1–2) · Kls 11 (Jam 3–4) · Kls 12 (Jam 5–6)'
-                    : `Hari ${hari}: Jadwal Paten Al-Qur'an aktif Senin s.d. Kamis`}
+
+                <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-[#223052] overflow-hidden flex">
+                  {STATUS_ORDER.map((code) => (
+                    <div
+                      key={code}
+                      style={{ width: `${(counts[code] / siswaList.length) * 100}%` }}
+                      className={`${STATUS_STAMPS[code].bar} transition-all duration-200`}
+                    />
+                  ))}
                 </div>
-              </div>
-            )}
-            {jenis === 'Belajar' && selectedTarget && (
-              <div className="rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-1.5 text-[11px] text-sky-900">
-                <span className="font-bold">Mode KBM Reguler:</span> Daftar siswa dimuat berdasarkan <b>class_id (Rombel Reguler: {grupAktif})</b> sesuai jadwal generator.
               </div>
             )}
 
-            {siswaList.length > 0 && (
-              <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden flex">
-                <div style={{ width: `${(counts.H / siswaList.length) * 100}%` }} className="bg-emerald-500 transition-all" />
-                <div style={{ width: `${(counts.T / siswaList.length) * 100}%` }} className="bg-amber-500 transition-all" />
-                <div style={{ width: `${(counts.S / siswaList.length) * 100}%` }} className="bg-sky-500 transition-all" />
-                <div style={{ width: `${(counts.I / siswaList.length) * 100}%` }} className="bg-violet-500 transition-all" />
-                <div style={{ width: `${(counts.A / siswaList.length) * 100}%` }} className="bg-rose-500 transition-all" />
+            {/* Concise Al-Qur'an Rotation Note */}
+            {jenis === 'Al-Quran' && (
+              <div className="rounded-lg border border-[#1f8a5b]/25 dark:border-[#4cc38a]/25 bg-[#1f8a5b]/5 dark:bg-[#4cc38a]/10 px-3 py-2 text-xs text-[#16233f] dark:text-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Kelompok halaqah lintas kelas · tetap terhubung ke pantauan Wali Kelas.
+                </span>
+                <span className="font-mono-num text-[11px] font-semibold text-[#166643] dark:text-[#6ee0aa]">
+                  {hari === 'SENIN'
+                    ? 'Senin: Kls 10 (JP 1–2) · Kls 11 (JP 3–4) · Kls 12 (JP 5–6)'
+                    : hari === 'SELASA'
+                    ? 'Selasa: Kls 11 (JP 1–2) · Kls 12 (JP 3–4) · Kls 10 (JP 5–6)'
+                    : hari === 'RABU'
+                    ? 'Rabu: Kls 12 (JP 1–2) · Kls 10 (JP 3–4) · Kls 11 (JP 5–6)'
+                    : hari === 'KAMIS'
+                    ? 'Kamis: Kls 10 (JP 1–2) · Kls 11 (JP 3–4) · Kls 12 (JP 5–6)'
+                    : `Hari ${hari}`}
+                </span>
               </div>
             )}
           </div>
 
-          {/* Body */}
-          <div className="p-5">
+          {/* Ledger Rows Body */}
+          <div>
             {loadingSiswa ? (
-              <div className="space-y-2.5">
-                {[1, 2, 3, 4].map((n) => (
-                  <div key={n} className="h-14 animate-pulse rounded-lg bg-slate-100" />
+              <div className="p-5 space-y-2.5">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <div key={n} className="h-14 animate-pulse rounded-lg bg-slate-100 dark:bg-[#1a243e]" />
                 ))}
               </div>
             ) : siswaList.length === 0 ? (
-              <div className="py-14 text-center space-y-3">
-                <p className="text-sm font-medium text-slate-700">Belum ada daftar santri dimuat</p>
-                <p className="mx-auto max-w-md text-xs text-slate-500">
-                  Pilih nama guru/musyrif dan kamar atau jadwal di sebelah kiri. Jika jadwal belum ada atau data santri masih kosong, Anda dapat membuatnya atau mengimpor template.
+              <div className="py-14 px-5 text-center space-y-3">
+                <p className="font-display text-base font-bold text-[#16233f] dark:text-white">
+                  Belum ada daftar santri dipilih
+                </p>
+                <p className="mx-auto max-w-md text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Pilih nama guru atau wali asrama serta kelas atau kamar di panel pengaturan untuk mulai mengisi presensi.
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                   {onOpenJadwal && (
                     <button
                       type="button"
                       onClick={onOpenJadwal}
-                      className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                      className="rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-white dark:bg-[#1a243e] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-[#16233f] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#223052] transition-colors"
                     >
-                      Buat / Ubah Jadwal Sendiri
+                      Buka jadwal mengajar
                     </button>
                   )}
                   {onOpenImport && (
                     <button
                       type="button"
                       onClick={onOpenImport}
-                      className="rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800"
+                      className="rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3.5 py-2 min-h-[40px] text-xs font-semibold text-white dark:text-[#0a0f1d] hover:bg-[#1b2e5b] dark:hover:bg-[#b5c7f8] transition-colors"
                     >
-                      Upload Data SIM (Excel)
+                      Unggah data Excel
                     </button>
                   )}
                 </div>
               </div>
             ) : (
-              <div className={`grid grid-cols-1 gap-3 ${controlsMinimized ? 'md:grid-cols-2 xl:grid-cols-3' : 'md:grid-cols-2'}`}>
+              <div className="divide-y divide-[#e8edf5] dark:divide-[#24314f]">
                 {siswaList.map((s, idx) => {
                   const reasonList =
                     s.status === 'S' ? ALASAN_SAKIT : s.status === 'I' ? ALASAN_IZIN : s.status === 'A' ? ALASAN_ALFA : [];
+                  const isNonHadir = s.status !== 'H';
+                  const metaParts: string[] = [];
+                  if (jenis === 'Al-Quran') {
+                    if (s.kelas && s.kelas !== '-') metaParts.push(`Kelas ${s.classId || s.kelas}`);
+                    if (s.kamar && s.kamar !== '-') metaParts.push(`Kamar ${s.kamar}`);
+                  } else if (jenis === 'Belajar') {
+                    if (s.kamar && s.kamar !== '-') metaParts.push(`Kamar ${s.kamar}`);
+                    if (s.kelompokQuran && s.kelompokQuran !== '-') metaParts.push(`Halaqah ${s.halaqahId || s.kelompokQuran}`);
+                  } else {
+                    if (s.kelas && s.kelas !== '-') metaParts.push(`Kelas ${s.kelas}`);
+                    if (s.kelasAsli && s.kelasAsli !== grupAktif) metaParts.push(s.kelasAsli);
+                  }
+                  if (s.syncedFromAsrama) metaParts.push('Sinkron asrama');
+
                   return (
                     <div
                       key={s.nama}
-                      className={`rounded-lg border p-3.5 transition-colors ${
-                        s.status !== 'H' ? 'border-amber-200 bg-amber-50/30' : 'border-slate-200 bg-white'
+                      className={`px-4 sm:px-5 py-3 transition-colors ${
+                        isNonHadir
+                          ? 'bg-[#fbf9f3] dark:bg-[#1a243e]/80'
+                          : 'bg-white dark:bg-[#151d33] hover:bg-[#f8fafc] dark:hover:bg-[#18223a]'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono-num text-xs font-semibold text-slate-400">
-                              {String(idx + 1).padStart(2, '0')}
-                            </span>
-                            <span className="truncate text-sm font-semibold text-slate-900">{s.nama}</span>
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500">
-                            {jenis === 'Al-Quran' ? (
-                              <>
-                                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                                  Halaqah: {s.halaqahId || s.kelompokQuran || s.kelasAsli}
-                                </span>
-                                {s.kelas && s.kelas !== '-' && (
-                                  <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
-                                    Rombel (class_id): {s.classId || s.kelas}
-                                  </span>
-                                )}
-                              </>
-                            ) : jenis === 'Belajar' ? (
-                              <>
-                                <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
-                                  Rombel: {s.classId || s.kelas || s.kelasAsli}
-                                </span>
-                                {s.kelompokQuran && s.kelompokQuran !== '-' && (
-                                  <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
-                                    Halaqah: {s.halaqahId || s.kelompokQuran}
-                                  </span>
-                                )}
-                              </>
-                            ) : (
-                              <span className="font-semibold text-slate-700">{s.kelasAsli}</span>
-                            )}
-                            {jenis === 'Asrama' && s.kelas && s.kelas !== '-' && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span>Kls: {s.kelas}</span>
-                              </>
-                            )}
-                            {jenis !== 'Asrama' && s.kamar && s.kamar !== '-' && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span>Kmr: {s.kamar}</span>
-                              </>
-                            )}
-                            {jenis === 'Al-Quran' && s.pengampuQuran && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="text-emerald-700 font-medium">Pengampu: {s.pengampuQuran}</span>
-                              </>
-                            )}
-                            {s.waliKelas && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="font-medium text-slate-700">WK: {s.waliKelas}</span>
-                              </>
-                            )}
-                            {s.guruWali && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="text-violet-700 font-medium">GW: {s.guruWali}</span>
-                              </>
-                            )}
-                            {s.syncedFromAsrama && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="font-medium text-sky-700">Sinkron Asrama</span>
-                              </>
+                      {/* Main Horizontal Ledger Row: Index + Name/Meta | 5 Tactile H T S I A Stamps */}
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-baseline gap-3 min-w-0">
+                          <span className="font-mono-num text-xs font-semibold text-slate-400 dark:text-slate-500 w-6 shrink-0">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-[#16233f] dark:text-slate-100 truncate">
+                              {s.nama}
+                            </div>
+                            {metaParts.length > 0 && (
+                              <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                {metaParts.join(' · ')}
+                              </div>
                             )}
                           </div>
                         </div>
 
-                        {/* Status Segmented Controls */}
-                        <div className="inline-flex shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-                          {(
-                            [
-                              { code: 'H', activeClass: 'bg-emerald-600 text-white' },
-                              { code: 'T', activeClass: 'bg-slate-600 text-white' },
-                              { code: 'S', activeClass: 'bg-amber-600 text-white' },
-                              { code: 'I', activeClass: 'bg-sky-600 text-white' },
-                              { code: 'A', activeClass: 'bg-rose-600 text-white' },
-                            ] as const
-                          ).map((st) => {
-                            const selected = s.status === st.code;
+                        {/* 5 Tactile H · T · S · I · A Stamp Buttons (>= 44px height) */}
+                        <div
+                          className="grid grid-cols-5 sm:inline-flex items-center gap-1.5 shrink-0 pl-9 sm:pl-0"
+                          role="group"
+                          aria-label={`Status kehadiran ${s.nama}`}
+                        >
+                          {STATUS_ORDER.map((code) => {
+                            const stamp = STATUS_STAMPS[code];
+                            const selected = s.status === code;
                             return (
                               <button
-                                key={st.code}
+                                key={code}
                                 type="button"
-                                onClick={() => handleStatusChange(idx, st.code)}
-                                className={`h-8 w-8 rounded-md text-xs font-bold transition-colors ${
-                                  selected ? st.activeClass : 'text-slate-500 hover:bg-slate-200/70'
+                                title={stamp.label}
+                                aria-pressed={selected}
+                                onClick={() => handleStatusChange(idx, code)}
+                                className={`min-h-[44px] sm:min-h-[40px] sm:min-w-[40px] rounded-lg border font-mono-num text-xs font-bold transition-colors ${
+                                  selected ? stamp.activeBtn : stamp.idleBtn
                                 }`}
                               >
-                                {st.code}
+                                {code}
                               </button>
                             );
                           })}
                         </div>
                       </div>
 
-                      {/* Keterangan & Quick Reason Dropdown */}
-                      <div className="mt-2.5">
-                        <input
-                          type="text"
-                          value={s.keterangan}
-                          onFocus={() => {
-                            if (s.status === 'S' || s.status === 'I' || s.status === 'A') setOpenReasonIdx(idx);
-                          }}
-                          onChange={(e) => handleFieldChange(idx, 'keterangan', e.target.value)}
-                          placeholder={
-                            s.status === 'H' || s.status === 'T'
-                              ? 'Catatan opsional...'
-                              : 'Pilih alasan cepat atau ketik keterangan...'
-                          }
-                          className="h-8 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-800 focus:border-teal-600 focus:outline-none"
-                        />
+                      {/* Note / Quick Reason Input (prominent on non-H, subtle inline for H if desired) */}
+                      {(isNonHadir || s.keterangan || openReasonIdx === idx) && (
+                        <div className="mt-2.5 pl-9">
+                          <input
+                            type="text"
+                            value={s.keterangan}
+                            onFocus={() => {
+                              if (s.status === 'S' || s.status === 'I' || s.status === 'A') setOpenReasonIdx(idx);
+                            }}
+                            onChange={(e) => handleFieldChange(idx, 'keterangan', e.target.value)}
+                            placeholder={
+                              s.status === 'T'
+                                ? 'Catatan keterlambatan (opsional)...'
+                                : 'Pilih alasan atau ketik keterangan...'
+                            }
+                            className="h-9 w-full rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-white dark:bg-[#0e1424] px-3 text-xs text-[#16233f] dark:text-slate-100 focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
+                          />
 
-                        {openReasonIdx === idx && reasonList.length > 0 && (
-                          <div className="mt-1.5 max-h-40 overflow-y-auto rounded-md border border-slate-200 bg-white p-1 shadow-sm">
-                            {reasonList.map((reason) => (
+                          {openReasonIdx === idx && reasonList.length > 0 && (
+                            <div className="mt-1.5 max-h-44 overflow-y-auto rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-white dark:bg-[#0e1424] p-1 shadow-sm">
+                              {reasonList.map((reason) => (
+                                <button
+                                  key={reason}
+                                  type="button"
+                                  onClick={() => {
+                                    handleFieldChange(idx, 'keterangan', reason);
+                                    setOpenReasonIdx(null);
+                                  }}
+                                  className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-xs text-[#16233f] dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1a243e]"
+                                >
+                                  <span>{reason}</span>
+                                  {s.keterangan === reason && <Check className="h-3.5 w-3.5 text-[#1f8a5b] dark:text-[#4cc38a]" />}
+                                </button>
+                              ))}
                               <button
-                                key={reason}
                                 type="button"
-                                onClick={() => {
-                                  handleFieldChange(idx, 'keterangan', reason);
-                                  setOpenReasonIdx(null);
-                                }}
-                                className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-100"
+                                onClick={() => setOpenReasonIdx(null)}
+                                className="mt-1 w-full rounded-md bg-slate-100 dark:bg-[#1a243e] py-1.5 text-center text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#223052]"
                               >
-                                <span>{reason}</span>
-                                {s.keterangan === reason && <Check className="h-3.5 w-3.5 text-teal-700" />}
+                                Tutup pilihan
                               </button>
-                            ))}
-                            <button
-                              type="button"
-                              onClick={() => setOpenReasonIdx(null)}
-                              className="mt-1 w-full rounded bg-slate-100 py-1 text-center text-xs font-medium text-slate-600 hover:bg-slate-200"
-                            >
-                              Tutup Pilihan
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {/* Al-Qur'an Extra Inputs */}
                       {jenis === 'Al-Quran' && (
-                        <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+                        <div className="mt-2.5 pl-9 grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <input
                             type="text"
                             value={s.tilawah || ''}
                             onChange={(e) => handleFieldChange(idx, 'tilawah', e.target.value)}
                             placeholder="Tilawah"
-                            className="h-8 rounded-md border border-slate-200 bg-slate-50 px-2 text-xs text-slate-800 focus:border-teal-600 focus:bg-white focus:outline-none"
+                            className="h-9 rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-[#f8fafc] dark:bg-[#0e1424] px-2.5 text-xs text-[#16233f] dark:text-slate-100 focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:bg-white dark:focus:bg-[#151d33] focus:outline-none"
                           />
                           <input
                             type="text"
                             value={s.murajaah || ''}
                             onChange={(e) => handleFieldChange(idx, 'murajaah', e.target.value)}
                             placeholder="Murajaah"
-                            className="h-8 rounded-md border border-slate-200 bg-slate-50 px-2 text-xs text-slate-800 focus:border-teal-600 focus:bg-white focus:outline-none"
+                            className="h-9 rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-[#f8fafc] dark:bg-[#0e1424] px-2.5 text-xs text-[#16233f] dark:text-slate-100 focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:bg-white dark:focus:bg-[#151d33] focus:outline-none"
                           />
                           <input
                             type="text"
                             value={s.setoran || ''}
                             onChange={(e) => handleFieldChange(idx, 'setoran', e.target.value)}
                             placeholder="Setoran"
-                            className="h-8 rounded-md border border-slate-200 bg-slate-50 px-2 text-xs text-slate-800 focus:border-teal-600 focus:bg-white focus:outline-none"
+                            className="h-9 rounded-lg border border-[#d4dce8] dark:border-[#2b395c] bg-[#f8fafc] dark:bg-[#0e1424] px-2.5 text-xs text-[#16233f] dark:text-slate-100 focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:bg-white dark:focus:bg-[#151d33] focus:outline-none"
                           />
                         </div>
                       )}
@@ -1313,6 +1283,35 @@ export const PresensiModule: React.FC<PresensiModuleProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Sticky Bottom Save Bar on Mobile (sits flush above the h-16 mobile tab bar) */}
+      {siswaList.length > 0 && (
+        <div className="fixed bottom-16 inset-x-0 z-20 lg:hidden border-t border-[#dde3ec] dark:border-[#273454] bg-white/95 dark:bg-[#151d33]/95 backdrop-blur-sm px-4 py-2.5 shadow-lg">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                {grupAktif || `Wilayah ${gender}`} · {siswaList.length} santri
+              </div>
+              <div className="flex items-center gap-2 font-mono-num text-xs font-bold">
+                {STATUS_ORDER.map((code) => (
+                  <span key={code} className={STATUS_STAMPS[code].text}>
+                    {counts[code]}{code}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSave}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-4 min-h-[44px] text-xs font-semibold text-white dark:text-[#0a0f1d] hover:bg-[#1b2e5b] dark:hover:bg-[#b5c7f8] disabled:opacity-50 shrink-0 transition-colors"
+            >
+              <Save className="h-4 w-4" />
+              {saving ? 'Menyimpan...' : isEditMode ? 'Perbarui' : 'Simpan presensi'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
