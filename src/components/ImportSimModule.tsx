@@ -1694,49 +1694,49 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
       label: 'Total Santri',
       val: counts?.students ?? 0,
       icon: Users,
-      card: 'border-teal-200 bg-gradient-to-br from-teal-50/80 to-white',
-      iconBox: 'bg-teal-600 text-white',
-      valColor: 'text-teal-900',
+      card: 'border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e]',
+      iconBox: 'bg-[#eef2fa] dark:bg-[#1d2b4d] text-[#243b73] dark:text-[#9bb4f5]',
+      valColor: 'text-[#16233f] dark:text-[#e8edf6]',
     },
     {
       label: 'Akun Guru / Wali / Musyrif',
       val: counts?.teachers ?? 0,
       icon: UserCheck,
-      card: 'border-violet-200 bg-gradient-to-br from-violet-50/80 to-white',
-      iconBox: 'bg-violet-600 text-white',
-      valColor: 'text-violet-900',
+      card: 'border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e]',
+      iconBox: 'bg-[#eef2fa] dark:bg-[#1d2b4d] text-[#243b73] dark:text-[#9bb4f5]',
+      valColor: 'text-[#16233f] dark:text-[#e8edf6]',
     },
     {
       label: 'Kamar Asrama',
       val: counts?.rooms ?? 0,
       icon: Home,
-      card: 'border-indigo-200 bg-gradient-to-br from-indigo-50/80 to-white',
-      iconBox: 'bg-indigo-600 text-white',
-      valColor: 'text-indigo-900',
+      card: 'border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e]',
+      iconBox: 'bg-[#eef2fa] dark:bg-[#1d2b4d] text-[#243b73] dark:text-[#9bb4f5]',
+      valColor: 'text-[#16233f] dark:text-[#e8edf6]',
     },
     {
       label: "Jadwal KBM & Qur'an",
       val: counts?.schedules ?? 0,
       icon: CalendarClock,
-      card: 'border-sky-200 bg-gradient-to-br from-sky-50/80 to-white',
-      iconBox: 'bg-sky-600 text-white',
-      valColor: 'text-sky-900',
+      card: 'border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e]',
+      iconBox: 'bg-[#eef2fa] dark:bg-[#1d2b4d] text-[#243b73] dark:text-[#9bb4f5]',
+      valColor: 'text-[#16233f] dark:text-[#e8edf6]',
     },
     {
       label: 'Log Presensi',
       val: counts?.attendanceLogs ?? 0,
       icon: BookOpen,
-      card: 'border-emerald-200 bg-gradient-to-br from-emerald-50/80 to-white',
-      iconBox: 'bg-emerald-600 text-white',
-      valColor: 'text-emerald-900',
+      card: 'border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e]',
+      iconBox: 'bg-[#f2fbf7] dark:bg-[#10291e] text-[#176944] dark:text-[#6ee7b7]',
+      valColor: 'text-[#176944] dark:text-[#6ee7b7]',
     },
     {
       label: 'Catatan Pembinaan',
       val: counts?.pembinaanRecords ?? 0,
       icon: ShieldCheck,
-      card: 'border-amber-200 bg-gradient-to-br from-amber-50/80 to-white',
-      iconBox: 'bg-amber-600 text-white',
-      valColor: 'text-amber-900',
+      card: 'border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e]',
+      iconBox: 'bg-[#fef9ec] dark:bg-[#2c220f] text-[#92600a] dark:text-[#fcd34d]',
+      valColor: 'text-[#16233f] dark:text-[#e8edf6]',
     },
   ];
 
@@ -1744,18 +1744,18 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Super Admin Hero Banner */}
-      <div className="rounded-xl bg-gradient-to-r from-teal-600 via-emerald-600 to-sky-600 px-5 py-4 text-white shadow-sm flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Super Admin Executive Banner */}
+      <div className="rounded-xl bg-[#16233f] dark:bg-[#0a0f1d] border border-[#243b73]/40 dark:border-[#273454] px-5 py-4 text-white flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20 border border-white/30 text-white shrink-0 shadow-2xs">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#243b73] border border-[#f0c24b]/35 text-[#f0c24b] shrink-0">
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-sm font-bold tracking-tight">
-              Admin Super Aktif · <span className="font-mono-num text-amber-200">{currentUser?.username}</span>
+            <div className="text-sm font-bold tracking-tight text-white">
+              Admin Super Aktif · <span className="font-mono-num text-[#f0c24b]">{currentUser?.username}</span>
             </div>
-            <p className="text-xs text-teal-50 mt-0.5">
-              Satu template Excel Database (`.xlsx`) terpadu untuk mengupload seluruh data sekolah dalam satu kali proses.
+            <p className="text-xs text-[#c7d3ea] mt-0.5">
+              Satu template Excel Database (`.xlsx`) terpadu untuk mengelola seluruh data sekolah dalam satu proses.
             </p>
           </div>
         </div>
@@ -1769,7 +1769,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
               });
               notify(`Kartu Akses Login PDF (${staffDirectory.length} pegawai) berhasil diunduh.`, 'success');
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-300 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-amber-200 whitespace-nowrap shrink-0 shadow-xs"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#f0c24b] px-3.5 text-xs font-bold text-[#16233f] hover:bg-[#f5cf6b] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <KeyRound className="h-3.5 w-3.5" />
             Unduh Kartu Akses Login (PDF)
@@ -1780,7 +1780,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
               downloadPegawaiTokenTablePdf(staffDirectory, 'Semua Wilayah');
               notify('Daftar Token & PIN Pegawai (PDF Tabel) berhasil diunduh.', 'success');
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/30 bg-white/15 px-3 py-2 text-xs font-semibold text-white hover:bg-white/25 whitespace-nowrap shrink-0"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FileText className="h-3.5 w-3.5" />
             Daftar Token Pegawai (PDF)
@@ -1788,21 +1788,21 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
           <button
             type="button"
             onClick={loadWorkbookSpec}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/30 bg-white/15 px-3 py-2 text-xs font-semibold text-white hover:bg-white/25 whitespace-nowrap shrink-0"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loadingSpec ? 'animate-spin' : ''}`} />
-            Segarkan Data Template
+            Segarkan Template
           </button>
         </div>
       </div>
 
       {/* Live System Inventory (Collapsible) */}
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs font-semibold text-slate-700">
+          <div className="text-xs font-semibold text-[#16233f] dark:text-[#e8edf6]">
             Ringkasan Inventaris Data SIM
             {inventoryMinimized && (
-              <span className="ml-2 font-normal text-slate-500 font-mono-num">
+              <span className="ml-2 font-normal text-[#64748b] dark:text-[#98a6c4] font-mono-num">
                 ({counts?.students ?? 0} santri · {counts?.teachers ?? 0} akun · {counts?.rooms ?? 0} kamar ·{' '}
                 {counts?.schedules ?? 0} jadwal · {counts?.attendanceLogs ?? 0} presensi)
               </span>
@@ -1813,10 +1813,10 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
               <button
                 type="button"
                 onClick={handleResetEmpty}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1 text-[11px] font-bold text-rose-800 hover:bg-rose-100"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#f5c2c7] dark:border-[#6e242c] bg-[#fef4f5] dark:bg-[#2b1419] px-3 text-[11px] font-semibold text-[#b42332] dark:text-[#fda4af] hover:bg-[#fde8ea] dark:hover:bg-[#3a1a21] transition-colors cursor-pointer whitespace-nowrap"
                 title="Hapus seluruh data siswa bawaan/lama agar sistem kosong (0 siswa) dan murni berasal dari Upload Template"
               >
-                <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                <Trash2 className="h-3.5 w-3.5" />
                 <span>Hapus Data Siswa (Reset 0)</span>
               </button>
             )}
@@ -1828,46 +1828,46 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
                   managementPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }, 60);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-indigo-700 shadow-xs"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3 text-[11px] font-semibold text-white dark:text-[#0d1526] hover:bg-[#1b2e5a] dark:hover:bg-[#b5c9f8] transition-colors cursor-pointer whitespace-nowrap"
               title="Buka UI Dasbor Peran di Admin Super untuk melihat, mengedit, dan menghapus semua peran guru"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              <span>Dasbor Peran &amp; Hak Akses Guru ({staffDirectory.length})</span>
+              <span className="font-mono-num">Dasbor Peran &amp; Akses ({staffDirectory.length})</span>
             </button>
             <button
               type="button"
               disabled={syncingRolesTemplate}
               onClick={handleSyncRolesWithTemplate}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#bde5d3] dark:border-[#215940] bg-[#f2fbf7] dark:bg-[#10291e] px-3 text-[11px] font-semibold text-[#176944] dark:text-[#6ee7b7] hover:bg-[#e5f6ee] dark:hover:bg-[#143728] disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
               title="Sesuaikan seluruh peran guru dengan yang ada di template & jadwal (hapus peran berlebih)"
             >
-              <RefreshCw className={`h-3.5 w-3.5 text-emerald-700 ${syncingRolesTemplate ? 'animate-spin' : ''}`} />
-              <span>{syncingRolesTemplate ? 'Menyinkronkan...' : 'Sesuaikan Peran dgn Template'}</span>
+              <RefreshCw className={`h-3.5 w-3.5 ${syncingRolesTemplate ? 'animate-spin' : ''}`} />
+              <span>{syncingRolesTemplate ? 'Menyinkronkan...' : 'Sesuaikan Peran Template'}</span>
             </button>
             <button
               type="button"
               disabled={tidyingData}
               onClick={handleTidyPutraPutri}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#f5dca0] dark:border-[#6e5114] bg-[#fef9ec] dark:bg-[#2c220f] px-3 text-[11px] font-semibold text-[#92600a] dark:text-[#fcd34d] hover:bg-[#fdf2d5] dark:hover:bg-[#3a2d14] disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
               title="Rapikan ejaan/spasi, pisahkan Putra & Putri secara akurat, hapus duplikat, dan sinkronkan relasi Wali/Musyrif/Kamar"
             >
-              <Sparkles className={`h-3.5 w-3.5 text-amber-600 ${tidyingData ? 'animate-spin' : ''}`} />
-              <span>{tidyingData ? 'Merapikan...' : 'Rapikan & Pisahkan Data Putra/Putri'}</span>
+              <RefreshCw className={`h-3.5 w-3.5 ${tidyingData ? 'animate-spin' : ''}`} />
+              <span>{tidyingData ? 'Merapikan...' : 'Rapikan Data Putra/Putri'}</span>
             </button>
             <button
               type="button"
               onClick={() => setInventoryMinimized((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#131b2e] px-2.5 text-[11px] font-semibold text-[#4a5a75] dark:text-[#c7d3ea] hover:bg-[#f1f4f9] dark:hover:bg-[#19233d] transition-colors cursor-pointer whitespace-nowrap"
             >
               {inventoryMinimized ? (
                 <>
                   <ChevronDown className="h-3.5 w-3.5" />
-                  Tampilkan Ringkasan
+                  Tampilkan
                 </>
               ) : (
                 <>
                   <ChevronUp className="h-3.5 w-3.5" />
-                  Minimize
+                  Ringkas
                 </>
               )}
             </button>
@@ -1892,28 +1892,28 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
                     key={box.label}
                     type="button"
                     onClick={() => handleOpenWilayahExplorer('Semua', targetCategory)}
-                    className={`rounded-xl border p-4 text-left transition-all hover:shadow-md hover:-translate-y-0.5 cursor-pointer ${box.card}`}
+                    className={`rounded-xl border p-4 text-left transition-colors hover:border-[#243b73] dark:hover:border-[#9bb4f5] cursor-pointer ${box.card}`}
                     title={`Klik untuk melihat rincian ${box.label}`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-slate-600 truncate">{box.label}</span>
+                      <span className="text-[11px] font-semibold text-[#64748b] dark:text-[#98a6c4] truncate">{box.label}</span>
                       <span className={`flex h-7 w-7 items-center justify-center rounded-lg shrink-0 ${box.iconBox}`}>
                         <Icon className="h-3.5 w-3.5" />
                       </span>
                     </div>
                     <div className={`mt-2 font-mono-num text-2xl font-bold ${box.valColor}`}>{box.val}</div>
                     {box.label === 'Total Santri' && counts?.byWilayah && (
-                      <div className="mt-1 font-mono-num text-[10px] font-medium text-slate-600">
+                      <div className="mt-1 font-mono-num text-[10px] font-medium text-[#64748b] dark:text-[#98a6c4]">
                         Putra: {counts.byWilayah.Putra.students} · Putri: {counts.byWilayah.Putri.students}
                       </div>
                     )}
                     {box.label === 'Kamar Asrama' && counts?.byWilayah && (
-                      <div className="mt-1 font-mono-num text-[10px] font-medium text-slate-600">
+                      <div className="mt-1 font-mono-num text-[10px] font-medium text-[#64748b] dark:text-[#98a6c4]">
                         Putra: {counts.byWilayah.Putra.rooms} · Putri: {counts.byWilayah.Putri.rooms}
                       </div>
                     )}
                     {box.label === "Jadwal KBM & Qur'an" && counts?.byWilayah && (
-                      <div className="mt-1 font-mono-num text-[10px] font-medium text-slate-600">
+                      <div className="mt-1 font-mono-num text-[10px] font-medium text-[#64748b] dark:text-[#98a6c4]">
                         Putra: {counts.byWilayah.Putra.schedules} · Putri: {counts.byWilayah.Putri.schedules}
                       </div>
                     )}
@@ -1927,50 +1927,50 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div
                   onClick={() => handleOpenWilayahExplorer('Putra', 'santri')}
-                  className={`rounded-xl border p-4 flex items-center justify-between gap-3 cursor-pointer transition-all hover:shadow-md ${
+                  className={`rounded-xl border p-4 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
                     wilayahExplorerOpen && explorerWilayah === 'Putra'
-                      ? 'border-2 border-sky-500 bg-sky-50/90 shadow-sm'
-                      : 'border-sky-200 bg-gradient-to-br from-sky-50/80 to-white'
+                      ? 'border-2 border-[#2b6cb0] dark:border-[#9bb4f5] bg-[#f4f8fd] dark:bg-[#142038]'
+                      : 'border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e] hover:border-[#2b6cb0]/60 dark:hover:border-[#9bb4f5]/60'
                   }`}
                 >
                   <div>
-                    <div className="text-xs font-bold text-sky-900 uppercase tracking-wide flex items-center gap-1.5">
+                    <div className="text-xs font-bold text-[#1d4d82] dark:text-[#93c5fd] uppercase tracking-wide flex items-center gap-2">
                       <span>Wilayah Putra (Banin)</span>
                       {wilayahExplorerOpen && explorerWilayah === 'Putra' && (
-                        <span className="rounded bg-sky-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                          Sedang Dibuka
+                        <span className="rounded bg-[#2b6cb0] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                          Terbuka
                         </span>
                       )}
                     </div>
                     <div
-                      className="mt-1.5 flex flex-wrap gap-2 text-[11px] font-mono-num"
+                      className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-mono-num"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
                         type="button"
                         onClick={() => handleOpenWilayahExplorer('Putra', 'santri')}
-                        className="rounded-md bg-white border border-sky-200 px-2 py-0.5 font-bold text-sky-800 hover:bg-sky-100 transition-colors cursor-pointer"
+                        className="rounded-md bg-[#f8fafc] dark:bg-[#0f1629] border border-[#dde3ec] dark:border-[#273454] px-2 py-0.5 font-semibold text-[#16233f] dark:text-[#e8edf6] hover:border-[#2b6cb0] transition-colors cursor-pointer"
                       >
                         Santri: {counts.byWilayah.Putra.students}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleOpenWilayahExplorer('Putra', 'kamar')}
-                        className="rounded-md bg-white border border-sky-200 px-2 py-0.5 font-semibold text-sky-700 hover:bg-sky-100 transition-colors cursor-pointer"
+                        className="rounded-md bg-[#f8fafc] dark:bg-[#0f1629] border border-[#dde3ec] dark:border-[#273454] px-2 py-0.5 font-medium text-[#4a5a75] dark:text-[#c7d3ea] hover:border-[#2b6cb0] transition-colors cursor-pointer"
                       >
                         Kamar: {counts.byWilayah.Putra.rooms}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleOpenWilayahExplorer('Putra', 'jadwal')}
-                        className="rounded-md bg-white border border-sky-200 px-2 py-0.5 font-semibold text-sky-700 hover:bg-sky-100 transition-colors cursor-pointer"
+                        className="rounded-md bg-[#f8fafc] dark:bg-[#0f1629] border border-[#dde3ec] dark:border-[#273454] px-2 py-0.5 font-medium text-[#4a5a75] dark:text-[#c7d3ea] hover:border-[#2b6cb0] transition-colors cursor-pointer"
                       >
                         Jadwal: {counts.byWilayah.Putra.schedules}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleOpenWilayahExplorer('Putra', 'pegawai')}
-                        className="rounded-md bg-white border border-sky-200 px-2 py-0.5 font-semibold text-sky-700 hover:bg-sky-100 transition-colors cursor-pointer"
+                        className="rounded-md bg-[#f8fafc] dark:bg-[#0f1629] border border-[#dde3ec] dark:border-[#273454] px-2 py-0.5 font-medium text-[#4a5a75] dark:text-[#c7d3ea] hover:border-[#2b6cb0] transition-colors cursor-pointer"
                       >
                         Pembinaan: {counts.byWilayah.Putra.pembinaanRecords}
                       </button>
@@ -1986,10 +1986,10 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
                         handleOpenWilayahExplorer('Putra', 'santri');
                       }
                     }}
-                    className={`rounded-lg border px-3 py-1.5 text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    className={`rounded-lg border px-3 py-1.5 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       wilayahExplorerOpen && explorerWilayah === 'Putra'
-                        ? 'border-sky-700 bg-sky-600 text-white hover:bg-sky-700'
-                        : 'border-sky-300 bg-white text-sky-800 hover:bg-sky-100'
+                        ? 'border-[#243b73] bg-[#243b73] dark:bg-[#9bb4f5] text-white dark:text-[#0d1526]'
+                        : 'border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0f1629] text-[#243b73] dark:text-[#9bb4f5] hover:bg-[#eef2fa] dark:hover:bg-[#19233d]'
                     }`}
                   >
                     {wilayahExplorerOpen && explorerWilayah === 'Putra'
@@ -2000,50 +2000,50 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
 
                 <div
                   onClick={() => handleOpenWilayahExplorer('Putri', 'santri')}
-                  className={`rounded-xl border p-4 flex items-center justify-between gap-3 cursor-pointer transition-all hover:shadow-md ${
+                  className={`rounded-xl border p-4 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
                     wilayahExplorerOpen && explorerWilayah === 'Putri'
-                      ? 'border-2 border-rose-500 bg-rose-50/90 shadow-sm'
-                      : 'border-rose-200 bg-gradient-to-br from-rose-50/80 to-white'
+                      ? 'border-2 border-[#6b46c1] dark:border-[#c4b5fd] bg-[#f8f5fe] dark:bg-[#1d1730]'
+                      : 'border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e] hover:border-[#6b46c1]/60 dark:hover:border-[#c4b5fd]/60'
                   }`}
                 >
                   <div>
-                    <div className="text-xs font-bold text-rose-900 uppercase tracking-wide flex items-center gap-1.5">
+                    <div className="text-xs font-bold text-[#553c9a] dark:text-[#c4b5fd] uppercase tracking-wide flex items-center gap-2">
                       <span>Wilayah Putri (Banat)</span>
                       {wilayahExplorerOpen && explorerWilayah === 'Putri' && (
-                        <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                          Sedang Dibuka
+                        <span className="rounded bg-[#6b46c1] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                          Terbuka
                         </span>
                       )}
                     </div>
                     <div
-                      className="mt-1.5 flex flex-wrap gap-2 text-[11px] font-mono-num"
+                      className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-mono-num"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
                         type="button"
                         onClick={() => handleOpenWilayahExplorer('Putri', 'santri')}
-                        className="rounded-md bg-white border border-rose-200 px-2 py-0.5 font-bold text-rose-800 hover:bg-rose-100 transition-colors cursor-pointer"
+                        className="rounded-md bg-[#f8fafc] dark:bg-[#0f1629] border border-[#dde3ec] dark:border-[#273454] px-2 py-0.5 font-semibold text-[#16233f] dark:text-[#e8edf6] hover:border-[#6b46c1] transition-colors cursor-pointer"
                       >
                         Santri: {counts.byWilayah.Putri.students}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleOpenWilayahExplorer('Putri', 'kamar')}
-                        className="rounded-md bg-white border border-rose-200 px-2 py-0.5 font-semibold text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
+                        className="rounded-md bg-[#f8fafc] dark:bg-[#0f1629] border border-[#dde3ec] dark:border-[#273454] px-2 py-0.5 font-medium text-[#4a5a75] dark:text-[#c7d3ea] hover:border-[#6b46c1] transition-colors cursor-pointer"
                       >
                         Kamar: {counts.byWilayah.Putri.rooms}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleOpenWilayahExplorer('Putri', 'jadwal')}
-                        className="rounded-md bg-white border border-rose-200 px-2 py-0.5 font-semibold text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
+                        className="rounded-md bg-[#f8fafc] dark:bg-[#0f1629] border border-[#dde3ec] dark:border-[#273454] px-2 py-0.5 font-medium text-[#4a5a75] dark:text-[#c7d3ea] hover:border-[#6b46c1] transition-colors cursor-pointer"
                       >
                         Jadwal: {counts.byWilayah.Putri.schedules}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleOpenWilayahExplorer('Putri', 'pegawai')}
-                        className="rounded-md bg-white border border-rose-200 px-2 py-0.5 font-semibold text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
+                        className="rounded-md bg-[#f8fafc] dark:bg-[#0f1629] border border-[#dde3ec] dark:border-[#273454] px-2 py-0.5 font-medium text-[#4a5a75] dark:text-[#c7d3ea] hover:border-[#6b46c1] transition-colors cursor-pointer"
                       >
                         Pembinaan: {counts.byWilayah.Putri.pembinaanRecords}
                       </button>
@@ -2059,10 +2059,10 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
                         handleOpenWilayahExplorer('Putri', 'santri');
                       }
                     }}
-                    className={`rounded-lg border px-3 py-1.5 text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    className={`rounded-lg border px-3 py-1.5 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       wilayahExplorerOpen && explorerWilayah === 'Putri'
-                        ? 'border-rose-700 bg-rose-600 text-white hover:bg-rose-700'
-                        : 'border-rose-300 bg-white text-rose-800 hover:bg-rose-100'
+                        ? 'border-[#6b46c1] bg-[#6b46c1] text-white'
+                        : 'border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0f1629] text-[#553c9a] dark:text-[#c4b5fd] hover:bg-[#f5f3ff] dark:hover:bg-[#19233d]'
                     }`}
                   >
                     {wilayahExplorerOpen && explorerWilayah === 'Putri'
@@ -2950,16 +2950,16 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
       </div>
 
       {/* UPLOAD & MANAGEMENT PANEL */}
-      <div ref={managementPanelRef} className="rounded-xl border border-slate-200 bg-white p-5 space-y-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-b border-slate-200 pb-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1 border border-slate-200/80 w-full lg:w-auto">
+      <div ref={managementPanelRef} className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e] p-5 space-y-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-b border-[#dde3ec] dark:border-[#273454] pb-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:inline-flex items-center gap-1 rounded-xl bg-[#f1f4f9] dark:bg-[#19233d] p-1 border border-[#dde3ec] dark:border-[#273454] w-full lg:w-auto">
             <button
               type="button"
               onClick={() => setActiveTab('excel_upload')}
-              className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap truncate ${
+              className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
                 activeTab === 'excel_upload'
-                  ? 'bg-gradient-to-r from-emerald-600 to-teal-700 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0d1526]'
+                  : 'text-[#4a5a75] dark:text-[#98a6c4] hover:bg-white dark:hover:bg-[#131b2e] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
               }`}
             >
               1. Pratinjau &amp; Upload Template (.xlsx)
@@ -2967,21 +2967,21 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('pegawai_amanah')}
-              className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap truncate ${
+              className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
                 activeTab === 'pegawai_amanah'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0d1526]'
+                  : 'text-[#4a5a75] dark:text-[#98a6c4] hover:bg-white dark:hover:bg-[#131b2e] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
               }`}
             >
-              2. Dasbor Peran, Amanah &amp; Token ({staffDirectory.length})
+              2. Dasbor Peran &amp; Token ({staffDirectory.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('kelola')}
-              className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap truncate ${
+              className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
                 activeTab === 'kelola'
-                  ? 'bg-teal-700 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0d1526]'
+                  : 'text-[#4a5a75] dark:text-[#98a6c4] hover:bg-white dark:hover:bg-[#131b2e] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
               }`}
             >
               3. Input Siswa, Jadwal &amp; Ruang
@@ -2989,28 +2989,28 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('ujian_admin')}
-              className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap truncate ${
+              className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap truncate cursor-pointer ${
                 activeTab === 'ujian_admin'
-                  ? 'bg-emerald-700 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0d1526]'
+                  : 'text-[#4a5a75] dark:text-[#98a6c4] hover:bg-white dark:hover:bg-[#131b2e] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
               }`}
             >
               4. Ruangan &amp; Jadwal Ujian ({ruanganUjian.length} / {examSchedules.length})
             </button>
           </div>
-          <p className="text-xs text-slate-500">
-            Seluruh <b>Token Login</b> pegawai terpusat hanya pada sheet <b>Master_Pegawai</b> di dalam template.
+          <p className="text-xs text-[#64748b] dark:text-[#98a6c4]">
+            Seluruh <strong className="text-[#16233f] dark:text-[#e8edf6]">Token Login</strong> pegawai terpusat pada sheet <strong className="text-[#16233f] dark:text-[#e8edf6]">Master_Pegawai</strong> di template.
           </p>
         </div>
 
         {activeTab === 'excel_upload' ? (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
             <div className="lg:col-span-4 space-y-3">
-              <label className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-emerald-300 bg-gradient-to-br from-emerald-50/50 via-teal-50/30 to-white p-6 text-center cursor-pointer hover:border-emerald-600 hover:bg-emerald-50/70 transition-colors">
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 text-white mb-2.5 shadow-sm">
+              <label className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#cfd8e6] dark:border-[#34456c] bg-[#f8fafc] dark:bg-[#0f1629] p-6 text-center cursor-pointer hover:border-[#243b73] dark:hover:border-[#9bb4f5] hover:bg-[#eef2fa]/50 dark:hover:bg-[#19233d]/60 transition-colors">
+                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#243b73] dark:bg-[#9bb4f5] text-white dark:text-[#0d1526] mb-2.5">
                   <FileSpreadsheet className="h-5 w-5" />
                 </span>
-                <span className="text-xs font-bold text-slate-900">
+                <span className="text-xs font-bold text-[#16233f] dark:text-[#e8edf6]">
                   {excelWorkbook ? excelWorkbook.fileName : 'Pilih File Template Excel (.xlsx)'}
                 </span>
                 <span className="mt-1 text-[11px] text-slate-500">

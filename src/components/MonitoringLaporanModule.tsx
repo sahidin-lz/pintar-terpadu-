@@ -1343,42 +1343,30 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[#dde3ec] dark:border-[#273454] pb-4">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">
-            Monitoring, Dasbor Analisis Data &amp; Ekspor Laporan PDF
+          <h2 className="font-display text-lg font-bold text-[#16233f] dark:text-white">
+            Monitoring, Analisis Data &amp; Laporan PDF
           </h2>
-          <p className="text-xs text-slate-600">
-            Pantau keterisian presensi real-time, analisis data bulanan per kelas/wilayah, dan unduh ringkasan PDF Wali Kelas.
+          <p className="text-xs text-[#556275] dark:text-[#98a6c0] mt-0.5">
+            Pantau keterisian presensi harian, analisis bulanan per kelas/wilayah, dan unduh ringkasan PDF.
           </p>
         </div>
 
-        <div className="grid grid-cols-3 sm:inline-flex gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 w-full sm:w-auto">
+        <div className="grid grid-cols-3 sm:inline-flex gap-1 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-[#eef1f6] dark:bg-[#0e1424] p-1 w-full sm:w-auto">
           {[
-            {
-              id: 'monitoring',
-              label: 'Matriks Live',
-              activeCls: 'bg-teal-600 text-white shadow-sm',
-            },
-            {
-              id: 'statistik',
-              label: 'Analisis Bulanan',
-              activeCls: 'bg-indigo-600 text-white shadow-sm',
-            },
-            {
-              id: 'download',
-              label: 'Unduh PDF/CSV',
-              activeCls: 'bg-emerald-600 text-white shadow-sm',
-            },
+            { id: 'monitoring', label: 'Matriks Live' },
+            { id: 'statistik', label: 'Analisis Bulanan' },
+            { id: 'download', label: 'Unduh PDF/CSV' },
           ].map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setSubTab(t.id as typeof subTab)}
-              className={`rounded-lg px-2 sm:px-3.5 py-2 text-[11px] sm:text-xs font-semibold whitespace-nowrap truncate transition-colors ${
+              className={`rounded-lg px-2.5 sm:px-3.5 py-2 text-[11px] sm:text-xs font-semibold whitespace-nowrap truncate transition-colors ${
                 subTab === t.id
-                  ? t.activeCls
-                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                  : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#16233f] dark:hover:text-white'
               }`}
             >
               {t.label}
@@ -1393,7 +1381,7 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
       {subTab === 'monitoring' && (
         <div className="space-y-4">
           {monData && (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {(['putra', 'putri'] as const).map((g) => {
                 const side = monData[g];
                 const akCells = [...side.akademik.kelas10, ...side.akademik.kelas11, ...side.akademik.kelas12];
@@ -1411,61 +1399,61 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
                     key={g}
                     type="button"
                     onClick={() => setMonGender(g)}
-                    className={`text-left rounded-xl border p-4 ${
+                    className={`text-left rounded-xl border p-4 sm:p-5 transition-colors ${
                       active
-                        ? g === 'putri'
-                          ? 'border-rose-300 bg-rose-50/50 ring-2 ring-rose-200/60'
-                          : 'border-sky-300 bg-sky-50/50 ring-2 ring-sky-200/60'
-                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                        ? 'border-[#243b73] dark:border-[#9bb4f5] bg-white dark:bg-[#151d33] ring-1 ring-[#243b73]/25 dark:ring-[#9bb4f5]/30'
+                        : 'border-[#dde3ec] dark:border-[#273454] bg-white/80 dark:bg-[#151d33]/70 hover:bg-white dark:hover:bg-[#151d33]'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-bold text-[#16233f] dark:text-white">
+                        Wilayah {g === 'putri' ? 'Putri' : 'Putra'}
+                      </span>
                       <span
-                        className={`text-xs font-bold uppercase tracking-wider ${
-                          g === 'putri' ? 'text-rose-800' : 'text-sky-800'
+                        className={`text-[11px] font-semibold ${
+                          active
+                            ? 'text-[#243b73] dark:text-[#9bb4f5]'
+                            : 'text-[#556275] dark:text-[#98a6c0]'
                         }`}
                       >
-                        Ringkasan Monitoring Wilayah {g === 'putri' ? 'Putri' : 'Putra'}
-                      </span>
-                      <span className="text-[11px] font-semibold text-slate-500">
-                        {active ? 'Sedang Ditampilkan' : 'Klik untuk Lihat'}
+                        {active ? 'Aktif ditampilkan' : 'Pilih wilayah'}
                       </span>
                     </div>
-                    <div className="mt-3 grid grid-cols-3 gap-2 font-mono-num text-xs">
-                      <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
-                        <div className="flex items-center justify-between text-[10px] text-slate-500">
+                    <div className="mt-3.5 grid grid-cols-3 gap-3 font-mono-num text-xs border-t border-[#e8edf5] dark:border-[#24314f] pt-3">
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] text-[#556275] dark:text-[#98a6c0]">
                           <span>Akademik</span>
-                          <span className="font-bold text-teal-700">{akPct}%</span>
+                          <span className="font-bold text-[#2b6cb0] dark:text-[#6aa6ec]">{akPct}%</span>
                         </div>
-                        <div className="font-bold text-slate-900 mt-0.5">
+                        <div className="font-bold text-sm text-[#16233f] dark:text-white mt-0.5">
                           {akHadir}/{akCells.length}
                         </div>
-                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                          <div style={{ width: `${akPct}%` }} className="h-full bg-teal-600" />
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#eef1f6] dark:bg-[#24314f]">
+                          <div style={{ width: `${akPct}%` }} className="h-full bg-[#2b6cb0] dark:bg-[#6aa6ec]" />
                         </div>
                       </div>
-                      <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
-                        <div className="flex items-center justify-between text-[10px] text-slate-500">
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] text-[#556275] dark:text-[#98a6c0]">
                           <span>Al-Qur&apos;an</span>
-                          <span className="font-bold text-indigo-700">{qPct}%</span>
+                          <span className="font-bold text-[#6b46c1] dark:text-[#a58af0]">{qPct}%</span>
                         </div>
-                        <div className="font-bold text-slate-900 mt-0.5">
+                        <div className="font-bold text-sm text-[#16233f] dark:text-white mt-0.5">
                           {qHadir}/{qCells.length}
                         </div>
-                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                          <div style={{ width: `${qPct}%` }} className="h-full bg-indigo-600" />
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#eef1f6] dark:bg-[#24314f]">
+                          <div style={{ width: `${qPct}%` }} className="h-full bg-[#6b46c1] dark:bg-[#a58af0]" />
                         </div>
                       </div>
-                      <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
-                        <div className="flex items-center justify-between text-[10px] text-slate-500">
-                          <span>Kamar Asrama</span>
-                          <span className="font-bold text-emerald-700">{asrPct}%</span>
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] text-[#556275] dark:text-[#98a6c0]">
+                          <span>Asrama</span>
+                          <span className="font-bold text-[#1f8a5b] dark:text-[#4cc38a]">{asrPct}%</span>
                         </div>
-                        <div className="font-bold text-slate-900 mt-0.5">
+                        <div className="font-bold text-sm text-[#16233f] dark:text-white mt-0.5">
                           {asrHadir}/{asr.length}
                         </div>
-                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                          <div style={{ width: `${asrPct}%` }} className="h-full bg-emerald-600" />
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#eef1f6] dark:bg-[#24314f]">
+                          <div style={{ width: `${asrPct}%` }} className="h-full bg-[#1f8a5b] dark:bg-[#4cc38a]" />
                         </div>
                       </div>
                     </div>
@@ -1475,28 +1463,26 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
             </div>
           )}
 
-          <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col gap-3">
+          <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] p-4 flex flex-col gap-3">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="inline-flex rounded-lg bg-slate-100 p-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="inline-flex rounded-lg bg-[#eef1f6] dark:bg-[#0e1424] border border-[#dde3ec] dark:border-[#273454] p-1">
                   {(['putri', 'putra'] as const).map((g) => (
                     <button
                       key={g}
                       type="button"
                       onClick={() => setMonGender(g)}
-                      className={`rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
+                      className={`rounded-md px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                         monGender === g
-                          ? g === 'putri'
-                            ? 'bg-rose-600 text-white shadow-sm'
-                            : 'bg-sky-600 text-white shadow-sm'
-                          : 'text-slate-600'
+                          ? 'bg-[#16233f] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d]'
+                          : 'text-[#556275] dark:text-[#98a6c0] hover:text-[#16233f] dark:hover:text-white'
                       }`}
                     >
                       Wilayah {g === 'putri' ? 'Putri' : 'Putra'}
                     </button>
                   ))}
                 </div>
-                <div className="inline-flex rounded-lg bg-slate-100 p-1">
+                <div className="inline-flex rounded-lg bg-[#eef1f6] dark:bg-[#0e1424] border border-[#dde3ec] dark:border-[#273454] p-1">
                   {(
                     [
                       { id: 'akademik', label: 'Akademik' },
@@ -1508,8 +1494,10 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
                       key={d.id}
                       type="button"
                       onClick={() => setMonDiv(d.id)}
-                      className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
-                        monDiv === d.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                      className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                        monDiv === d.id
+                          ? 'bg-white dark:bg-[#151d33] text-[#16233f] dark:text-white shadow-2xs'
+                          : 'text-[#556275] dark:text-[#98a6c0] hover:text-[#16233f] dark:hover:text-white'
                       }`}
                     >
                       {d.label}
@@ -1522,7 +1510,8 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setTglMonitoring((d) => shiftDateStr(d, -1))}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9] dark:bg-[#0e1424] text-[#16233f] dark:text-slate-200 hover:bg-[#e8edf5] dark:hover:bg-[#1c2742]"
+                  aria-label="Hari sebelumnya"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -1530,49 +1519,49 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
                   type="date"
                   value={tglMonitoring}
                   onChange={(e) => setTglMonitoring(e.target.value)}
-                  className="h-9 rounded-lg border border-slate-200 px-2.5 text-xs font-mono-num font-semibold"
+                  className="h-9 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-mono-num font-semibold text-[#16233f] dark:text-slate-100"
                 />
                 <button
                   type="button"
                   onClick={() => setTglMonitoring((d) => shiftDateStr(d, 1))}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9] dark:bg-[#0e1424] text-[#16233f] dark:text-slate-200 hover:bg-[#e8edf5] dark:hover:bg-[#1c2742]"
+                  aria-label="Hari berikutnya"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
-                <span className="ml-1.5 text-xs font-semibold text-slate-600 whitespace-nowrap">
+                <span className="ml-1 text-xs font-semibold text-[#556275] dark:text-[#98a6c0] whitespace-nowrap">
                   {getNamaHariFromDate(tglMonitoring)}
                 </span>
                 <button
                   type="button"
                   onClick={() => fetchMonitoring(tglMonitoring, true)}
-                  className="ml-1 inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
-                  title="Tarik pembaruan data secara hemat kuota tanpa me-refresh layar"
+                  className="ml-1 inline-flex items-center gap-1.5 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9] dark:bg-[#1c2742] px-3 py-2 text-xs font-semibold text-[#16233f] dark:text-slate-100 hover:bg-[#e8edf5] dark:hover:bg-[#243354] whitespace-nowrap transition-colors"
+                  title="Tarik pembaruan data terbaru"
                 >
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  Live Hemat Data
+                  Segarkan data
                 </button>
               </div>
             </div>
 
             {/* Interactive Filter & Search Bar for Matriks Live */}
-            <div className="flex flex-col gap-2 pt-2 border-t border-slate-100 sm:flex-row sm:items-center sm:justify-between">
-              <div className="inline-flex flex-wrap rounded-lg bg-slate-100 p-1 gap-1">
+            <div className="flex flex-col gap-2 pt-3 border-t border-[#e8edf5] dark:border-[#24314f] sm:flex-row sm:items-center sm:justify-between">
+              <div className="inline-flex flex-wrap rounded-lg bg-[#eef1f6] dark:bg-[#0e1424] border border-[#dde3ec] dark:border-[#273454] p-1 gap-1">
                 {(
                   [
                     { id: 'ALL', label: 'Semua Status' },
-                    { id: 'HADIR', label: '✓ Sudah OKE' },
-                    { id: 'BELUM', label: 'Belum Diisi' },
-                    { id: 'GURU_ABSEN', label: 'Guru/Musyrif Absen' },
+                    { id: 'HADIR', label: 'Sudah diisi' },
+                    { id: 'BELUM', label: 'Belum diisi' },
+                    { id: 'GURU_ABSEN', label: 'Guru/Musyrif absen' },
                   ] as const
                 ).map((st) => (
                   <button
                     key={st.id}
                     type="button"
                     onClick={() => setMonStatusFilter(st.id)}
-                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
                       monStatusFilter === st.id
-                        ? 'bg-white text-slate-900 shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-white dark:bg-[#151d33] text-[#16233f] dark:text-white shadow-2xs'
+                        : 'text-[#556275] dark:text-[#98a6c0] hover:text-[#16233f] dark:hover:text-white'
                     }`}
                   >
                     {st.label}
@@ -1580,13 +1569,13 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
                 ))}
               </div>
               <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
                 <input
                   type="text"
                   value={monSearch}
                   onChange={(e) => setMonSearch(e.target.value)}
                   placeholder="Cari kelas, mapel, guru, kamar..."
-                  className="h-7 w-full sm:w-64 rounded-lg border border-slate-200 pl-8 pr-3 text-xs"
+                  className="h-8 w-full sm:w-64 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#0e1424] pl-8 pr-3 text-xs text-[#16233f] dark:text-slate-100"
                 />
               </div>
             </div>

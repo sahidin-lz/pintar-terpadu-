@@ -1675,29 +1675,29 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
               </div>
             ) : (
               /* Table View */
-              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e] overflow-hidden">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 bg-slate-900 text-white">
+                  <table className="ledger-table w-full text-left text-xs">
+                    <thead>
                       <tr>
-                        <th className="px-4 py-3 font-extrabold uppercase tracking-wider">Hari &amp; Jam</th>
-                        <th className="px-3 py-3 font-extrabold uppercase tracking-wider">Guru / Pengampu</th>
-                        <th className="px-3 py-3 font-extrabold uppercase tracking-wider">Kelas / Halaqah</th>
-                        <th className="px-3 py-3 font-extrabold uppercase tracking-wider">Mapel</th>
-                        <th className="px-3 py-3 font-extrabold uppercase tracking-wider">Status</th>
-                        <th className="px-4 py-3 text-right font-extrabold uppercase tracking-wider">Aksi</th>
+                        <th className="px-4 py-3">Hari &amp; Jam</th>
+                        <th className="px-3 py-3">Guru / Pengampu</th>
+                        <th className="px-3 py-3">Kelas / Halaqah</th>
+                        <th className="px-3 py-3">Mapel</th>
+                        <th className="px-3 py-3">Status</th>
+                        <th className="px-4 py-3 text-right">Aksi</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-[#eef2f6] dark:divide-[#1f2c47]">
                       {loading ? (
                         <tr>
-                          <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                          <td colSpan={6} className="px-4 py-10 text-center text-[#64748b] dark:text-[#98a6c4]">
                             Memuat jadwal...
                           </td>
                         </tr>
                       ) : visibleSchedules.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
+                          <td colSpan={6} className="px-4 py-12 text-center text-[#64748b] dark:text-[#98a6c4]">
                             Belum ada jadwal pembelajaran untuk filter wilayah ini.
                           </td>
                         </tr>
@@ -1706,37 +1706,37 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                           const sTheme = getVibrantSubjectTheme(item.mapel);
                           const dTheme = DAY_PILL_THEMES[item.hari.toUpperCase()] || DAY_PILL_THEMES.SENIN;
                           return (
-                            <tr key={item.id} className="hover:bg-slate-50">
+                            <tr key={item.id} className="hover:bg-[#f8fafc] dark:hover:bg-[#19233d]/55 transition-colors">
                               <td className="px-4 py-3 whitespace-nowrap">
-                                <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold ${dTheme.badge}`}>
+                                <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold ${dTheme.badge}`}>
                                   {item.hari}
                                 </span>
-                                <div className="font-mono-num text-[11px] font-bold text-slate-700 mt-1">
+                                <div className="font-mono-num text-[11px] font-semibold text-[#4a5a75] dark:text-[#c7d3ea] mt-1">
                                   JP {item.jamKe}
                                 </div>
                               </td>
-                              <td className="px-3 py-3 font-bold text-slate-800">{item.guru}</td>
+                              <td className="px-3 py-3 font-semibold text-[#16233f] dark:text-[#e8edf6]">{item.guru}</td>
                               <td className="px-3 py-3">
-                                <div className="font-bold text-slate-900">{item.kelas}</div>
-                                <div className="text-[11px] text-slate-500">
+                                <div className="font-semibold text-[#16233f] dark:text-[#e8edf6]">{item.kelas}</div>
+                                <div className="text-[11px] text-[#64748b] dark:text-[#98a6c4]">
                                   Wilayah {item.gender} · {item.kategori || 'Akademik'}
                                 </div>
                               </td>
                               <td className="px-3 py-3">
-                                <span className={`inline-flex items-center px-2.5 py-1 rounded-lg border text-xs font-extrabold ${sTheme.bg} ${sTheme.border} ${sTheme.text}`}>
+                                <span className={`inline-flex items-center px-2.5 py-1 rounded-lg border text-xs font-semibold ${sTheme.bg} ${sTheme.border} ${sTheme.text}`}>
                                   {item.mapel}
                                 </span>
                               </td>
                               <td className="px-3 py-3">
                                 {item.isPerubahan ? (
-                                  <div className="text-amber-700 font-semibold">
+                                  <div className="text-[#b45309] dark:text-[#fcd34d] font-semibold">
                                     Perubahan
                                     {item.catatanPerubahan && (
-                                      <div className="text-[11px] font-normal text-slate-500">{item.catatanPerubahan}</div>
+                                      <div className="text-[11px] font-normal text-[#64748b] dark:text-[#98a6c4]">{item.catatanPerubahan}</div>
                                     )}
                                   </div>
                                 ) : (
-                                  <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">
+                                  <span className="inline-flex items-center rounded-md bg-[#f2fbf7] dark:bg-[#10291e] px-2 py-0.5 text-[11px] font-semibold text-[#176944] dark:text-[#6ee7b7] border border-[#bde5d3] dark:border-[#215940]">
                                     Jadwal Aktif
                                   </span>
                                 )}
@@ -1746,7 +1746,7 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                                   type="button"
                                   onClick={() => handleStartEdit(item)}
                                   title="Ubah jadwal"
-                                  className="mr-1 rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-teal-700"
+                                  className="mr-1 rounded-md p-1.5 text-[#64748b] dark:text-[#98a6c4] hover:bg-[#eef2fa] dark:hover:bg-[#1d2b4d] hover:text-[#243b73] dark:hover:text-[#9bb4f5] transition-colors cursor-pointer"
                                 >
                                   <Edit3 className="h-3.5 w-3.5" />
                                 </button>
@@ -1754,7 +1754,7 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
                                   type="button"
                                   onClick={() => handleDeleteSchedule(item.id)}
                                   title="Hapus jadwal"
-                                  className="rounded p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                                  className="rounded-md p-1.5 text-[#64748b] dark:text-[#98a6c4] hover:bg-[#fef4f5] dark:hover:bg-[#2b1419] hover:text-[#b42332] dark:hover:text-[#fda4af] transition-colors cursor-pointer"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </button>

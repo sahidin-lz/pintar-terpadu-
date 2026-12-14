@@ -1954,8 +1954,8 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
     <div className="space-y-6">
       {/* Unavailability Modal (Layer 3: Teacher Unavailability Matrix + Whole-Day MGMP Block & Capacity Check) */}
       {unavailModalTeacher && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
+        <div className="fixed inset-0 bg-[#0d1526]/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#131b2e] border border-[#dde3ec] dark:border-[#273454] rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
             {(() => {
               const unavailSet = getTeacherUnavailableSet(unavailModalTeacher);
               const assignedJp = teacherJPMap[unavailModalTeacher.toUpperCase()] || 0;
@@ -1965,21 +1965,21 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                 <>
                   <div className="flex items-start justify-between gap-3 mb-4">
                     <div>
-                      <h3 className="text-lg font-bold text-slate-900">
+                      <h3 className="text-lg font-bold text-[#16233f] dark:text-[#e8edf6]">
                         Matriks Ketidaksediaan Guru (Libur / MGMP / Izin)
                       </h3>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        <b>{unavailModalTeacher}</b> — Klik sel untuk memblokir jam tertentu, atau klik nama hari untuk memblokir <b>1 Hari Penuh (MGMP)</b>.
+                      <p className="text-xs text-[#64748b] dark:text-[#98a6c4] mt-0.5">
+                        <strong className="text-[#16233f] dark:text-[#e8edf6]">{unavailModalTeacher}</strong> — Klik sel untuk memblokir jam tertentu, atau klik tombol hari untuk memblokir <strong className="text-[#16233f] dark:text-[#e8edf6]">1 Hari Penuh (MGMP)</strong>.
                       </p>
-                      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                        <span className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-bold">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-mono-num">
+                        <span className="px-2.5 py-1 rounded-lg bg-[#eef2fa] dark:bg-[#1d2b4d] text-[#243b73] dark:text-[#9bb4f5] font-semibold border border-[#cfd8e6] dark:border-[#2d3b5c]">
                           Beban Mengajar: {assignedJp} JP
                         </span>
                         <span
-                          className={`px-2.5 py-1 rounded-lg font-bold ${
+                          className={`px-2.5 py-1 rounded-lg font-semibold border ${
                             isOver
-                              ? 'bg-rose-100 text-rose-700 border border-rose-300'
-                              : 'bg-emerald-50 text-emerald-700'
+                              ? 'bg-[#fef4f5] dark:bg-[#2b1419] text-[#b42332] dark:text-[#fda4af] border-[#f5c2c7] dark:border-[#6e242c]'
+                              : 'bg-[#f2fbf7] dark:bg-[#10291e] text-[#176944] dark:text-[#6ee7b7] border-[#bde5d3] dark:border-[#215940]'
                           }`}
                         >
                           Sisa Slot Tersedia: {availJp} JP ({unavailSet.size} Slot Libur)
@@ -1989,7 +1989,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                     <button
                       type="button"
                       onClick={() => setUnavailModalTeacher(null)}
-                      className="p-2 rounded-xl hover:bg-slate-100 text-slate-500"
+                      className="p-2 rounded-lg hover:bg-[#f1f4f9] dark:hover:bg-[#19233d] text-[#64748b] dark:text-[#98a6c4] cursor-pointer"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -1999,19 +1999,19 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                     <table className="w-full border-collapse">
                       <thead>
                         <tr>
-                          <th className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-100 border border-slate-200">
+                          <th className="px-3 py-2 text-xs font-bold text-[#4a5a75] dark:text-[#c7d3ea] bg-[#f8fafc] dark:bg-[#19233d] border border-[#dde3ec] dark:border-[#273454]">
                             Jam
                           </th>
                           {activeDays.map((d) => (
                             <th
                               key={d}
-                              className="px-2 py-2 text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 text-center"
+                              className="px-2 py-2 text-xs font-bold text-[#16233f] dark:text-[#e8edf6] bg-[#f8fafc] dark:bg-[#19233d] border border-[#dde3ec] dark:border-[#273454] text-center"
                             >
                               <div>{DAY_NUMBER_TO_NAME[d]}</div>
                               <button
                                 type="button"
                                 onClick={() => toggleTeacherWholeDayUnavailable(unavailModalTeacher, d)}
-                                className="mt-1 px-2 py-0.5 rounded bg-white hover:bg-rose-50 text-[10px] font-semibold text-indigo-600 hover:text-rose-600 border border-slate-200"
+                                className="mt-1 px-2 py-0.5 rounded bg-white dark:bg-[#0f1629] hover:bg-[#fef4f5] dark:hover:bg-[#2b1419] text-[10px] font-semibold text-[#243b73] dark:text-[#9bb4f5] hover:text-[#b42332] dark:hover:text-[#fda4af] border border-[#cfd8e6] dark:border-[#2d3b5c] cursor-pointer"
                               >
                                 Libur Sehari
                               </button>
@@ -2022,21 +2022,21 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                       <tbody>
                         {Array.from({ length: periodsPerDay }, (_, idx) => idx + 1).map((p) => (
                           <tr key={p}>
-                            <td className="px-3 py-2 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 text-center">
+                            <td className="px-3 py-2 text-xs font-mono-num font-semibold text-[#4a5a75] dark:text-[#c7d3ea] bg-[#f8fafc] dark:bg-[#0f1629] border border-[#dde3ec] dark:border-[#273454] text-center">
                               JP {p}
                             </td>
                             {activeDays.map((d) => {
                               const key = `${d}-${p}`;
                               const isUnavail = unavailSet.has(key);
                               return (
-                                <td key={key} className="p-1.5 border border-slate-200 text-center">
+                                <td key={key} className="p-1.5 border border-[#dde3ec] dark:border-[#273454] text-center">
                                   <button
                                     type="button"
                                     onClick={() => toggleTeacherUnavailableSlot(unavailModalTeacher, d, p)}
-                                    className={`w-full py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                    className={`w-full py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                                       isUnavail
-                                        ? 'bg-rose-500 text-white'
-                                        : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                        ? 'bg-[#b42332] text-white'
+                                        : 'bg-[#f2fbf7] dark:bg-[#10291e] text-[#176944] dark:text-[#6ee7b7] hover:bg-[#e5f6ee] dark:hover:bg-[#143728]'
                                     }`}
                                   >
                                     {isUnavail ? 'Libur / Sibuk' : 'Tersedia'}
@@ -2053,7 +2053,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
               );
             })()}
 
-            <div className="flex justify-between items-center mt-5 pt-3 border-t border-slate-100">
+            <div className="flex justify-between items-center mt-5 pt-3 border-t border-[#dde3ec] dark:border-[#273454]">
               <button
                 type="button"
                 onClick={() =>
@@ -2061,14 +2061,14 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                     prev.filter((c) => c.teacherId.toUpperCase() !== unavailModalTeacher.toUpperCase()),
                   )
                 }
-                className="text-xs font-semibold text-rose-600 hover:underline"
+                className="text-xs font-semibold text-[#b42332] dark:text-[#fda4af] hover:underline cursor-pointer"
               >
                 Reset Semua Slot Tersedia
               </button>
               <button
                 type="button"
                 onClick={() => setUnavailModalTeacher(null)}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
+                className="px-5 py-2 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] text-white dark:text-[#0d1526] text-xs font-semibold hover:bg-[#1b2e5a] dark:hover:bg-[#b5c9f8] transition-colors cursor-pointer"
               >
                 Selesai &amp; Simpan
               </button>
@@ -2078,35 +2078,35 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
       )}
 
       {/* SmartTimetable Top Navigation Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs px-4 sm:px-6 py-4">
+      <div className="bg-white dark:bg-[#131b2e] rounded-xl border border-[#dde3ec] dark:border-[#273454] px-4 sm:px-5 py-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Brand */}
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
-              <CalendarClock className="w-6 h-6" />
+            <div className="w-10 h-10 rounded-xl bg-[#16233f] dark:bg-[#19233d] border border-[#243b73]/30 dark:border-[#34456c] text-[#f0c24b] flex items-center justify-center shrink-0">
+              <CalendarClock className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-900 leading-tight">
-                SmartTimetable — SIM PINTAR
+              <h2 className="text-base font-bold text-[#16233f] dark:text-[#e8edf6] leading-tight">
+                SmartTimetable — Generator Jadwal
               </h2>
-              <p className="text-xs text-slate-500">
-                Penjadwalan Otomatis (CSP MRV), Rotasi Paten Al-Qur&apos;an Senin–Kamis &amp; Portal Guru
+              <p className="text-xs text-[#64748b] dark:text-[#98a6c4] mt-0.5">
+                Penjadwalan otomatis (CSP MRV), rotasi Al-Qur&apos;an Senin–Kamis &amp; Portal Guru
               </p>
             </div>
           </div>
 
           {/* Wilayah Filter & Mode Switcher */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <div className="flex items-center bg-[#f1f4f9] dark:bg-[#19233d] p-1 rounded-xl border border-[#dde3ec] dark:border-[#273454]">
               {(['Semua', 'Putra', 'Putri'] as const).map((g) => (
                 <button
                   key={g}
                   type="button"
                   onClick={() => setScopeGender(g)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     scopeGender === g
-                      ? 'bg-slate-900 text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0d1526]'
+                      : 'text-[#4a5a75] dark:text-[#98a6c4] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
                   }`}
                 >
                   {g === 'Semua' ? 'Semua Wilayah' : `Wilayah ${g}`}
@@ -2114,29 +2114,29 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
               ))}
             </div>
 
-            <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <div className="flex items-center bg-[#f1f4f9] dark:bg-[#19233d] p-1 rounded-xl border border-[#dde3ec] dark:border-[#273454]">
               <button
                 type="button"
                 onClick={() => setMode('admin')}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   mode === 'admin'
-                    ? 'bg-white text-indigo-600 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-[#0f1629] text-[#243b73] dark:text-[#9bb4f5] border border-[#dde3ec] dark:border-[#2d3b5c]'
+                    : 'text-[#4a5a75] dark:text-[#98a6c4] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
                 }`}
               >
-                <ShieldCheck className="w-4 h-4" />
+                <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Mode Admin</span>
               </button>
               <button
                 type="button"
                 onClick={() => setMode('teacher')}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   mode === 'teacher'
-                    ? 'bg-white text-indigo-600 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-[#0f1629] text-[#243b73] dark:text-[#9bb4f5] border border-[#dde3ec] dark:border-[#2d3b5c]'
+                    : 'text-[#4a5a75] dark:text-[#98a6c4] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
                 }`}
               >
-                <UserCheck className="w-4 h-4" />
+                <UserCheck className="w-3.5 h-3.5" />
                 <span>Portal Guru</span>
               </button>
             </div>
@@ -2145,20 +2145,18 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
           {/* Right Status & Sync */}
           <div className="flex items-center gap-2">
             {timetableStatus === 'published' ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-[#f2fbf7] dark:bg-[#10291e] text-[#176944] dark:text-[#6ee7b7] border border-[#bde5d3] dark:border-[#215940] whitespace-nowrap">
                 Published
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700">
-                <span className="w-2 h-2 rounded-full bg-amber-500" />
+              <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-[#fef9ec] dark:bg-[#2c220f] text-[#92600a] dark:text-[#fcd34d] border border-[#f5dca0] dark:border-[#6e5114] whitespace-nowrap">
                 Draft
               </span>
             )}
             <button
               type="button"
               onClick={() => fetchLatestSchedules(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 transition-colors"
+              className="inline-flex h-9 items-center gap-1.5 px-3 rounded-lg text-xs font-semibold text-[#4a5a75] dark:text-[#c7d3ea] hover:text-[#243b73] dark:hover:text-[#9bb4f5] hover:bg-[#eef2fa] dark:hover:bg-[#19233d] border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0f1629] transition-colors cursor-pointer whitespace-nowrap"
               title="Muat ulang jadwal & daftar guru dari database SIM aktif"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -2174,7 +2172,7 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
       {mode === 'admin' ? (
         <div className="space-y-6">
           {/* Admin 4 Sub-Navigation Tabs */}
-          <div className="flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-slate-200 shadow-xs">
+          <div className="flex flex-wrap items-center gap-1.5 bg-[#f1f4f9] dark:bg-[#19233d] p-1.5 rounded-xl border border-[#dde3ec] dark:border-[#273454]">
             {(
               [
                 { id: 'master', label: '1. Master Data', icon: Database },
@@ -2189,13 +2187,13 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                   key={t.id}
                   type="button"
                   onClick={() => setAdminTab(t.id)}
-                  className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                  className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     adminTab === t.id
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-slate-100'
+                      ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0d1526]'
+                      : 'text-[#4a5a75] dark:text-[#98a6c4] hover:bg-white dark:hover:bg-[#131b2e] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-4 h-4 shrink-0" />
                   <span>{t.label}</span>
                 </button>
               );
@@ -2211,42 +2209,42 @@ export const TimetableGeneratorAdmin: React.FC<TimetableGeneratorAdminProps> = (
                 <button
                   type="button"
                   onClick={() => setMasterSubTab('teachers')}
-                  className={`px-4 py-2 rounded-xl text-sm font-semibold border transition ${
+                  className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
                     masterSubTab === 'teachers'
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      ? 'bg-[#16233f] dark:bg-[#9bb4f5] text-white dark:text-[#0d1526] border-[#16233f] dark:border-[#9bb4f5]'
+                      : 'bg-white dark:bg-[#131b2e] text-[#4a5a75] dark:text-[#c7d3ea] border-[#dde3ec] dark:border-[#273454] hover:bg-[#f8fafc] dark:hover:bg-[#19233d]'
                   }`}
                 >
-                  Data Guru (Akademik: {masterAcademicTeachers.length} · Al-Qur&apos;an: {masterQuranTeachers.length})
+                  Data Guru <span className="font-mono-num">(Akademik: {masterAcademicTeachers.length} · Al-Qur&apos;an: {masterQuranTeachers.length})</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setMasterSubTab('classes')}
-                  className={`px-4 py-2 rounded-xl text-sm font-semibold border transition ${
+                  className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
                     masterSubTab === 'classes'
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      ? 'bg-[#16233f] dark:bg-[#9bb4f5] text-white dark:text-[#0d1526] border-[#16233f] dark:border-[#9bb4f5]'
+                      : 'bg-white dark:bg-[#131b2e] text-[#4a5a75] dark:text-[#c7d3ea] border-[#dde3ec] dark:border-[#273454] hover:bg-[#f8fafc] dark:hover:bg-[#19233d]'
                   }`}
                 >
-                  Data Kelas (Rombel Akademik: {masterAcademicClasses.length} · Kelas Al-Qur&apos;an: {masterQuranClasses.length})
+                  Data Kelas <span className="font-mono-num">(Akademik: {masterAcademicClasses.length} · Al-Qur&apos;an: {masterQuranClasses.length})</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setMasterSubTab('subjects')}
-                  className={`px-4 py-2 rounded-xl text-sm font-semibold border transition ${
+                  className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
                     masterSubTab === 'subjects'
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      ? 'bg-[#16233f] dark:bg-[#9bb4f5] text-white dark:text-[#0d1526] border-[#16233f] dark:border-[#9bb4f5]'
+                      : 'bg-white dark:bg-[#131b2e] text-[#4a5a75] dark:text-[#c7d3ea] border-[#dde3ec] dark:border-[#273454] hover:bg-[#f8fafc] dark:hover:bg-[#19233d]'
                   }`}
                 >
-                  Mata Pelajaran ({masterSubjects.length})
+                  Mata Pelajaran <span className="font-mono-num">({masterSubjects.length})</span>
                 </button>
               </div>
 
               {masterSubTab === 'teachers' && (
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                   {/* Left: Tambah / Edit Guru */}
-                  <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs h-fit">
+                  <div className="bg-white dark:bg-[#131b2e] p-5 rounded-xl border border-[#dde3ec] dark:border-[#273454] h-fit">
                     <div className="flex items-center justify-between gap-2 mb-4">
                       <h3 className="font-bold text-slate-900 flex items-center gap-2">
                         {editingTeacherOriginalName ? (

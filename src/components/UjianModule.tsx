@@ -1842,18 +1842,18 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                 type="button"
                 disabled={saving || siswaUjian.length === 0}
                 onClick={handleSaveUjian}
-                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-3 text-xs font-semibold text-white hover:bg-teal-800 disabled:bg-slate-300"
+                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-4 py-3 text-xs font-semibold text-white dark:text-[#0d1526] hover:bg-[#1b2e5a] dark:hover:bg-[#b5c9f8] disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Save className="h-4 w-4" />
+                <Save className="h-4 w-4 shrink-0" />
                 {saving ? 'Menyimpan Berita Acara...' : 'Simpan Berita Acara & Kehadiran'}
               </button>
               <button
                 type="button"
                 disabled={siswaUjian.length === 0}
                 onClick={handlePrintBeritaAcara}
-                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-3 text-xs font-semibold text-white hover:bg-slate-800 disabled:bg-slate-300"
+                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#16233f] dark:bg-[#19233d] dark:border dark:border-[#34456c] px-4 py-3 text-xs font-semibold text-white dark:text-[#e8edf6] hover:bg-[#1f3159] dark:hover:bg-[#223052] disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Printer className="h-4 w-4" />
+                <Printer className="h-4 w-4 shrink-0" />
                 Cetak Berita Acara Resmi (PDF)
               </button>
             </div>
@@ -1861,21 +1861,22 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
         </div>
       ) : subTab === 'jadwal' ? (
         /* TAB JADWAL UJIAN (DARI ADMIN) */
-        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-4 md:flex-row md:items-center md:justify-between">
+        <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e] overflow-hidden">
+          <div className="flex flex-col gap-3 border-b border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#19233d]/60 px-5 py-4 md:flex-row md:items-center md:justify-between">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">
-                Jadwal Ujian &amp; Pengawas · Wilayah {gender} ({filteredJadwalTab.length} sesi)
+              <h3 className="text-sm font-semibold text-[#16233f] dark:text-[#e8edf6]">
+                Jadwal Ujian &amp; Pengawas · Wilayah {gender}{' '}
+                <span className="font-mono-num text-[#64748b] dark:text-[#98a6c4]">({filteredJadwalTab.length} sesi)</span>
               </h3>
-              <p className="text-xs text-slate-500">
-                Data ruangan, kelas, mata pelajaran, dan pengawas terhubung langsung dari Menu Admin. Klik <b>Buka Ruang</b> untuk langsung mengisi absen &amp; Berita Acara.
+              <p className="text-xs text-[#64748b] dark:text-[#98a6c4] mt-0.5">
+                Data ruangan, kelas, mata pelajaran, dan pengawas terhubung dari Menu Admin. Klik <strong className="text-[#16233f] dark:text-[#e8edf6]">Buka Ruang</strong> untuk mengisi absen &amp; Berita Acara.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={jadwalDateFilter}
                 onChange={(e) => setJadwalDateFilter(e.target.value)}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
+                className="h-9 rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0f1629] px-2.5 text-xs text-[#16233f] dark:text-[#e8edf6] focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
               >
                 <option value="">Semua Tanggal</option>
                 {jadwalTabDates.map((d) => (
@@ -1885,19 +1886,19 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                 ))}
               </select>
               <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748b] dark:text-[#98a6c4]" />
                 <input
                   type="text"
                   value={jadwalSearch}
                   onChange={(e) => setJadwalSearch(e.target.value)}
                   placeholder="Cari ruang / mapel / guru..."
-                  className="w-48 rounded-lg border border-slate-200 bg-white pl-8 pr-2.5 py-1.5 text-xs text-slate-800"
+                  className="h-9 w-48 rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0f1629] pl-8 pr-2.5 text-xs text-[#16233f] dark:text-[#e8edf6] placeholder:text-[#94a3b8] focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
                 />
               </div>
               <button
                 type="button"
                 onClick={handleDownloadJadwalPdf}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#16233f] dark:bg-[#19233d] dark:border dark:border-[#34456c] px-3 text-xs font-semibold text-white dark:text-[#e8edf6] hover:bg-[#1f3159] dark:hover:bg-[#223052] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <FileDown className="h-3.5 w-3.5" />
                 Unduh PDF Jadwal
@@ -1907,52 +1908,52 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
 
           {filteredJadwalTab.length === 0 ? (
             <div className="p-10 text-center space-y-1">
-              <p className="text-sm font-semibold text-slate-700">
+              <p className="text-sm font-semibold text-[#16233f] dark:text-[#e8edf6]">
                 Belum ada jadwal ujian untuk Wilayah {gender}
               </p>
-              <p className="text-xs text-slate-500">
-                Silakan tambahkan ruangan dan jadwal ujian di <b>Menu Admin → Tab 4. Ruangan &amp; Jadwal Ujian</b>, maka jadwal otomatis tampil di sini.
+              <p className="text-xs text-[#64748b] dark:text-[#98a6c4]">
+                Tambahkan ruangan dan jadwal ujian di <strong className="text-[#16233f] dark:text-[#e8edf6]">Menu Admin → Tab 4. Ruangan &amp; Jadwal Ujian</strong> agar jadwal tampil di sini.
               </p>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+              <table className="ledger-table w-full text-left text-xs">
+                <thead>
                   <tr>
-                    <th className="px-4 py-3 font-semibold">Tanggal &amp; Jam</th>
-                    <th className="px-3 py-3 font-semibold">Jenis</th>
-                    <th className="px-3 py-3 font-semibold">Ruangan</th>
-                    <th className="px-3 py-3 font-semibold">Kelas</th>
-                    <th className="px-3 py-3 font-semibold">Mata Pelajaran</th>
-                    <th className="px-3 py-3 font-semibold">Pengawas 1 &amp; 2</th>
-                    <th className="px-4 py-3 text-right font-semibold">Aksi</th>
+                    <th className="px-4 py-3">Tanggal &amp; Jam</th>
+                    <th className="px-3 py-3">Jenis</th>
+                    <th className="px-3 py-3">Ruangan</th>
+                    <th className="px-3 py-3">Kelas</th>
+                    <th className="px-3 py-3">Mata Pelajaran</th>
+                    <th className="px-3 py-3">Pengawas 1 &amp; 2</th>
+                    <th className="px-4 py-3 text-right">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#eef2f6] dark:divide-[#1f2c47]">
                   {filteredJadwalTab.map((sc) => (
-                    <tr key={sc.id} className="hover:bg-slate-50/80">
+                    <tr key={sc.id} className="hover:bg-[#f8fafc] dark:hover:bg-[#19233d]/55 transition-colors">
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="font-semibold text-slate-900">{formatTanggalIndo(sc.tanggal)}</div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="font-semibold text-[#16233f] dark:text-[#e8edf6]">{formatTanggalIndo(sc.tanggal)}</div>
+                        <div className="text-[11px] font-mono-num text-[#64748b] dark:text-[#98a6c4]">
                           {sc.sesi ? `${sc.sesi} · ` : ''}{sc.jam}
                         </div>
                       </td>
-                      <td className="px-3 py-3 whitespace-nowrap text-slate-700 font-medium">{sc.jenisUjian}</td>
-                      <td className="px-3 py-3 whitespace-nowrap font-bold text-teal-800">{sc.ruangan}</td>
-                      <td className="px-3 py-3 font-medium text-slate-800">{sc.kelas}</td>
-                      <td className="px-3 py-3 font-semibold text-slate-900">
+                      <td className="px-3 py-3 whitespace-nowrap text-[#4a5a75] dark:text-[#c7d3ea] font-medium">{sc.jenisUjian}</td>
+                      <td className="px-3 py-3 whitespace-nowrap font-bold text-[#243b73] dark:text-[#9bb4f5]">{sc.ruangan}</td>
+                      <td className="px-3 py-3 font-medium text-[#16233f] dark:text-[#e8edf6]">{sc.kelas}</td>
+                      <td className="px-3 py-3 font-semibold text-[#16233f] dark:text-[#e8edf6]">
                         {sc.mapel}
-                        {sc.catatan && <div className="text-[10px] font-normal text-slate-500">{sc.catatan}</div>}
+                        {sc.catatan && <div className="text-[10px] font-normal text-[#64748b] dark:text-[#98a6c4]">{sc.catatan}</div>}
                       </td>
                       <td className="px-3 py-3">
-                        <div className="font-medium text-slate-900">{sc.pengawas1}</div>
-                        {sc.pengawas2 && <div className="text-[11px] text-slate-500">2. {sc.pengawas2}</div>}
+                        <div className="font-medium text-[#16233f] dark:text-[#e8edf6]">{sc.pengawas1}</div>
+                        {sc.pengawas2 && <div className="text-[11px] text-[#64748b] dark:text-[#98a6c4]">2. {sc.pengawas2}</div>}
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => applyScheduleAndLoad(sc)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-800"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3 py-1.5 text-[11px] font-semibold text-white dark:text-[#0d1526] hover:bg-[#1b2e5a] dark:hover:bg-[#b5c9f8] transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <Play className="h-3 w-3" />
                           Buka Ruang
@@ -1970,73 +1971,74 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
         <div className="space-y-5">
           {/* KPI Ringkasan Rekap Berita Acara */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e] p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-[#64748b] dark:text-[#98a6c4]">
                 Berita Acara Terisi
               </div>
-              <div className="mt-1 font-mono-num text-2xl font-bold text-slate-900">
+              <div className="mt-1 font-mono-num text-2xl font-bold text-[#16233f] dark:text-[#e8edf6]">
                 {rekapKpi.totalRuang}
               </div>
-              <div className="mt-0.5 text-[11px] text-slate-500">
+              <div className="mt-0.5 text-[11px] text-[#64748b] dark:text-[#98a6c4]">
                 Sesi / ruang terekap ({gender})
               </div>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e] p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-[#64748b] dark:text-[#98a6c4]">
                 Total Peserta Diuji
               </div>
-              <div className="mt-1 font-mono-num text-2xl font-bold text-slate-900">
+              <div className="mt-1 font-mono-num text-2xl font-bold text-[#16233f] dark:text-[#e8edf6]">
                 {rekapKpi.totalSiswa}
               </div>
-              <div className="mt-0.5 text-[11px] text-slate-500">
+              <div className="mt-0.5 text-[11px] text-[#64748b] dark:text-[#98a6c4]">
                 Akumulasi peserta sesuai filter
               </div>
             </div>
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+            <div className="rounded-xl border border-[#bde5d3] dark:border-[#215940] bg-[#f2fbf7] dark:bg-[#10291e] p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-[#176944] dark:text-[#6ee7b7]">
                 Peserta Hadir
               </div>
               <div className="mt-1 flex items-baseline gap-2">
-                <span className="font-mono-num text-2xl font-bold text-emerald-800">
+                <span className="font-mono-num text-2xl font-bold text-[#145839] dark:text-[#a7f3d0]">
                   {rekapKpi.totalHadir}
                 </span>
-                <span className="font-mono-num text-xs font-bold text-emerald-700">
+                <span className="font-mono-num text-xs font-bold text-[#176944] dark:text-[#6ee7b7]">
                   ({rekapKpi.persenHadir}%)
                 </span>
               </div>
-              <div className="mt-0.5 text-[11px] text-emerald-700">
+              <div className="mt-0.5 text-[11px] text-[#176944] dark:text-[#6ee7b7]/90">
                 Mengikuti ujian sesuai jadwal
               </div>
             </div>
-            <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-rose-700">
+            <div className="rounded-xl border border-[#f5c2c7] dark:border-[#6e242c] bg-[#fef4f5] dark:bg-[#2b1419] p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-[#b42332] dark:text-[#fda4af]">
                 Tidak Hadir / Susulan
               </div>
-              <div className="mt-1 font-mono-num text-2xl font-bold text-rose-800">
+              <div className="mt-1 font-mono-num text-2xl font-bold text-[#991b29] dark:text-[#fecdd3]">
                 {rekapKpi.totalTidakHadir}
               </div>
-              <div className="mt-0.5 text-[11px] font-medium text-rose-700">
-                Sakit: {rekapKpi.totalSakit} · Izin: {rekapKpi.totalIzin} · Alfa: {rekapKpi.totalAlfa}
+              <div className="mt-0.5 text-[11px] font-medium font-mono-num text-[#b42332] dark:text-[#fda4af]/90">
+                S: {rekapKpi.totalSakit} · I: {rekapKpi.totalIzin} · A: {rekapKpi.totalAlfa}
               </div>
             </div>
           </div>
 
           {/* Tabel Rekap Hasil Pengisian Berita Acara */}
-          <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-            <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e] overflow-hidden">
+            <div className="flex flex-col gap-3 border-b border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#19233d]/60 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">
-                  Rekap Hasil Pengisian Berita Acara Ujian · Wilayah {gender} ({filteredRiwayat.length} BA)
+                <h3 className="text-sm font-semibold text-[#16233f] dark:text-[#e8edf6]">
+                  Rekap Hasil Pengisian Berita Acara Ujian · Wilayah {gender}{' '}
+                  <span className="font-mono-num text-[#64748b] dark:text-[#98a6c4]">({filteredRiwayat.length} BA)</span>
                 </h3>
-                <p className="text-xs text-slate-500">
-                  Seluruh Berita Acara yang telah disimpan otomatis terekap di sini. Klik <b>Edit BA</b> untuk meninjau/mengubah atau <b>PDF BA</b> untuk langsung mencetak dokumen resmi.
+                <p className="text-xs text-[#64748b] dark:text-[#98a6c4] mt-0.5">
+                  Seluruh Berita Acara tersimpan terekap otomatis. Klik <strong className="text-[#16233f] dark:text-[#e8edf6]">Edit BA</strong> untuk meninjau atau <strong className="text-[#16233f] dark:text-[#e8edf6]">PDF BA</strong> untuk mencetak dokumen resmi.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={rekapTanggalFilter}
                   onChange={(e) => setRekapTanggalFilter(e.target.value)}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
+                  className="h-9 rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0f1629] px-2.5 text-xs text-[#16233f] dark:text-[#e8edf6] focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
                 >
                   <option value="">Semua Tanggal</option>
                   {availableRekapDates.map((d) => (
@@ -2049,7 +2051,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                   <select
                     value={rekapJenisFilter}
                     onChange={(e) => setRekapJenisFilter(e.target.value)}
-                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
+                    className="h-9 rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0f1629] px-2.5 text-xs text-[#16233f] dark:text-[#e8edf6] focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
                   >
                     <option value="">Semua Jenis</option>
                     {rekapJenisOptions.map((j) => (
@@ -2060,19 +2062,19 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                   </select>
                 )}
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748b] dark:text-[#98a6c4]" />
                   <input
                     type="text"
                     value={rekapSearch}
                     onChange={(e) => setRekapSearch(e.target.value)}
                     placeholder="Cari ruang / mapel / pengawas..."
-                    className="w-44 rounded-lg border border-slate-200 bg-white pl-8 pr-2.5 py-1.5 text-xs text-slate-800"
+                    className="h-9 w-44 rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0f1629] pl-8 pr-2.5 text-xs text-[#16233f] dark:text-[#e8edf6] placeholder:text-[#94a3b8] focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={handleDownloadRekapUjianPdf}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#16233f] dark:bg-[#19233d] dark:border dark:border-[#34456c] px-3 text-xs font-semibold text-white dark:text-[#e8edf6] hover:bg-[#1f3159] dark:hover:bg-[#223052] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <FileDown className="h-3.5 w-3.5" />
                   Rekap PDF
@@ -2080,7 +2082,7 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                 <button
                   type="button"
                   onClick={handleDownloadRekapCsv}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#bde5d3] dark:border-[#215940] bg-[#f2fbf7] dark:bg-[#10291e] px-3 text-xs font-semibold text-[#176944] dark:text-[#6ee7b7] hover:bg-[#e5f6ee] dark:hover:bg-[#143728] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5" />
                   Excel / CSV
@@ -2088,69 +2090,70 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => loadRiwayatDanSusulan()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  title="Segarkan rekap Berita Acara"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0f1629] text-[#4a5a75] dark:text-[#c7d3ea] hover:bg-[#f1f4f9] dark:hover:bg-[#19233d] transition-colors cursor-pointer shrink-0"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${loadingRiwayat ? 'animate-spin' : ''}`} />
                 </button>
               </div>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+              <table className="ledger-table w-full text-left text-xs">
+                <thead>
                   <tr>
-                    <th className="px-4 py-3 font-semibold">Tanggal &amp; Jam</th>
-                    <th className="px-3 py-3 font-semibold">Ruang &amp; Kelas</th>
-                    <th className="px-3 py-3 font-semibold">Mapel &amp; Jenis</th>
-                    <th className="px-3 py-3 font-semibold">Pengawas 1 &amp; 2</th>
-                    <th className="px-3 py-3 font-semibold">Kehadiran (H/S/I/A)</th>
-                    <th className="px-3 py-3 font-semibold">Kondisi &amp; Catatan BA</th>
-                    <th className="px-4 py-3 text-right font-semibold">Aksi</th>
+                    <th className="px-4 py-3">Tanggal &amp; Jam</th>
+                    <th className="px-3 py-3">Ruang &amp; Kelas</th>
+                    <th className="px-3 py-3">Mapel &amp; Jenis</th>
+                    <th className="px-3 py-3">Pengawas 1 &amp; 2</th>
+                    <th className="px-3 py-3">Kehadiran (H/S/I/A)</th>
+                    <th className="px-3 py-3">Kondisi &amp; Catatan BA</th>
+                    <th className="px-4 py-3 text-right">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#eef2f6] dark:divide-[#1f2c47]">
                   {filteredRiwayat.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
-                        Belum ada Berita Acara ujian tersimpan untuk filter &amp; wilayah ini. Silakan isi dan simpan pada tab <b>Pelaksanaan Ujian</b>.
+                      <td colSpan={7} className="px-4 py-10 text-center text-[#64748b] dark:text-[#98a6c4]">
+                        Belum ada Berita Acara ujian tersimpan untuk filter &amp; wilayah ini. Silakan isi dan simpan pada tab <strong className="text-[#16233f] dark:text-[#e8edf6]">Pelaksanaan Ujian</strong>.
                       </td>
                     </tr>
                   ) : (
                     filteredRiwayat.map((item) => (
-                      <tr key={item.id} className="hover:bg-slate-50/80 align-top">
+                      <tr key={item.id} className="hover:bg-[#f8fafc] dark:hover:bg-[#19233d]/55 align-top transition-colors">
                         <td className="px-4 py-3 whitespace-nowrap">
-                          <div className="font-semibold text-slate-900">{item.tglIndo || formatTanggalIndo(item.tanggal)}</div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="font-semibold text-[#16233f] dark:text-[#e8edf6]">{item.tglIndo || formatTanggalIndo(item.tanggal)}</div>
+                          <div className="text-[11px] font-mono-num text-[#64748b] dark:text-[#98a6c4]">
                             {item.sesi ? `${item.sesi} · ` : ''}{item.jam || '-'}
                           </div>
                         </td>
                         <td className="px-3 py-3">
-                          <div className="font-bold text-teal-800 whitespace-nowrap">{item.ruang}</div>
-                          <div className="text-[11px] font-medium text-slate-700">{item.kelas}</div>
+                          <div className="font-bold text-[#243b73] dark:text-[#9bb4f5] whitespace-nowrap">{item.ruang}</div>
+                          <div className="text-[11px] font-medium text-[#4a5a75] dark:text-[#c7d3ea]">{item.kelas}</div>
                         </td>
                         <td className="px-3 py-3">
-                          <div className="font-semibold text-slate-900">{item.mapel}</div>
-                          <div className="text-[11px] text-slate-500">{item.jenisUjian}</div>
+                          <div className="font-semibold text-[#16233f] dark:text-[#e8edf6]">{item.mapel}</div>
+                          <div className="text-[11px] text-[#64748b] dark:text-[#98a6c4]">{item.jenisUjian}</div>
                         </td>
                         <td className="px-3 py-3">
-                          <div className="font-medium text-slate-900">{item.pengawas}</div>
+                          <div className="font-medium text-[#16233f] dark:text-[#e8edf6]">{item.pengawas}</div>
                           {item.pengawas2 && item.pengawas2 !== '-' && (
-                            <div className="text-[11px] text-slate-500">2. {item.pengawas2}</div>
+                            <div className="text-[11px] text-[#64748b] dark:text-[#98a6c4]">2. {item.pengawas2}</div>
                           )}
                         </td>
                         <td className="px-3 py-3 whitespace-nowrap">
-                          <div className="font-mono-num font-bold text-emerald-700">
+                          <div className="font-mono-num font-bold text-[#176944] dark:text-[#6ee7b7]">
                             {item.hadir}/{item.totalSiswa} ({item.persenHadir}%)
                           </div>
-                          <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-semibold">
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">S:{item.sakit}</span>
-                            <span className="rounded bg-sky-100 px-1.5 py-0.5 text-sky-800">I:{item.izin}</span>
-                            <span className="rounded bg-rose-100 px-1.5 py-0.5 text-rose-800">A:{item.alfa}</span>
+                          <div className="mt-1 flex items-center gap-1 text-[10px] font-mono-num font-semibold">
+                            <span className={`rounded px-1.5 py-0.5 ${STATUS_STAMPS.S.stamp}`}>S:{item.sakit}</span>
+                            <span className={`rounded px-1.5 py-0.5 ${STATUS_STAMPS.I.stamp}`}>I:{item.izin}</span>
+                            <span className={`rounded px-1.5 py-0.5 ${STATUS_STAMPS.A.stamp}`}>A:{item.alfa}</span>
                           </div>
                         </td>
                         <td className="px-3 py-3 max-w-xs">
-                          <div className="font-semibold text-slate-800">{item.kondisiUjian || 'Tertib & Lancar'}</div>
+                          <div className="font-semibold text-[#16233f] dark:text-[#e8edf6]">{item.kondisiUjian || 'Tertib & Lancar'}</div>
                           {item.catatanKejadian && (
-                            <div className="text-[11px] text-slate-600 line-clamp-2">{item.catatanKejadian}</div>
+                            <div className="text-[11px] text-[#64748b] dark:text-[#98a6c4] line-clamp-2">{item.catatanKejadian}</div>
                           )}
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -2158,14 +2161,14 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
                             <button
                               type="button"
                               onClick={() => openFromHistory(item)}
-                              className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100"
+                              className="rounded-md border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0f1629] px-2.5 py-1 text-[11px] font-semibold text-[#16233f] dark:text-[#e8edf6] hover:bg-[#f1f4f9] dark:hover:bg-[#19233d] transition-colors cursor-pointer"
                             >
                               Edit BA
                             </button>
                             <button
                               type="button"
                               onClick={() => handlePrintRekapItemBaPdf(item)}
-                              className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                              className="inline-flex items-center gap-1 rounded-md bg-[#243b73] dark:bg-[#9bb4f5] px-2.5 py-1 text-[11px] font-semibold text-white dark:text-[#0d1526] hover:bg-[#1b2e5a] dark:hover:bg-[#b5c9f8] transition-colors cursor-pointer"
                             >
                               <Printer className="h-3 w-3" />
                               PDF BA
@@ -2181,63 +2184,64 @@ export const UjianModule: React.FC<UjianModuleProps> = ({
           </div>
 
           {/* Tabel Daftar Susulan Ujian Otomatis */}
-          <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-            <div className="border-b border-slate-200 px-5 py-4">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Daftar Susulan Ujian Otomatis · Wilayah {gender} ({filteredSusulan.length} Santri)
+          <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e] overflow-hidden">
+            <div className="border-b border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#19233d]/60 px-5 py-4">
+              <h3 className="text-sm font-semibold text-[#16233f] dark:text-[#e8edf6]">
+                Daftar Susulan Ujian Otomatis · Wilayah {gender}{' '}
+                <span className="font-mono-num text-[#64748b] dark:text-[#98a6c4]">({filteredSusulan.length} Santri)</span>
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#64748b] dark:text-[#98a6c4] mt-0.5">
                 Santri dengan status Sakit (S), Izin (I), atau Alfa (A) pada Berita Acara otomatis terekap sebagai peserta ujian susulan.
               </p>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+              <table className="ledger-table w-full text-left text-xs">
+                <thead>
                   <tr>
-                    <th className="px-4 py-3 font-semibold">Tanggal &amp; Jenis</th>
-                    <th className="px-3 py-3 font-semibold">Nama Santri</th>
-                    <th className="px-3 py-3 font-semibold">Kelas &amp; Ruang</th>
-                    <th className="px-3 py-3 font-semibold">Mata Pelajaran</th>
-                    <th className="px-3 py-3 font-semibold">Status</th>
-                    <th className="px-4 py-3 font-semibold">Keterangan &amp; Pengawas</th>
+                    <th className="px-4 py-3">Tanggal &amp; Jenis</th>
+                    <th className="px-3 py-3">Nama Santri</th>
+                    <th className="px-3 py-3">Kelas &amp; Ruang</th>
+                    <th className="px-3 py-3">Mata Pelajaran</th>
+                    <th className="px-3 py-3">Status</th>
+                    <th className="px-4 py-3">Keterangan &amp; Pengawas</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#eef2f6] dark:divide-[#1f2c47]">
                   {filteredSusulan.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                      <td colSpan={6} className="px-4 py-8 text-center text-[#64748b] dark:text-[#98a6c4]">
                         Tidak ada santri susulan yang tercatat pada filter ini.
                       </td>
                     </tr>
                   ) : (
                     filteredSusulan.map((s, i) => (
-                      <tr key={i} className="hover:bg-slate-50">
+                      <tr key={i} className="hover:bg-[#f8fafc] dark:hover:bg-[#19233d]/55 transition-colors">
                         <td className="px-4 py-3 whitespace-nowrap">
-                          <div className="font-mono-num font-medium text-slate-900">{s.tgl}</div>
-                          <div className="text-[11px] text-slate-500">{s.jenis}</div>
+                          <div className="font-mono-num font-medium text-[#16233f] dark:text-[#e8edf6]">{s.tgl}</div>
+                          <div className="text-[11px] text-[#64748b] dark:text-[#98a6c4]">{s.jenis}</div>
                         </td>
-                        <td className="px-3 py-3 font-semibold text-slate-900">{s.nama}</td>
+                        <td className="px-3 py-3 font-semibold text-[#16233f] dark:text-[#e8edf6]">{s.nama}</td>
                         <td className="px-3 py-3">
-                          <div className="font-medium text-slate-800">{s.kelas}</div>
-                          {s.ruang && <div className="text-[11px] text-teal-700">{s.ruang}</div>}
+                          <div className="font-medium text-[#16233f] dark:text-[#e8edf6]">{s.kelas}</div>
+                          {s.ruang && <div className="text-[11px] font-semibold text-[#243b73] dark:text-[#9bb4f5]">{s.ruang}</div>}
                         </td>
-                        <td className="px-3 py-3 font-semibold text-slate-800">{s.mapel}</td>
+                        <td className="px-3 py-3 font-semibold text-[#16233f] dark:text-[#e8edf6]">{s.mapel}</td>
                         <td className="px-3 py-3 whitespace-nowrap">
                           <span
                             className={`inline-flex rounded px-2 py-0.5 text-[11px] font-bold ${
                               s.status === 'S'
-                                ? 'bg-amber-100 text-amber-800'
+                                ? STATUS_STAMPS.S.stamp
                                 : s.status === 'I'
-                                ? 'bg-sky-100 text-sky-800'
-                                : 'bg-rose-100 text-rose-800'
+                                ? STATUS_STAMPS.I.stamp
+                                : STATUS_STAMPS.A.stamp
                             }`}
                           >
                             {s.status === 'S' ? 'Sakit (S)' : s.status === 'I' ? 'Izin (I)' : 'Alfa (A)'}
                           </span>
                         </td>
                         <td className="px-4 py-3">
-                          <div className="text-rose-700 font-medium">{s.keterangan || '-'}</div>
-                          {s.pengawas && <div className="text-[11px] text-slate-500">Pengawas: {s.pengawas}</div>}
+                          <div className="text-[#b42332] dark:text-[#fda4af] font-medium">{s.keterangan || '-'}</div>
+                          {s.pengawas && <div className="text-[11px] text-[#64748b] dark:text-[#98a6c4]">Pengawas: {s.pengawas}</div>}
                         </td>
                       </tr>
                     ))

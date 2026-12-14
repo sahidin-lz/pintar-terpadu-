@@ -2232,59 +2232,60 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Account Header */}
-      <div className="rounded-xl border border-teal-200/80 bg-gradient-to-r from-sky-50/70 via-white to-teal-50/60 p-5 shadow-xs flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <UserCheck className="h-5 w-5 text-teal-600" />
-            <h2 className="text-lg font-bold text-slate-900">{unlockedTeacher.nama}</h2>
-            <span className="rounded-md bg-amber-100 border border-amber-300 px-2 py-0.5 font-mono-num text-xs font-bold text-amber-950">
-              Token Login: {activeTokenStr}
-            </span>
-            <span
-              className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
-                isMultiRoleTeacher
-                  ? 'border-indigo-300 bg-indigo-50 text-indigo-900'
-                  : 'border-emerald-300 bg-emerald-50 text-emerald-900'
-              }`}
-            >
-              {isMultiRoleTeacher
-                ? `Multi-Peran (${ownedRoleModulesCount} Amanah)`
-                : '1 Peran Sesuai Template'}
-            </span>
+      {/* Account Header — Deep Ink Executive Banner */}
+      <div className="rounded-xl bg-[#16233f] dark:bg-[#0a0f1d] border border-[#273454] p-5 text-white flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-start gap-3.5 min-w-0">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f0c24b] text-[#16233f] shrink-0">
+            <UserCheck className="h-5 w-5" />
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
-            <span className="font-semibold text-slate-700">Hak Akses Peran Sesuai Template:</span>
-            {allMyRoles.map((r) => (
-              <span
-                key={r}
-                className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
-                  r === 'Pimpinan'
-                    ? 'border-amber-300 bg-amber-50 text-amber-900'
-                    : 'border-teal-200 bg-teal-50 text-teal-900'
-                }`}
-              >
-                {r === 'Guru' ? 'Guru (Jadwal Mengajar)' : r}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h2 className="font-display text-lg font-bold tracking-tight text-white truncate">
+                {unlockedTeacher.nama}
+              </h2>
+              <span className="font-mono-num text-xs font-semibold text-[#f0c24b]">
+                Token {activeTokenStr}
               </span>
-            ))}
-            <span aria-hidden="true">·</span>
-            <span>Wilayah {unlockedTeacher.genderScope}</span>
-            {hasRoleWaliKelas && unlockedTeacher.waliKelasOf && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-semibold text-teal-700">Wali Kelas {unlockedTeacher.waliKelasOf}</span>
-              </>
-            )}
-            {hasRoleWaliAsrama && unlockedTeacher.kamarBinaan && unlockedTeacher.kamarBinaan.length > 0 && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-semibold text-sky-700">Kamar: {unlockedTeacher.kamarBinaan.join(', ')}</span>
-              </>
-            )}
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-300">
+              <span>{allMyRoles.map((r) => (r === 'Guru' ? 'Guru Akademik' : r)).join(' · ')}</span>
+              <span aria-hidden="true" className="opacity-40">·</span>
+              <span>Wilayah {unlockedTeacher.genderScope}</span>
+              {hasRoleWaliKelas && unlockedTeacher.waliKelasOf && (
+                <>
+                  <span aria-hidden="true" className="opacity-40">·</span>
+                  <span>Wali Kelas {unlockedTeacher.waliKelasOf}</span>
+                </>
+              )}
+              {hasRoleWaliAsrama && unlockedTeacher.kamarBinaan && unlockedTeacher.kamarBinaan.length > 0 && (
+                <>
+                  <span aria-hidden="true" className="opacity-40">·</span>
+                  <span>Kamar {unlockedTeacher.kamarBinaan.join(', ')}</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenQuickPresensi(unlockedTeacher.nama)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#f0c24b] px-3.5 py-2 text-xs font-bold text-[#16233f] hover:bg-[#f5cf6b] whitespace-nowrap transition-colors"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            Input presensi
+          </button>
+          {(hasRoleWaliKelas || hasRoleWaliAsrama || hasRoleGuruWali || isPimpinanOrAdmin) && (
+            <button
+              type="button"
+              onClick={onOpenWaliKelas}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/15 whitespace-nowrap transition-colors"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Pembinaan
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -2294,51 +2295,33 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
               });
               notify(`Kartu Akses Login PDF untuk ${unlockedTeacher.nama} berhasil diunduh.`, 'success');
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950 hover:bg-amber-100"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/15 whitespace-nowrap transition-colors"
           >
-            <KeyRound className="h-3.5 w-3.5 text-amber-700" />
-            Unduh Kartu Login Saya (PDF)
+            <KeyRound className="h-3.5 w-3.5 text-[#f0c24b]" />
+            Kartu login
           </button>
           <button
             type="button"
             onClick={() => handleCopyPersonalLink(unlockedTeacher.nama)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/15 whitespace-nowrap transition-colors"
           >
             <Copy className="h-3.5 w-3.5" />
-            Salin Link Presensi
+            Salin link
           </button>
-          <button
-            type="button"
-            onClick={() => onOpenQuickPresensi(unlockedTeacher.nama)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-700 shadow-xs"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            Input Presensi
-          </button>
-          {(hasRoleWaliKelas || hasRoleWaliAsrama || hasRoleGuruWali || isPimpinanOrAdmin) && (
-            <button
-              type="button"
-              onClick={onOpenWaliKelas}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-violet-700 shadow-xs"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Pembinaan &amp; Portofolio
-            </button>
-          )}
           {isAdminSuperOrSim && (
             <button
               type="button"
               onClick={() => setShowAllRoleTabs((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/5 px-2.5 py-2 text-[11px] font-semibold text-slate-200 hover:bg-white/15 whitespace-nowrap transition-colors"
               title="Pratinjau Admin Super: Tampilkan semua tab peran"
             >
-              {showAllRoleTabs ? 'Sesuaikan Peran Saya' : 'Pratinjau Semua Peran'}
+              {showAllRoleTabs ? 'Peran saya' : 'Semua peran'}
             </button>
           )}
           <button
             type="button"
             onClick={() => onUnlock(null)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/15 whitespace-nowrap transition-colors"
           >
             <LogOut className="h-3.5 w-3.5" />
             Keluar
@@ -2346,68 +2329,55 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
         </div>
       </div>
 
-      {/* Role Switcher & Navigation Bar — Strictly Filtered by Template Roles (No Excess Roles) */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
+      {/* Role Switcher & Navigation Bar */}
+      <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] p-4 sm:p-5 space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-teal-50 border border-teal-200 px-2.5 py-1 text-xs font-bold text-teal-900">
-              <Sparkles className="h-3.5 w-3.5 text-teal-600" />
+          <div>
+            <h3 className="font-display text-sm font-bold text-[#16233f] dark:text-white">
+              {isMultiRoleTeacher ? 'Pilih ruang kerja peran' : 'Ruang kerja peran aktif'}
+            </h3>
+            <p className="text-xs text-[#556275] dark:text-[#98a6c0] mt-0.5">
               {isMultiRoleTeacher
-                ? 'Pindah Peran (Multi-Peran Sesuai Template)'
-                : 'Fokus Peran Aktif Sesuai Template'}
-            </span>
-            <span className="text-xs text-slate-600">
-              {isMultiRoleTeacher
-                ? `Akun Anda memiliki ${ownedRoleModulesCount} peran (${allMyRoles.join(' + ')}) — pilih peran di bawah:`
-                : hasRoleGuru && !hasRoleQuran && !hasRoleWaliAsrama && !hasRoleWaliKelas && !hasRoleGuruWali
-                ? 'Akun Guru Akademik murni (Jadwal Mengajar Pekanan, Laju Materi & Kehadiran Kelas) tanpa peran tambahan.'
-                : `Menampilkan modul sesuai peran Anda di template (${allMyRoles.join(', ')}).`}
-            </span>
+                ? `Akun Anda memiliki ${ownedRoleModulesCount} amanah (${allMyRoles.join(', ')}).`
+                : `Menampilkan modul sesuai amanah Anda (${allMyRoles.join(', ')}).`}
+            </p>
           </div>
           {isMultiRoleTeacher && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowRoleComparisonMatrix((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50/80 px-2.5 py-1 text-[11px] font-semibold text-sky-900 hover:bg-sky-100"
-              >
-                <BarChart3 className="h-3.5 w-3.5 text-sky-600" />
-                {showRoleComparisonMatrix ? 'Tutup Ringkasan Peran' : 'Ringkasan Fungsi Peran'}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowRoleComparisonMatrix((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9] dark:bg-[#0e1424] px-3 py-1.5 text-xs font-semibold text-[#16233f] dark:text-slate-100 hover:bg-[#e8edf5] dark:hover:bg-[#1c2742] self-start sm:self-auto whitespace-nowrap transition-colors"
+            >
+              <BarChart3 className="h-3.5 w-3.5 text-[#243b73] dark:text-[#9bb4f5]" />
+              {showRoleComparisonMatrix ? 'Tutup panduan peran' : 'Panduan peran'}
+            </button>
           )}
         </div>
 
-        {/* Role Focus Cards — Only render cards for roles this teacher actually owns (when multi-role or showAllRoleTabs) */}
+        {/* Role Focus Cards */}
         {(isMultiRoleTeacher || showAllRoleTabs) && (
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {(hasRoleGuru || showAllRoleTabs) && (
               <button
                 type="button"
                 onClick={() => setProgressTab('mengajar')}
-                className={`text-left rounded-xl border p-3 transition-all ${
+                className={`text-left rounded-xl border p-3.5 transition-colors ${
                   progressTab === 'mengajar'
-                    ? 'border-teal-400 bg-gradient-to-br from-teal-50 via-emerald-50/40 to-white ring-2 ring-teal-200/70 shadow-xs'
-                    : 'border-slate-200 bg-slate-50/60 hover:bg-white hover:border-teal-300'
+                    ? 'border-[#243b73] dark:border-[#9bb4f5] bg-[#243b73]/[0.05] dark:bg-[#9bb4f5]/10'
+                    : 'border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9]/60 dark:bg-[#0e1424] hover:border-[#243b73]/40'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-teal-900">
-                    <BookOpen className="h-4 w-4 text-teal-600" />
-                    Guru Akademik (Jadwal)
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[#16233f] dark:text-white">
+                    <BookOpen className="h-4 w-4 text-[#243b73] dark:text-[#9bb4f5]" />
+                    Guru Akademik
                   </span>
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                      progressTab === 'mengajar'
-                        ? 'bg-teal-600 text-white'
-                        : 'bg-teal-100 text-teal-800'
-                    }`}
-                  >
-                    {progressTab === 'mengajar' ? 'Aktif' : 'Pilih'}
+                  <span className="font-mono-num text-[11px] font-semibold text-[#556275] dark:text-[#98a6c0]">
+                    {(recap?.learningPacing || []).length} kelas
                   </span>
                 </div>
-                <div className="mt-1.5 text-[11px] text-slate-600 leading-snug">
-                  <b>Objek:</b> Rombel ({(recap?.learningPacing || []).length} Kelas) · <b>Fitur:</b> Jadwal Pekanan, Laju Materi &amp; Kehadiran.
+                <div className="mt-1.5 text-[11px] text-[#556275] dark:text-[#98a6c0] leading-relaxed">
+                  Jadwal pekanan, laju materi &amp; kehadiran kelas.
                 </div>
               </button>
             )}
@@ -2416,29 +2386,23 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setProgressTab('quran')}
-                className={`text-left rounded-xl border p-3 transition-all ${
+                className={`text-left rounded-xl border p-3.5 transition-colors ${
                   progressTab === 'quran'
-                    ? 'border-amber-400 bg-gradient-to-br from-amber-50 via-amber-50/40 to-white ring-2 ring-amber-200/70 shadow-xs'
-                    : 'border-slate-200 bg-slate-50/60 hover:bg-white hover:border-amber-300'
+                    ? 'border-[#243b73] dark:border-[#9bb4f5] bg-[#243b73]/[0.05] dark:bg-[#9bb4f5]/10'
+                    : 'border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9]/60 dark:bg-[#0e1424] hover:border-[#243b73]/40'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950">
-                    <Award className="h-4 w-4 text-amber-600" />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[#16233f] dark:text-white">
+                    <Award className="h-4 w-4 text-[#b7791f] dark:text-[#e0ac4c]" />
                     Guru Al-Qur&apos;an
                   </span>
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                      progressTab === 'quran'
-                        ? 'bg-amber-600 text-white'
-                        : 'bg-amber-100 text-amber-900'
-                    }`}
-                  >
-                    {progressTab === 'quran' ? 'Aktif' : 'Pilih'}
+                  <span className="font-mono-num text-[11px] font-semibold text-[#556275] dark:text-[#98a6c0]">
+                    {halaqahRows.length} santri
                   </span>
                 </div>
-                <div className="mt-1.5 text-[11px] text-slate-600 leading-snug">
-                  <b>Objek:</b> Halaqah ({halaqahRows.length} Santri) · <b>Fitur:</b> Jadwal Sesi Halaqah, Ziyadah, Murojaah &amp; Tahsin.
+                <div className="mt-1.5 text-[11px] text-[#556275] dark:text-[#98a6c0] leading-relaxed">
+                  Sesi halaqah, ziyadah, murojaah &amp; tahsin.
                 </div>
               </button>
             )}
@@ -2447,29 +2411,23 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setProgressTab('musyrif')}
-                className={`text-left rounded-xl border p-3 transition-all ${
+                className={`text-left rounded-xl border p-3.5 transition-colors ${
                   progressTab === 'musyrif'
-                    ? 'border-emerald-400 bg-gradient-to-br from-emerald-50 via-teal-50/40 to-white ring-2 ring-emerald-200/70 shadow-xs'
-                    : 'border-slate-200 bg-slate-50/60 hover:bg-white hover:border-emerald-300'
+                    ? 'border-[#243b73] dark:border-[#9bb4f5] bg-[#243b73]/[0.05] dark:bg-[#9bb4f5]/10'
+                    : 'border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9]/60 dark:bg-[#0e1424] hover:border-[#243b73]/40'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-950">
-                    <Home className="h-4 w-4 text-emerald-600" />
-                    Wali Asrama (Musyrif)
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[#16233f] dark:text-white">
+                    <Home className="h-4 w-4 text-[#1f8a5b] dark:text-[#4cc38a]" />
+                    Wali Asrama
                   </span>
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                      progressTab === 'musyrif'
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-emerald-100 text-emerald-900'
-                    }`}
-                  >
-                    {progressTab === 'musyrif' ? 'Aktif' : 'Pilih'}
+                  <span className="font-mono-num text-[11px] font-semibold text-[#556275] dark:text-[#98a6c0]">
+                    {recap?.musyrifProgress.totalSantri ?? 0} santri
                   </span>
                 </div>
-                <div className="mt-1.5 text-[11px] text-slate-600 leading-snug">
-                  <b>Objek:</b> Kamar ({recap?.musyrifProgress.totalSantri ?? 0} Santri) · <b>Fitur:</b> Mutabaah, Manajemen Kamar &amp; Transisi Semester.
+                <div className="mt-1.5 text-[11px] text-[#556275] dark:text-[#98a6c0] leading-relaxed">
+                  Mutabaah, manajemen kamar &amp; transisi semester.
                 </div>
               </button>
             )}
@@ -2478,29 +2436,23 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setProgressTab('walikelas')}
-                className={`text-left rounded-xl border p-3 transition-all ${
+                className={`text-left rounded-xl border p-3.5 transition-colors ${
                   progressTab === 'walikelas'
-                    ? 'border-sky-400 bg-gradient-to-br from-sky-50 via-indigo-50/40 to-white ring-2 ring-sky-200/70 shadow-xs'
-                    : 'border-slate-200 bg-slate-50/60 hover:bg-white hover:border-sky-300'
+                    ? 'border-[#243b73] dark:border-[#9bb4f5] bg-[#243b73]/[0.05] dark:bg-[#9bb4f5]/10'
+                    : 'border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9]/60 dark:bg-[#0e1424] hover:border-[#243b73]/40'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-sky-950">
-                    <ShieldCheck className="h-4 w-4 text-sky-600" />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[#16233f] dark:text-white">
+                    <ShieldCheck className="h-4 w-4 text-[#2b6cb0] dark:text-[#6aa6ec]" />
                     Wali Kelas
                   </span>
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
-                      progressTab === 'walikelas'
-                        ? 'bg-sky-600 text-white'
-                        : 'bg-sky-100 text-sky-900'
-                    }`}
-                  >
-                    {progressTab === 'walikelas' ? 'Aktif' : 'Pilih'}
+                  <span className="font-mono-num text-[11px] font-semibold text-[#556275] dark:text-[#98a6c0]">
+                    {recap?.waliProgress.totalSantri ?? 0} siswa
                   </span>
                 </div>
-                <div className="mt-1.5 text-[11px] text-slate-600 leading-snug">
-                  <b>Objek:</b> Rombel Kelas ({recap?.waliProgress.totalSantri ?? 0} Siswa) · <b>Fitur:</b> Kelola Kelas, Rapor &amp; Kenaikan Kelas + Arsip.
+                <div className="mt-1.5 text-[11px] text-[#556275] dark:text-[#98a6c0] leading-relaxed">
+                  Kelola rombel, rapor, kenaikan kelas &amp; arsip.
                 </div>
               </button>
             )}
@@ -2509,43 +2461,43 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
 
         {/* Collapsible Comparison Matrix: 4 Peran Guru */}
         {showRoleComparisonMatrix && (
-          <div className="rounded-xl border border-sky-200 bg-sky-50/40 overflow-hidden">
-            <div className="border-b border-sky-200/80 bg-gradient-to-r from-sky-100/80 via-teal-50/60 to-white px-4 py-2.5 flex items-center justify-between">
-              <span className="text-xs font-bold text-sky-950">
-                Ringkasan Perbedaan Alur Tampilan, Manajemen Transisi &amp; Fokus Objek Pantauan
+          <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] overflow-hidden">
+            <div className="border-b border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9] dark:bg-[#0e1424] px-4 py-2.5 flex items-center justify-between">
+              <span className="text-xs font-bold text-[#16233f] dark:text-white">
+                Ringkasan Fokus Tugas per Peran
               </span>
-              <span className="text-[11px] font-semibold text-sky-800">
-                Mendukung Multi-Peran (*Switch Role*) dalam 1 Akun
+              <span className="text-[11px] font-medium text-[#556275] dark:text-[#98a6c0]">
+                Multi-peran dalam 1 akun
               </span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs bg-white">
-                <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
+              <table className="ledger-table w-full text-left text-xs bg-white dark:bg-[#151d33]">
+                <thead className="border-b border-[#dde3ec] dark:border-[#273454] bg-[#f4f6f9] dark:bg-[#0e1424] text-[#16233f] dark:text-slate-100">
                   <tr>
-                    <th className="px-4 py-2.5 font-bold">Aspek Pantauan</th>
-                    <th className="px-4 py-2.5 font-bold text-emerald-800">Wali Asrama (Musyrif)</th>
-                    <th className="px-4 py-2.5 font-bold text-amber-800">Guru Al-Qur&apos;an (Halaqah)</th>
-                    <th className="px-4 py-2.5 font-bold text-teal-800">Guru Akademik (Mapel)</th>
-                    <th className="px-4 py-2.5 font-bold text-sky-800">Wali Kelas (Rombel)</th>
+                    <th className="px-4 py-2.5 font-bold">Aspek</th>
+                    <th className="px-4 py-2.5 font-bold">Wali Asrama</th>
+                    <th className="px-4 py-2.5 font-bold">Guru Al-Qur&apos;an</th>
+                    <th className="px-4 py-2.5 font-bold">Guru Akademik</th>
+                    <th className="px-4 py-2.5 font-bold">Wali Kelas</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
+                <tbody className="divide-y divide-[#e8edf5] dark:divide-[#24314f] text-[#556275] dark:text-[#98a6c0]">
                   <tr>
-                    <td className="px-4 py-2 font-semibold text-slate-900">Objek Utama</td>
+                    <td className="px-4 py-2 font-semibold text-[#16233f] dark:text-white">Objek Utama</td>
                     <td className="px-4 py-2">Siswa per Kamar Asrama</td>
                     <td className="px-4 py-2">Siswa per Kelompok Halaqah</td>
                     <td className="px-4 py-2">Kelas &amp; Mata Pelajaran</td>
                     <td className="px-4 py-2">Rombel Akademik &amp; Kenaikan Kelas</td>
                   </tr>
                   <tr>
-                    <td className="px-4 py-2 font-semibold text-slate-900">Metrik &amp; Manajemen</td>
-                    <td className="px-4 py-2">Mutabaah, Posisi Ranjang, Buang (*Soft Detach*), Ambil Mandiri (Anti-Duplikasi)</td>
-                    <td className="px-4 py-2">Matriks Sesi Halaqah, Ziyadah, Murojaah &amp; Tahsin</td>
-                    <td className="px-4 py-2">Matriks Jadwal Pekanan (Anti-Bentrok) &amp; Laju Materi</td>
-                    <td className="px-4 py-2">Kelengkapan Rapor, Kenaikan Kelas (Massal / Individual) &amp; Arsip Terkunci</td>
+                    <td className="px-4 py-2 font-semibold text-[#16233f] dark:text-white">Manajemen</td>
+                    <td className="px-4 py-2">Mutabaah, Posisi Ranjang &amp; Pindah Kamar</td>
+                    <td className="px-4 py-2">Sesi Halaqah, Ziyadah, Murojaah &amp; Tahsin</td>
+                    <td className="px-4 py-2">Jadwal Pekanan &amp; Laju Materi</td>
+                    <td className="px-4 py-2">Kelengkapan Rapor, Kenaikan &amp; Arsip</td>
                   </tr>
                   <tr>
-                    <td className="px-4 py-2 font-semibold text-slate-900">Output Rekap</td>
+                    <td className="px-4 py-2 font-semibold text-[#16233f] dark:text-white">Output Rekap</td>
                     <td className="px-4 py-2">Rapor Karakter &amp; Kamar</td>
                     <td className="px-4 py-2">Rapor Tahfidz / Al-Qur&apos;an</td>
                     <td className="px-4 py-2">Jurnal Mengajar &amp; Silabus</td>
@@ -2558,18 +2510,18 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
         )}
 
         {/* Sub-Tab Bar — Strictly shows only tabs corresponding to the teacher's template roles */}
-        <div className="flex flex-wrap gap-1.5 rounded-xl bg-slate-100/90 p-1.5 border border-slate-200/80 w-full">
+        <div className="flex flex-wrap gap-1.5 rounded-xl bg-[#f1f4f9] dark:bg-[#19233d] p-1.5 border border-[#dde3ec] dark:border-[#273454] w-full">
           {(isPimpinanOrAdmin || showAllRoleTabs) && (
             <button
               type="button"
               onClick={() => setProgressTab('pimpinan')}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap min-w-[155px] ${
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[155px] cursor-pointer ${
                 progressTab === 'pimpinan'
-                  ? 'bg-amber-500 text-white shadow-sm'
-                  : 'text-slate-700 hover:bg-white/80 hover:text-slate-950'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0d1526]'
+                  : 'text-[#4a5a75] dark:text-[#98a6c4] hover:bg-white dark:hover:bg-[#131b2e] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
               }`}
             >
-              <FileText className={`h-3.5 w-3.5 shrink-0 ${progressTab === 'pimpinan' ? 'text-white' : 'text-amber-600'}`} />
+              <FileText className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">Laporan Pimpinan</span>
             </button>
           )}
@@ -2577,27 +2529,27 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
             <button
               type="button"
               onClick={() => setProgressTab('mengajar')}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[130px] ${
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[130px] cursor-pointer ${
                 progressTab === 'mengajar'
-                  ? 'bg-teal-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0d1526]'
+                  : 'text-[#4a5a75] dark:text-[#98a6c4] hover:bg-white dark:hover:bg-[#131b2e] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
               }`}
             >
-              <BookOpen className={`h-3.5 w-3.5 shrink-0 ${progressTab === 'mengajar' ? 'text-white' : 'text-teal-600'}`} />
-              <span className="truncate">Jadwal &amp; Guru Akademik ({(recap?.learningPacing || []).length})</span>
+              <BookOpen className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate font-mono-num">Jadwal &amp; Guru Akademik ({(recap?.learningPacing || []).length})</span>
             </button>
           )}
           {(hasRoleQuran || showAllRoleTabs) && (
             <button
               type="button"
               onClick={() => setProgressTab('quran')}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[130px] ${
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[130px] cursor-pointer ${
                 progressTab === 'quran'
-                  ? 'bg-amber-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0d1526]'
+                  : 'text-[#4a5a75] dark:text-[#98a6c4] hover:bg-white dark:hover:bg-[#131b2e] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
               }`}
             >
-              <Award className={`h-3.5 w-3.5 shrink-0 ${progressTab === 'quran' ? 'text-white' : 'text-amber-600'}`} />
+              <Award className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate font-mono-num">
                 Guru Al-Qur&apos;an ({halaqahRows.length})
               </span>
@@ -2607,13 +2559,13 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
             <button
               type="button"
               onClick={() => setProgressTab('musyrif')}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[130px] ${
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[130px] cursor-pointer ${
                 progressTab === 'musyrif'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0d1526]'
+                  : 'text-[#4a5a75] dark:text-[#98a6c4] hover:bg-white dark:hover:bg-[#131b2e] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
               }`}
             >
-              <Home className={`h-3.5 w-3.5 shrink-0 ${progressTab === 'musyrif' ? 'text-white' : 'text-emerald-600'}`} />
+              <Home className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate font-mono-num">
                 Wali Asrama / Musyrif ({recap?.musyrifProgress.totalSantri ?? 0})
               </span>
@@ -2623,13 +2575,13 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
             <button
               type="button"
               onClick={() => setProgressTab('walikelas')}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[125px] ${
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[125px] cursor-pointer ${
                 progressTab === 'walikelas'
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0d1526]'
+                  : 'text-[#4a5a75] dark:text-[#98a6c4] hover:bg-white dark:hover:bg-[#131b2e] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
               }`}
             >
-              <ShieldCheck className={`h-3.5 w-3.5 shrink-0 ${progressTab === 'walikelas' ? 'text-white' : 'text-sky-600'}`} />
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate font-mono-num">
                 Wali Kelas ({recap?.waliProgress.totalSantri ?? 0})
               </span>
@@ -2639,13 +2591,13 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
             <button
               type="button"
               onClick={() => setProgressTab('guruwali')}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[125px] ${
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[125px] cursor-pointer ${
                 progressTab === 'guruwali'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0d1526]'
+                  : 'text-[#4a5a75] dark:text-[#98a6c4] hover:bg-white dark:hover:bg-[#131b2e] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
               }`}
             >
-              <Users className={`h-3.5 w-3.5 shrink-0 ${progressTab === 'guruwali' ? 'text-white' : 'text-indigo-600'}`} />
+              <Users className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate font-mono-num">
                 Guru Wali ({recap?.guruWaliProgress?.totalSantri ?? 0})
               </span>
@@ -2655,26 +2607,26 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
             <button
               type="button"
               onClick={() => setProgressTab('whatsapp')}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[115px] ${
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[115px] cursor-pointer ${
                 progressTab === 'whatsapp'
-                  ? 'bg-green-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                  ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0d1526]'
+                  : 'text-[#4a5a75] dark:text-[#98a6c4] hover:bg-white dark:hover:bg-[#131b2e] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
               }`}
             >
-              <ShieldCheck className={`h-3.5 w-3.5 shrink-0 ${progressTab === 'whatsapp' ? 'text-white' : 'text-green-600'}`} />
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate font-mono-num">WhatsApp ({waLogs.length})</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => setProgressTab('upload')}
-            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[115px] ${
+            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-[115px] cursor-pointer ${
               progressTab === 'upload'
-                ? 'bg-violet-600 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0d1526]'
+                : 'text-[#4a5a75] dark:text-[#98a6c4] hover:bg-white dark:hover:bg-[#131b2e] hover:text-[#16233f] dark:hover:text-[#e8edf6]'
             }`}
           >
-            <Upload className={`h-3.5 w-3.5 shrink-0 ${progressTab === 'upload' ? 'text-white' : 'text-violet-600'}`} />
+            <Upload className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">Upload &amp; Input</span>
           </button>
         </div>
@@ -2683,18 +2635,18 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
       {progressTab === 'upload' ? (
         <div className="space-y-6">
           {/* 1. Upload via Template Excel Putra & Putri di Akun Login Ini */}
-          <div className="rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50/60 via-teal-50/40 to-white p-5 space-y-4">
+          <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e] p-5 space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white shrink-0">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#eef2fa] dark:bg-[#1d2b4d] text-[#243b73] dark:text-[#9bb4f5] shrink-0">
                   <FileSpreadsheet className="h-5 w-5" />
                 </span>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">
+                  <h3 className="text-sm font-bold text-[#16233f] dark:text-[#e8edf6]">
                     Upload Lewat Template Excel (.xlsx) — Khusus Login {unlockedTeacher.nama}
                   </h3>
-                  <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                    Template Excel mencakup <b>Wilayah Putra &amp; Wilayah Putri</b> (`1A_Siswa_Putra`, `1B_Siswa_Putri`), <b>Jadwal Mengajar</b>, dan <b>Catatan Pembinaan</b> untuk diupload langsung di akun ini.
+                  <p className="text-xs text-[#64748b] dark:text-[#98a6c4] mt-0.5 leading-relaxed">
+                    Template Excel mencakup <strong className="text-[#16233f] dark:text-[#e8edf6]">Wilayah Putra &amp; Wilayah Putri</strong> (`1A_Siswa_Putra`, `1B_Siswa_Putri`), <strong className="text-[#16233f] dark:text-[#e8edf6]">Jadwal Mengajar</strong>, dan <strong className="text-[#16233f] dark:text-[#e8edf6]">Catatan Pembinaan</strong> untuk diupload langsung di akun ini.
                   </p>
                 </div>
               </div>

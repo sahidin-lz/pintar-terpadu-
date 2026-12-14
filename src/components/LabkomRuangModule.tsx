@@ -2375,61 +2375,61 @@ export const LabkomRuangModule: React.FC<Props> = ({
       {/* ====================================================== */}
       {/* 0. DASHBOARD MINGGU INI (RECHARTS: LAB & KAMPUS)       */}
       {/* ====================================================== */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div className="bg-white dark:bg-[#151d33] border border-[#dde3ec] dark:border-[#273454] rounded-xl p-4 sm:p-5 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#e8edf5] dark:border-[#24314f] pb-4">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-teal-50 text-teal-700 border border-teal-200">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#16233f] dark:bg-[#0a0f1d] text-[#f0c24b] shrink-0">
                 <BarChart3 className="h-4 w-4" />
               </span>
-              <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                Dashboard Peminjaman Minggu Ini (Putra &amp; Putri)
+              <h3 className="font-display text-sm sm:text-base font-bold text-[#16233f] dark:text-white">
+                Ringkasan Peminjaman Minggu Ini
               </h3>
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5 font-mono-num">
+            <p className="text-xs text-[#556275] dark:text-[#98a6c0] mt-1 font-mono-num">
               Periode Senin–Minggu: {currentWeekDashboard.rangeLabel} ({currentWeekDashboard.weekStart} s.d.{' '}
               {currentWeekDashboard.weekEnd})
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 sm:flex sm:items-center">
-            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-center sm:text-left">
-              <div className="text-[10px] font-semibold text-slate-500 uppercase">Total Minggu Ini</div>
-              <div className="text-sm sm:text-base font-bold text-slate-900 font-mono-num">
+          <div className="grid grid-cols-3 gap-3 sm:flex sm:items-center sm:gap-5">
+            <div className="text-center sm:text-right">
+              <div className="text-[11px] font-medium text-[#556275] dark:text-[#98a6c0]">Total</div>
+              <div className="text-lg font-bold text-[#16233f] dark:text-white font-mono-num">
                 {currentWeekDashboard.total.toLocaleString('id-ID')}
               </div>
             </div>
-            <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-1.5 text-center sm:text-left">
-              <div className="text-[10px] font-semibold text-blue-700 uppercase">Putra</div>
-              <div className="text-sm sm:text-base font-bold text-blue-900 font-mono-num">
+            <div className="text-center sm:text-right border-l border-[#e8edf5] dark:border-[#24314f] pl-3 sm:pl-5">
+              <div className="text-[11px] font-medium text-[#2b6cb0] dark:text-[#6aa6ec]">Putra</div>
+              <div className="text-lg font-bold text-[#16233f] dark:text-white font-mono-num">
                 {currentWeekDashboard.putraTotal.toLocaleString('id-ID')}
               </div>
             </div>
-            <div className="rounded-lg border border-fuchsia-200 bg-fuchsia-50/70 px-3 py-1.5 text-center sm:text-left">
-              <div className="text-[10px] font-semibold text-fuchsia-700 uppercase">Putri</div>
-              <div className="text-sm sm:text-base font-bold text-fuchsia-900 font-mono-num">
+            <div className="text-center sm:text-right border-l border-[#e8edf5] dark:border-[#24314f] pl-3 sm:pl-5">
+              <div className="text-[11px] font-medium text-[#6b46c1] dark:text-[#a58af0]">Putri</div>
+              <div className="text-lg font-bold text-[#16233f] dark:text-white font-mono-num">
                 {currentWeekDashboard.putriTotal.toLocaleString('id-ID')}
               </div>
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Recharts BarChart: Total Bookings by Lab (Putra vs Putri) */}
-          <div className="lg:col-span-8 rounded-xl border border-slate-200 bg-slate-50/40 p-3.5">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                Total Peminjaman per Labkom / Ruangan (Minggu Ini)
+          <div className="lg:col-span-8">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h4 className="font-display text-xs font-bold text-[#16233f] dark:text-slate-100">
+                Peminjaman per Labkom &amp; Ruangan
               </h4>
               {currentWeekDashboard.topLab && (
-                <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded px-2 py-0.5 font-mono-num">
-                  Teramai: {currentWeekDashboard.topLab.lab} ({currentWeekDashboard.topLab.Total})
+                <span className="text-xs font-medium text-[#556275] dark:text-[#98a6c0] font-mono-num">
+                  Teramai: <strong className="text-[#16233f] dark:text-white">{currentWeekDashboard.topLab.lab}</strong> ({currentWeekDashboard.topLab.Total})
                 </span>
               )}
             </div>
             {currentWeekDashboard.byLabData.length === 0 ? (
-              <div className="h-[220px] flex items-center justify-center text-xs text-slate-400">
-                Belum ada data Lab untuk minggu ini.
+              <div className="h-[220px] flex items-center justify-center rounded-lg border border-dashed border-[#dde3ec] dark:border-[#273454] text-xs text-[#556275] dark:text-[#98a6c0]">
+                Belum ada data peminjaman lab minggu ini.
               </div>
             ) : (
               <div className="h-[230px] w-full">
@@ -2438,10 +2438,10 @@ export const LabkomRuangModule: React.FC<Props> = ({
                     data={currentWeekDashboard.byLabData}
                     margin={{ top: 8, right: 12, left: -16, bottom: 4 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#dde3ec" strokeOpacity={0.6} vertical={false} />
                     <XAxis
                       dataKey="lab"
-                      tick={{ fontSize: 10, fill: '#475569', fontWeight: 600 }}
+                      tick={{ fontSize: 10, fill: '#64748b', fontWeight: 600 }}
                       axisLine={{ stroke: '#cbd5e1' }}
                       tickLine={false}
                       interval={0}
@@ -2459,12 +2459,12 @@ export const LabkomRuangModule: React.FC<Props> = ({
                       contentStyle={{
                         fontSize: '12px',
                         borderRadius: '10px',
-                        borderColor: '#cbd5e1',
+                        borderColor: '#dde3ec',
                       }}
                     />
                     <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 600 }} />
-                    <Bar dataKey="Putra" stackId="a" fill="#2563eb" radius={[0, 0, 0, 0]} />
-                    <Bar dataKey="Putri" stackId="a" fill="#c026d3" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Putra" stackId="a" fill="#2b6cb0" radius={[0, 0, 0, 0]} />
+                    <Bar dataKey="Putri" stackId="a" fill="#6b46c1" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -2472,14 +2472,14 @@ export const LabkomRuangModule: React.FC<Props> = ({
           </div>
 
           {/* Recharts PieChart + Breakdown: Total Bookings by Campus (Putra vs Putri) */}
-          <div className="lg:col-span-4 rounded-xl border border-slate-200 bg-slate-50/40 p-3.5 flex flex-col justify-between">
+          <div className="lg:col-span-4 lg:border-l lg:border-[#e8edf5] lg:dark:border-[#24314f] lg:pl-5 flex flex-col justify-between">
             <div className="flex items-center justify-between gap-2 mb-1">
-              <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                Perbandingan Kampus (Minggu Ini)
+              <h4 className="font-display text-xs font-bold text-[#16233f] dark:text-slate-100">
+                Proporsi Kampus Minggu Ini
               </h4>
             </div>
             {currentWeekDashboard.total === 0 ? (
-              <div className="h-[220px] flex items-center justify-center text-xs text-slate-400 text-center px-4">
+              <div className="h-[220px] flex items-center justify-center rounded-lg border border-dashed border-[#dde3ec] dark:border-[#273454] text-xs text-[#556275] dark:text-[#98a6c0] text-center px-4">
                 Belum ada peminjaman tercatat pada minggu ini ({currentWeekDashboard.rangeLabel}).
               </div>
             ) : (
@@ -2497,22 +2497,22 @@ export const LabkomRuangModule: React.FC<Props> = ({
                         outerRadius={70}
                         paddingAngle={3}
                       >
-                        {currentWeekDashboard.byCampusData.map((entry) => (
-                          <Cell key={entry.name} fill={entry.color} />
+                        {currentWeekDashboard.byCampusData.map((entry, idx) => (
+                          <Cell key={entry.name} fill={idx === 0 ? '#2b6cb0' : '#6b46c1'} />
                         ))}
                       </Pie>
                       <Tooltip
                         contentStyle={{
                           fontSize: '12px',
                           borderRadius: '10px',
-                          borderColor: '#cbd5e1',
+                          borderColor: '#dde3ec',
                         }}
                       />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  {currentWeekDashboard.byCampusData.map((item) => {
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#e8edf5] dark:border-[#24314f]">
+                  {currentWeekDashboard.byCampusData.map((item, idx) => {
                     const pct =
                       currentWeekDashboard.total > 0
                         ? Math.round((item.value / currentWeekDashboard.total) * 100)
@@ -2520,18 +2520,18 @@ export const LabkomRuangModule: React.FC<Props> = ({
                     return (
                       <div
                         key={item.name}
-                        className="rounded-lg bg-white border border-slate-200 px-2.5 py-2 flex items-center justify-between gap-1.5"
+                        className="flex items-center justify-between gap-1.5 py-1"
                       >
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: item.color }}
+                            className="w-2.5 h-2.5 rounded-sm shrink-0"
+                            style={{ backgroundColor: idx === 0 ? '#2b6cb0' : '#6b46c1' }}
                           />
-                          <span className="text-[11px] font-bold text-slate-700 truncate">
+                          <span className="text-xs font-semibold text-[#556275] dark:text-[#98a6c0] truncate">
                             {item.name.replace('Kampus ', '')}
                           </span>
                         </div>
-                        <span className="text-[11px] font-mono-num font-bold text-slate-900 shrink-0">
+                        <span className="text-xs font-mono-num font-bold text-[#16233f] dark:text-white shrink-0">
                           {item.value} ({pct}%)
                         </span>
                       </div>
@@ -2545,20 +2545,20 @@ export const LabkomRuangModule: React.FC<Props> = ({
       </div>
 
       {/* Header Control Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
+      <div className="bg-white dark:bg-[#151d33] border border-[#dde3ec] dark:border-[#273454] rounded-xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-teal-800">
-              <span>SIM Ruangan &amp; Labkom SMA</span>
-              <span className="text-slate-300" aria-hidden="true">·</span>
-              <span>Aktif: {todaySemester.labelLengkap}</span>
-              <span className="text-slate-300" aria-hidden="true">·</span>
-              <span className="font-mono-num text-slate-600">
-                {state?.bookings.length ?? 0} Record Peminjaman
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#556275] dark:text-[#98a6c0]">
+              <span>SIM Ruangan &amp; Labkom</span>
+              <span aria-hidden="true">·</span>
+              <span>{todaySemester.labelLengkap}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono-num">
+                {state?.bookings.length ?? 0} catatan peminjaman
               </span>
             </div>
-            <h2 className="text-lg sm:text-xl font-display font-bold text-slate-900">
-              Peminjaman Labkom, Ruangan SMA &amp; Denah 40 PC
+            <h2 className="text-base sm:text-lg font-display font-bold text-[#16233f] dark:text-white">
+              Peminjaman Labkom, Ruangan &amp; Denah 40 PC
             </h2>
           </div>
 
@@ -2567,10 +2567,10 @@ export const LabkomRuangModule: React.FC<Props> = ({
               type="button"
               onClick={fetchLabkomState}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#1c2742] px-3 py-2 text-xs font-semibold text-[#16233f] dark:text-slate-100 hover:bg-[#f4f6f9] dark:hover:bg-[#243354] whitespace-nowrap transition-colors"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Sinkron Data</span>
+              <span>Sinkron data</span>
             </button>
             <button
               type="button"
@@ -2584,16 +2584,16 @@ export const LabkomRuangModule: React.FC<Props> = ({
                 });
                 notify(`Excel ${fn} berhasil diunduh.`, 'success');
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#243b73] hover:bg-[#1b2d59] dark:bg-[#9bb4f5] dark:hover:bg-[#b6c8fa] px-3.5 py-2 text-xs font-semibold text-white dark:text-[#0a0f1d] whitespace-nowrap transition-colors"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span>Ekspor Excel (.xlsx)</span>
+              <span>Ekspor Excel</span>
             </button>
           </div>
         </div>
 
-        {/* Sub-navigation Tabs (Fit HP 3x3, Tablet 5+4, Laptop 1 Baris Penuh) */}
-        <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-1.5 rounded-xl bg-slate-100 p-1.5 border border-slate-200/80">
+        {/* Sub-navigation Tabs — Clean unified segmented navigation */}
+        <div className="flex flex-wrap gap-1.5 rounded-xl bg-[#eef1f6] dark:bg-[#0e1424] p-1.5 border border-[#dde3ec] dark:border-[#273454]">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -2604,16 +2604,16 @@ export const LabkomRuangModule: React.FC<Props> = ({
                 type="button"
                 onClick={() => setTab(item.id)}
                 title={item.label}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap min-w-0 ${
+                className={`inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap min-w-0 ${
                   active
-                    ? item.activeCls
-                    : 'bg-white/75 text-slate-700 hover:bg-white hover:text-slate-900'
+                    ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
+                    : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#16233f] dark:hover:text-white'
                 }`}
               >
-                <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-white' : item.iconCls}`} />
+                <Icon className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{item.label}</span>
                 {locked && (
-                  <Lock className={`h-3 w-3 shrink-0 ${active ? 'text-white/80' : 'text-slate-400'}`} />
+                  <Lock className={`h-3 w-3 shrink-0 ${active ? 'opacity-80' : 'opacity-50'}`} />
                 )}
               </button>
             );
@@ -2623,32 +2623,32 @@ export const LabkomRuangModule: React.FC<Props> = ({
 
       {/* Login Gate for Admin/Guru Management Tabs */}
       {requiresLogin ? (
-        <div className="mx-auto max-w-lg bg-white border border-slate-200 rounded-xl p-8 text-center space-y-4">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+        <div className="mx-auto max-w-lg bg-white dark:bg-[#151d33] border border-[#dde3ec] dark:border-[#273454] rounded-xl p-8 text-center space-y-4">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-[#16233f]/8 dark:bg-[#9bb4f5]/12 text-[#243b73] dark:text-[#9bb4f5]">
             <Lock className="h-5 w-5" />
           </div>
           <div className="space-y-1">
-            <h3 className="text-base font-semibold text-slate-900">
-              Login Guru atau Admin Diperlukan
+            <h3 className="font-display text-base font-semibold text-[#16233f] dark:text-white">
+              Masuk sebagai guru atau admin
             </h3>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Menu Broadcast Telegram, Booking Massal, Jadwal Tetap KBM, Riwayat Hapus/Import, dan Master Data dapat diakses setelah login Guru atau Admin Super.
+            <p className="text-xs text-[#556275] dark:text-[#98a6c0] leading-relaxed">
+              Menu Broadcast Telegram, Booking Massal, Jadwal Tetap KBM, Riwayat Hapus/Import, dan Master Data dapat diakses setelah login.
             </p>
           </div>
           <div className="flex justify-center gap-2">
             <button
               type="button"
               onClick={onRequestLogin}
-              className="rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
+              className="rounded-lg bg-[#243b73] hover:bg-[#1b2d59] dark:bg-[#9bb4f5] dark:hover:bg-[#b6c8fa] px-4 py-2 text-xs font-semibold text-white dark:text-[#0a0f1d] transition-colors"
             >
-              Login Sekarang
+              Masuk sekarang
             </button>
             <button
               type="button"
               onClick={() => setTab('dashboard')}
-              className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#1c2742] px-4 py-2 text-xs font-semibold text-[#16233f] dark:text-slate-100 hover:bg-[#f4f6f9] dark:hover:bg-[#243354] transition-colors"
             >
-              Kembali ke Status Visual
+              Kembali ke status visual
             </button>
           </div>
         </div>
@@ -2660,15 +2660,15 @@ export const LabkomRuangModule: React.FC<Props> = ({
       {!requiresLogin && tab === 'dashboard' && (
         <div className="space-y-4">
           {/* Controls Bar */}
-          <div className="flex flex-col sm:flex-row gap-2.5 justify-between items-stretch sm:items-center bg-white p-2.5 sm:p-3 rounded-xl border border-slate-200">
-            <div className="grid grid-cols-2 sm:inline-flex gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80">
+          <div className="flex flex-col sm:flex-row gap-2.5 justify-between items-stretch sm:items-center bg-white dark:bg-[#151d33] p-2.5 sm:p-3 rounded-xl border border-[#dde3ec] dark:border-[#273454]">
+            <div className="grid grid-cols-2 sm:inline-flex gap-1 p-1 bg-[#eef1f6] dark:bg-[#0e1424] rounded-xl border border-[#dde3ec] dark:border-[#273454]">
               <button
                 type="button"
                 onClick={() => setViewKampus('PUTRA')}
-                className={`px-3 sm:px-5 py-2 rounded-lg text-[11px] sm:text-xs font-bold uppercase transition-colors whitespace-nowrap ${
+                className={`px-3 sm:px-5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                   viewKampus === 'PUTRA'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-white/80'
+                    ? 'bg-[#16233f] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d]'
+                    : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33]'
                 }`}
               >
                 Kampus Putra
@@ -2676,10 +2676,10 @@ export const LabkomRuangModule: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => setViewKampus('PUTRI')}
-                className={`px-3 sm:px-5 py-2 rounded-lg text-[11px] sm:text-xs font-bold uppercase transition-colors whitespace-nowrap ${
+                className={`px-3 sm:px-5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                   viewKampus === 'PUTRI'
-                    ? 'bg-fuchsia-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-white/80'
+                    ? 'bg-[#16233f] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d]'
+                    : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33]'
                 }`}
               >
                 Kampus Putri

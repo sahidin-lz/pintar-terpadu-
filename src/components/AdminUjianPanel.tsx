@@ -545,32 +545,34 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
   return (
     <div className="space-y-5">
       {/* HEADER BAR & DIRECT LINK TO MENU UJIAN */}
-      <div className="flex flex-col gap-3 rounded-xl border border-teal-200 bg-gradient-to-r from-teal-50/80 via-emerald-50/50 to-white p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#19233d]/70 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <ClipboardCheck className="h-4 w-4 text-teal-700" />
-            <h3 className="text-sm font-bold text-slate-900">
-              Manajemen Ruangan &amp; Jadwal Ujian (Terhubung ke Menu Ujian)
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eef2fa] dark:bg-[#1d2b4d] text-[#243b73] dark:text-[#9bb4f5] shrink-0">
+              <ClipboardCheck className="h-4 w-4" />
+            </span>
+            <h3 className="text-sm font-bold text-[#16233f] dark:text-[#e8edf6]">
+              Manajemen Ruangan &amp; Jadwal Ujian
             </h3>
           </div>
-          <p className="text-xs text-slate-600">
-            Seluruh <b>Ruangan Ujian</b>, daftar <b>Guru Pengawas ({availableTeachers.length} guru)</b>, dan <b>Jadwal Ujian ({localSchedules.length} sesi)</b> yang diisi di sini otomatis muncul &amp; siap dipakai di Menu Ujian.
+          <p className="text-xs text-[#64748b] dark:text-[#98a6c4]">
+            Seluruh <strong className="text-[#16233f] dark:text-[#e8edf6]">Ruangan Ujian</strong>, daftar <strong className="text-[#16233f] dark:text-[#e8edf6]">Guru Pengawas ({availableTeachers.length} guru)</strong>, dan <strong className="text-[#16233f] dark:text-[#e8edf6]">Jadwal Ujian ({localSchedules.length} sesi)</strong> otomatis terhubung ke Menu Ujian.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleExportPdf}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0f1629] px-3 text-xs font-semibold text-[#16233f] dark:text-[#e8edf6] hover:bg-[#f1f4f9] dark:hover:bg-[#19233d] transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Download className="h-3.5 w-3.5 text-teal-700" />
+            <Download className="h-3.5 w-3.5 text-[#243b73] dark:text-[#9bb4f5]" />
             Unduh PDF Jadwal
           </button>
           {onOpenUjian && (
             <button
               type="button"
               onClick={onOpenUjian}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 shadow-xs"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3.5 text-xs font-semibold text-white dark:text-[#0d1526] hover:bg-[#1b2e5a] dark:hover:bg-[#b5c9f8] transition-colors cursor-pointer whitespace-nowrap"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               Buka Menu Ujian
@@ -582,13 +584,13 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
       {/* GRID: A. RUANGAN UJIAN (4 COL) + B. FORM JADWAL UJIAN (8 COL) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
         {/* BAGIAN A: KELOLA RUANGAN UJIAN */}
-        <div className="lg:col-span-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3.5">
+        <div className="lg:col-span-4 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#0f1629] p-4 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-wide text-slate-800">
-                1. Daftar Ruangan Ujian ({localRuangan.length})
+              <h4 className="text-xs font-bold uppercase tracking-wide text-[#16233f] dark:text-[#e8edf6]">
+                1. Daftar Ruangan Ujian <span className="font-mono-num">({localRuangan.length})</span>
               </h4>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-[#64748b] dark:text-[#98a6c4]">
                 Otomatis tampil di dropdown Ruangan Menu Ujian.
               </p>
             </div>
@@ -598,7 +600,7 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
                 setBulkMode((v) => !v);
                 setEditingRuangOld(null);
               }}
-              className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-700 hover:bg-teal-50"
+              className="rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#131b2e] px-2.5 py-1 text-[11px] font-semibold text-[#243b73] dark:text-[#9bb4f5] hover:bg-[#eef2fa] dark:hover:bg-[#1d2b4d] transition-colors cursor-pointer whitespace-nowrap"
             >
               {bulkMode ? 'Mode Satuan' : 'Tambah Banyak'}
             </button>
@@ -606,16 +608,16 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
 
           {/* Label wilayah opsional */}
           <div className="flex items-center gap-1.5 text-[11px]">
-            <span className="text-slate-500 font-medium">Label Wilayah:</span>
+            <span className="text-[#64748b] dark:text-[#98a6c4] font-medium">Label Wilayah:</span>
             {(['NONE', 'PUTRA', 'PUTRI'] as const).map((tag) => (
               <button
                 key={tag}
                 type="button"
                 onClick={() => setRuangTag(tag)}
-                className={`rounded-md px-2 py-0.5 font-semibold transition-colors ${
+                className={`rounded-md px-2 py-0.5 font-semibold transition-colors cursor-pointer ${
                   ruangTag === tag
-                    ? 'bg-teal-700 text-white'
-                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                    ? 'bg-[#243b73] dark:bg-[#9bb4f5] text-white dark:text-[#0d1526]'
+                    : 'border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#131b2e] text-[#4a5a75] dark:text-[#c7d3ea] hover:bg-[#f1f4f9] dark:hover:bg-[#19233d]'
                 }`}
               >
                 {tag === 'NONE' ? 'Bebas' : tag}
@@ -631,27 +633,27 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
                   value={ruangInput}
                   onChange={(e) => setRuangInput(e.target.value)}
                   placeholder="Contoh: RUANG 01 / LAB KOM 1"
-                  className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
+                  className="h-9 flex-1 rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#131b2e] px-3 text-xs text-[#16233f] dark:text-[#e8edf6] placeholder:text-[#94a3b8] focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={savingRuang || !ruangInput.trim()}
-                  className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                  className="inline-flex h-9 items-center gap-1 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3 text-xs font-semibold text-white dark:text-[#0d1526] hover:bg-[#1b2e5a] dark:hover:bg-[#b5c9f8] disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   {editingRuangOld ? <Save className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
                   {editingRuangOld ? 'Simpan' : 'Tambah'}
                 </button>
               </div>
               {editingRuangOld && (
-                <div className="flex items-center justify-between rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-800">
-                  <span>Mengubah: <b>{editingRuangOld}</b></span>
+                <div className="flex items-center justify-between rounded-lg bg-[#fef9ec] dark:bg-[#2c220f] border border-[#f5dca0] dark:border-[#6e5114] px-2.5 py-1.5 text-[11px] text-[#92600a] dark:text-[#fcd34d]">
+                  <span>Mengubah: <strong>{editingRuangOld}</strong></span>
                   <button
                     type="button"
                     onClick={() => {
                       setEditingRuangOld(null);
                       setRuangInput('');
                     }}
-                    className="font-semibold underline"
+                    className="font-semibold underline cursor-pointer"
                   >
                     Batal
                   </button>
@@ -665,13 +667,13 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
                 value={bulkText}
                 onChange={(e) => setBulkText(e.target.value)}
                 placeholder={'Tulis 1 ruangan per baris atau pisahkan koma:\nRUANG 01\nRUANG 02\nRUANG 03\nRUANG 04'}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
+                className="w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#131b2e] px-3 py-2 text-xs text-[#16233f] dark:text-[#e8edf6] placeholder:text-[#94a3b8] focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleSaveBulkRuangan}
                 disabled={savingRuang}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3 text-xs font-semibold text-white dark:text-[#0d1526] hover:bg-[#1b2e5a] dark:hover:bg-[#b5c9f8] disabled:opacity-40 transition-colors cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Simpan Semua Ruangan
@@ -681,21 +683,21 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
 
           {/* List ruangan */}
           {localRuangan.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-500">
-              Belum ada ruangan ujian terdaftar. Silakan tambahkan di atas agar muncul di Menu Ujian.
+            <div className="rounded-lg border border-dashed border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#131b2e] p-4 text-center text-xs text-[#64748b] dark:text-[#98a6c4]">
+              Belum ada ruangan ujian terdaftar. Tambahkan di atas agar muncul di Menu Ujian.
             </div>
           ) : (
             <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
               {localRuangan.map((r) => (
                 <div
                   key={r}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e] px-3 py-2 text-xs"
                 >
                   <button
                     type="button"
                     onClick={() => setFormRuangan(r)}
                     title="Klik untuk pilih ke form jadwal"
-                    className="font-semibold text-slate-800 hover:text-teal-700 text-left truncate"
+                    className="font-semibold text-[#16233f] dark:text-[#e8edf6] hover:text-[#243b73] dark:hover:text-[#9bb4f5] text-left truncate cursor-pointer"
                   >
                     {r}
                   </button>
@@ -707,7 +709,7 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
                         setEditingRuangOld(r);
                         setRuangInput(r);
                       }}
-                      className="rounded p-1 text-amber-600 hover:bg-amber-50"
+                      className="rounded p-1 text-[#b45309] dark:text-[#fcd34d] hover:bg-[#fef9ec] dark:hover:bg-[#2c220f] cursor-pointer"
                       title="Edit nama ruangan"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
@@ -715,7 +717,7 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => handleDeleteRuangan(r)}
-                      className="rounded p-1 text-rose-600 hover:bg-rose-50"
+                      className="rounded p-1 text-[#b42332] dark:text-[#fda4af] hover:bg-[#fef4f5] dark:hover:bg-[#2b1419] cursor-pointer"
                       title="Hapus ruangan"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -730,9 +732,9 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
         {/* BAGIAN B: FORM INPUT / EDIT JADWAL UJIAN */}
         <form
           onSubmit={handleSaveSchedule}
-          className="lg:col-span-8 rounded-xl border border-slate-200 bg-white p-4 space-y-4"
+          className="lg:col-span-8 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e] p-4 space-y-4"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div className="flex items-center justify-between gap-2 border-b border-[#eef2f6] dark:border-[#1f2c47] pb-3">
             <div className="flex items-center gap-2">
               <CalendarClock className="h-4 w-4 text-teal-700" />
               <h4 className="text-xs font-bold uppercase tracking-wide text-slate-800">
