@@ -21,6 +21,10 @@ import {
   ArrowUp,
   ArrowDown,
   Eye,
+  Database,
+  RefreshCw,
+  LogIn,
+  Package,
 } from 'lucide-react';
 import {
   Bar,
@@ -42,12 +46,15 @@ import type {
   MonitoringCell,
   MonitoringData,
   MonthlyWaliKelasReport,
+  PresensiKelasDoc,
+  PresensiSesiDoc,
   ReportOptions,
   WilayahFilter,
 } from '../types';
 import {
   downloadAnalyticsDashboardPdf,
   downloadCsv,
+  downloadExcelSheets,
   downloadTableReportPdf,
   downloadWaliKelasMonthlyPdf,
   formatTanggalIndo,
@@ -57,6 +64,7 @@ import {
   printHtmlDocument,
   shiftDateStr,
 } from '../utils/exportHelpers';
+import { preloadKopAssets } from '../utils/pdfKopHelper';
 import { getAcademicSemester } from '../utils/semesterHelpers';
 import {
   ensureServerHydratedFromMirror,
@@ -64,6 +72,18 @@ import {
   loadSubTab,
   saveSubTab,
 } from '../utils/sessionPersistence';
+import {
+  auth,
+  fetchPresensiKelasList,
+  fetchPresensiSesiPage,
+  formatFirebaseAuthError,
+  googleProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  type User,
+} from '../firebase';
+import { PresensiSesiHistoryPanel } from './PresensiSesiHistoryPanel';
+import { PresensiKelasSiswaPanel } from './PresensiKelasSiswaPanel';
 
 interface Props {
   options: ReportOptions | null;
@@ -99,8 +119,12 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
   initialStats,
   notify,
 }) => {
-  const [subTab, setSubTab] = useState<'monitoring' | 'statistik' | 'download'>(() =>
-    loadSubTab('pintar_monitoring_subtab_v1', ['monitoring', 'statistik', 'download'] as const, 'monitoring'),
+  const [subTab, setSubTab] = useState<'monitoring' | 'statistik' | 'download' | 'riwayat_sesi' | 'rapor_cloud'>(() =>
+    loadSubTab(
+      'pintar_monitoring_subtab_v1',
+      ['monitoring', 'statistik', 'download', 'riwayat_sesi', 'rapor_cloud'] as const,
+      'monitoring'
+    ),
   );
 
   // Monitoring state
@@ -158,8 +182,9 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
   const [tglAnalisis, setTglAnalisis] = useState(getTodayDateStr());
 
   // Report Download state (Tab 3)
+  const [repSource, setRepSource] = useState<'live' | 'cloud'>('live');
   const [repWilayah, setRepWilayah] = useState<WilayahFilter>('Semua');
-  const [repJenis, setRepJenis] = useState('ringkasan_bulanan_wali');
+  const [repJenis, setRepJenis] = useState('rekap_semua_kelas');
   const [repDivisi, setRepDivisi] = useState('Akademik');
   const [repParam1, setRepParam1] = useState('SEMUA');
   const [repParam2, setRepParam2] = useState('SEMUA MAPEL');
@@ -171,8 +196,29 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
     laporan: string[][];
     materi: Array<{ no: number; tanggal: string; mapel: string; materi: string }>;
   } | null>(null);
+  const [reportPreviewSearch, setReportPreviewSearch] = useState('');
   const [loadingReport, setLoadingReport] = useState(false);
+  const [downloadingBundle, setDownloadingBundle] = useState(false);
   const [reportFilterMinimized, setReportFilterMinimized] = useState(false);
+  const lastFetchedReportKeyRef = useRef<string>('');
+
+  // Firestore Cloud Reports state (Semester Ganjil / Cloud Archive)
+  const [cloudAuthUser, setCloudAuthUser] = useState<User | null>(auth.currentUser);
+  const [cloudKelasData, setCloudKelasData] = useState<PresensiKelasDoc[]>([]);
+  const [cloudSesiData, setCloudSesiData] = useState<PresensiSesiDoc[]>([]);
+  const [loadingCloudData, setLoadingCloudData] = useState(false);
+  const [cloudReportKind, setCloudReportKind] = useState<
+    'semua_kelas' | 'per_kelas' | 'per_guru' | 'per_mapel' | 'daftar_sesi'
+  >('semua_kelas');
+  const [cloudSelectedKelas, setCloudSelectedKelas] = useState('SEMUA');
+  const [cloudSelectedGuru, setCloudSelectedGuru] = useState('SEMUA');
+  const [cloudSelectedMapel, setCloudSelectedMapel] = useState('SEMUA');
+  const [cloudKomponenFilter, setCloudKomponenFilter] = useState<'SEMUA' | 'Belajar' | 'Asrama' | 'Al-Quran'>('SEMUA');
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => setCloudAuthUser(u));
+    return () => unsub();
+  }, []);
 
   const scopedOptions = useMemo(() => {
     if (!options) return null;
@@ -416,15 +462,23 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
   // Update param1 options when division, jenis, or wilayah changes in Tab 3
   useEffect(() => {
     if (!scopedOptions) return;
-    if (repJenis === 'ringkasan_bulanan_wali') {
-      setRepParam1('SEMUA');
-    } else if (repJenis === 'blacklist' && (repDivisi === 'Akademik' || repDivisi === 'Terpadu')) {
-      setRepParam1('KELAS 10');
-    } else if (repJenis === 'susulan_ujian') {
+    if (
+      repJenis === 'rekap_semua_kelas' ||
+      repJenis === 'ringkasan_bulanan_wali' ||
+      repJenis === 'rekap_per_guru' ||
+      repJenis === 'rekap_per_mapel' ||
+      repJenis === 'susulan_ujian' ||
+      repJenis === 'penanganan_khusus' ||
+      repJenis === 'guru_alpha'
+    ) {
       setRepParam1('SEMUA');
     } else if (repJenis === 'rekap_musyrif') {
       setRepDivisi('Asrama');
-      setRepParam1(scopedOptions.asrama.musyrif[0] || '');
+      setRepParam1('SEMUA');
+    } else if (repJenis === 'blacklist' && (repDivisi === 'Akademik' || repDivisi === 'Terpadu')) {
+      setRepParam1('SEMUA');
+    } else if (repJenis === 'social') {
+      setRepParam1('SEMUA');
     } else if (repDivisi === 'Asrama') {
       setRepParam1(scopedOptions.asrama.kamar[0] || '');
     } else if (repDivisi === 'Al-Quran') {
@@ -448,7 +502,12 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
     }
   }, [repJenis, repParam1, repDivisi, repWilayah]);
 
-  const fetchReport = async () => {
+  const currentReportKey = `${repWilayah}|${repJenis}|${repDivisi}|${repParam1}|${repParam2}|${repSemester}`;
+
+  const fetchReport = async (): Promise<{
+    laporan: string[][];
+    materi: Array<{ no: number; tanggal: string; mapel: string; materi: string }>;
+  } | null> => {
     setLoadingReport(true);
     try {
       const targetP1 = repJenis === 'individu' ? repParam2 : repParam1;
@@ -477,13 +536,331 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
           data = await res.json();
         }
       }
+      lastFetchedReportKeyRef.current = currentReportKey;
       setReportResult(data);
+      return data;
     } catch {
       notify('Gagal memuat laporan.', 'error');
+      return null;
     } finally {
       setLoadingReport(false);
     }
   };
+
+  // Auto-refresh live preview when Admin opens Tab Unduh or switches filters
+  useEffect(() => {
+    if (subTab !== 'download' || repSource !== 'live' || !scopedOptions) return;
+    if (repJenis === 'individu' && !repParam2) return;
+    const timer = setTimeout(() => {
+      fetchReport();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [subTab, repSource, currentReportKey, Boolean(scopedOptions)]);
+
+  // Load Firestore Cloud dataset (presensi_kelas + bounded presensi_sesi) on demand when Cloud tab is chosen
+  const loadCloudReportsDataset = async (force = false) => {
+    if (!cloudAuthUser) return;
+    if (!force && (cloudKelasData.length > 0 || cloudSesiData.length > 0)) return;
+    setLoadingCloudData(true);
+    try {
+      const [kelasDocs, sesiRes] = await Promise.all([
+        fetchPresensiKelasList(),
+        fetchPresensiSesiPage({ pageSize: 500 }),
+      ]);
+      setCloudKelasData(kelasDocs);
+      setCloudSesiData(sesiRes.items);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal memuat data laporan Firestore.';
+      notify(msg, 'error');
+    } finally {
+      setLoadingCloudData(false);
+    }
+  };
+
+  useEffect(() => {
+    if (subTab === 'download' && repSource === 'cloud' && cloudAuthUser) {
+      loadCloudReportsDataset(false);
+    }
+  }, [subTab, repSource, cloudAuthUser]);
+
+  // Derived Firestore Cloud options & preview table
+  const cloudFilterOptions = useMemo(() => {
+    const matchW = (g: string) => repWilayah === 'Semua' || g === repWilayah;
+    const kelasList = cloudKelasData.filter((k) => matchW(k.gender)).map((k) => k.nama_kelas);
+    const sesiScoped = cloudSesiData.filter(
+      (s) => matchW(s.gender) && (cloudKomponenFilter === 'SEMUA' || s.komponen === cloudKomponenFilter)
+    );
+    const guruSet = new Set<string>();
+    const mapelSet = new Set<string>();
+    sesiScoped.forEach((s) => {
+      if (s.petugas) guruSet.add(s.petugas);
+      if (s.aktivitas_mapel) mapelSet.add(s.aktivitas_mapel);
+    });
+    return {
+      kelas: kelasList,
+      guru: Array.from(guruSet).sort((a, b) => a.localeCompare(b, 'id')),
+      mapel: Array.from(mapelSet).sort((a, b) => a.localeCompare(b, 'id')),
+    };
+  }, [cloudKelasData, cloudSesiData, repWilayah, cloudKomponenFilter]);
+
+  const cloudBuiltReport = useMemo<{ title: string; subtitle: string; rows: string[][] }>(() => {
+    const matchW = (g: string) => repWilayah === 'Semua' || g === repWilayah;
+    const kelasScoped = cloudKelasData.filter((k) => matchW(k.gender));
+    const sesiScoped = cloudSesiData.filter(
+      (s) => matchW(s.gender) && (cloudKomponenFilter === 'SEMUA' || s.komponen === cloudKomponenFilter)
+    );
+
+    if (cloudReportKind === 'semua_kelas') {
+      const list =
+        cloudSelectedKelas !== 'SEMUA'
+          ? kelasScoped.filter((k) => k.nama_kelas === cloudSelectedKelas)
+          : kelasScoped;
+      return {
+        title: 'REKAP PRESENSI SEMUA KELAS (CLOUD FIRESTORE)',
+        subtitle: `Wilayah: ${repWilayah} · ${list.length} Kelas`,
+        rows: [
+          ['No', 'Kelas', 'Wilayah', 'Tingkat', 'Jml Santri', 'Belajar %', 'Asrama %', 'Al-Quran %', 'Hadir', 'Telat', 'Sakit', 'Izin', 'Alfa', 'Total %'],
+          ...list.map((k, idx) => [
+            String(idx + 1),
+            k.nama_kelas,
+            k.gender,
+            k.tingkat,
+            String(k.jumlah_siswa),
+            `${k.ringkasan.belajar.persen_hadir.toFixed(1)}%`,
+            `${k.ringkasan.asrama.persen_hadir.toFixed(1)}%`,
+            `${k.ringkasan.alquran.persen_hadir.toFixed(1)}%`,
+            String(k.ringkasan.total.H),
+            String(k.ringkasan.total.T),
+            String(k.ringkasan.total.S),
+            String(k.ringkasan.total.I),
+            String(k.ringkasan.total.A),
+            `${k.ringkasan.total.persen_hadir.toFixed(1)}%`,
+          ]),
+        ],
+      };
+    }
+
+    if (cloudReportKind === 'per_kelas') {
+      const list =
+        cloudSelectedKelas !== 'SEMUA'
+          ? kelasScoped.filter((k) => k.nama_kelas === cloudSelectedKelas)
+          : kelasScoped;
+      const flatRows: string[][] = [];
+      let no = 1;
+      for (const k of list) {
+        for (const s of k.daftar_siswa) {
+          flatRows.push([
+            String(no++),
+            s.nama_siswa,
+            k.nama_kelas,
+            k.gender,
+            s.kamar || '-',
+            s.kelompok_alquran || '-',
+            `${s.ringkasan.belajar.persen_hadir.toFixed(1)}%`,
+            `${s.ringkasan.asrama.persen_hadir.toFixed(1)}%`,
+            `${s.ringkasan.alquran.persen_hadir.toFixed(1)}%`,
+            String(s.ringkasan.total.H),
+            String(s.ringkasan.total.T),
+            String(s.ringkasan.total.S),
+            String(s.ringkasan.total.I),
+            String(s.ringkasan.total.A),
+            `${s.ringkasan.total.persen_hadir.toFixed(1)}%`,
+          ]);
+        }
+      }
+      return {
+        title: `LAPORAN PRESENSI PER SANTRI (${cloudSelectedKelas === 'SEMUA' ? 'SEMUA KELAS' : cloudSelectedKelas})`,
+        subtitle: `Wilayah: ${repWilayah} · ${flatRows.length} Santri (Cloud Firestore)`,
+        rows: [
+          ['No', 'Nama Santri', 'Kelas', 'Wilayah', 'Kamar', 'Halaqah', 'Belajar %', 'Asrama %', 'Al-Quran %', 'H', 'T', 'S', 'I', 'A', 'Total %'],
+          ...flatRows,
+        ],
+      };
+    }
+
+    if (cloudReportKind === 'per_guru') {
+      const targetSesi =
+        cloudSelectedGuru !== 'SEMUA'
+          ? sesiScoped.filter((s) => s.petugas === cloudSelectedGuru)
+          : sesiScoped;
+      const mapGuru = new Map<
+        string,
+        {
+          petugas: string;
+          komponen: Set<string>;
+          unit: Set<string>;
+          mapel: Set<string>;
+          sesiCount: number;
+          H: number;
+          T: number;
+          S: number;
+          I: number;
+          A: number;
+        }
+      >();
+      targetSesi.forEach((s) => {
+        const key = (s.petugas || 'Tanpa Petugas').trim();
+        const cur = mapGuru.get(key) || {
+          petugas: key,
+          komponen: new Set(),
+          unit: new Set(),
+          mapel: new Set(),
+          sesiCount: 0,
+          H: 0,
+          T: 0,
+          S: 0,
+          I: 0,
+          A: 0,
+        };
+        cur.komponen.add(s.komponen);
+        cur.unit.add(s.unit);
+        cur.mapel.add(s.aktivitas_mapel);
+        cur.sesiCount += 1;
+        cur.H += s.ringkasan.H;
+        cur.T += s.ringkasan.T;
+        cur.S += s.ringkasan.S;
+        cur.I += s.ringkasan.I;
+        cur.A += s.ringkasan.A;
+        mapGuru.set(key, cur);
+      });
+      const list = Array.from(mapGuru.values()).sort((a, b) => b.sesiCount - a.sesiCount || a.petugas.localeCompare(b.petugas, 'id'));
+      return {
+        title: `LAPORAN PRESENSI PER GURU / PETUGAS (${cloudSelectedGuru === 'SEMUA' ? 'SEMUA GURU' : cloudSelectedGuru})`,
+        subtitle: `Wilayah: ${repWilayah} · Komponen: ${cloudKomponenFilter} · Dari ${targetSesi.length} sesi Cloud`,
+        rows: [
+          ['No', 'Guru / Petugas', 'Komponen', 'Jml Sesi', 'Mapel / Aktivitas', 'Kelas / Unit', 'H', 'T', 'S', 'I', 'A', '% Hadir'],
+          ...list.map((g, idx) => {
+            const tot = g.H + g.T + g.S + g.I + g.A;
+            const pct = tot === 0 ? '0%' : `${(((g.H + g.T) / tot) * 100).toFixed(1)}%`;
+            return [
+              String(idx + 1),
+              g.petugas,
+              Array.from(g.komponen).join(', '),
+              String(g.sesiCount),
+              Array.from(g.mapel).slice(0, 4).join(', '),
+              Array.from(g.unit).slice(0, 5).join(', '),
+              String(g.H),
+              String(g.T),
+              String(g.S),
+              String(g.I),
+              String(g.A),
+              pct,
+            ];
+          }),
+        ],
+      };
+    }
+
+    if (cloudReportKind === 'per_mapel') {
+      const targetSesi =
+        cloudSelectedMapel !== 'SEMUA'
+          ? sesiScoped.filter((s) => s.aktivitas_mapel === cloudSelectedMapel)
+          : sesiScoped;
+      const mapMapel = new Map<
+        string,
+        {
+          mapel: string;
+          komponen: Set<string>;
+          guru: Set<string>;
+          unit: Set<string>;
+          sesiCount: number;
+          H: number;
+          T: number;
+          S: number;
+          I: number;
+          A: number;
+        }
+      >();
+      targetSesi.forEach((s) => {
+        const key = (s.aktivitas_mapel || s.komponen).trim();
+        const cur = mapMapel.get(key) || {
+          mapel: key,
+          komponen: new Set(),
+          guru: new Set(),
+          unit: new Set(),
+          sesiCount: 0,
+          H: 0,
+          T: 0,
+          S: 0,
+          I: 0,
+          A: 0,
+        };
+        cur.komponen.add(s.komponen);
+        if (s.petugas) cur.guru.add(s.petugas);
+        cur.unit.add(s.unit);
+        cur.sesiCount += 1;
+        cur.H += s.ringkasan.H;
+        cur.T += s.ringkasan.T;
+        cur.S += s.ringkasan.S;
+        cur.I += s.ringkasan.I;
+        cur.A += s.ringkasan.A;
+        mapMapel.set(key, cur);
+      });
+      const list = Array.from(mapMapel.values()).sort((a, b) => b.sesiCount - a.sesiCount || a.mapel.localeCompare(b.mapel, 'id'));
+      return {
+        title: `LAPORAN PRESENSI PER MAPEL / AKTIVITAS (${cloudSelectedMapel === 'SEMUA' ? 'SEMUA MAPEL' : cloudSelectedMapel})`,
+        subtitle: `Wilayah: ${repWilayah} · Komponen: ${cloudKomponenFilter} · Dari ${targetSesi.length} sesi Cloud`,
+        rows: [
+          ['No', 'Mapel / Aktivitas', 'Komponen', 'Guru / Petugas', 'Jml Unit', 'Jml Sesi', 'H', 'T', 'S', 'I', 'A', '% Hadir'],
+          ...list.map((m, idx) => {
+            const tot = m.H + m.T + m.S + m.I + m.A;
+            const pct = tot === 0 ? '0%' : `${(((m.H + m.T) / tot) * 100).toFixed(1)}%`;
+            return [
+              String(idx + 1),
+              m.mapel,
+              Array.from(m.komponen).join(', '),
+              Array.from(m.guru).slice(0, 4).join(', ') || '-',
+              String(m.unit.size),
+              String(m.sesiCount),
+              String(m.H),
+              String(m.T),
+              String(m.S),
+              String(m.I),
+              String(m.A),
+              pct,
+            ];
+          }),
+        ],
+      };
+    }
+
+    // daftar_sesi
+    return {
+      title: 'DAFTAR RIWAYAT SESI PRESENSI (CLOUD FIRESTORE)',
+      subtitle: `Wilayah: ${repWilayah} · Komponen: ${cloudKomponenFilter} · ${sesiScoped.length} Sesi`,
+      rows: [
+        ['No', 'Tanggal', 'Komponen', 'Wilayah', 'Unit / Kelas', 'Mapel / Aktivitas', 'Guru / Petugas', 'H', 'T', 'S', 'I', 'A', '% Hadir'],
+        ...sesiScoped.map((s, idx) => {
+          const r = s.ringkasan;
+          const pct = r.total === 0 ? '0%' : `${Math.round(((r.H + r.T) / r.total) * 100)}%`;
+          return [
+            String(idx + 1),
+            formatTanggalIndo(s.tanggal),
+            s.komponen,
+            s.gender,
+            s.unit,
+            s.aktivitas_mapel,
+            s.petugas || '-',
+            String(r.H),
+            String(r.T),
+            String(r.S),
+            String(r.I),
+            String(r.A),
+            pct,
+          ];
+        }),
+      ],
+    };
+  }, [
+    cloudKelasData,
+    cloudSesiData,
+    repWilayah,
+    cloudKomponenFilter,
+    cloudReportKind,
+    cloudSelectedKelas,
+    cloudSelectedGuru,
+    cloudSelectedMapel,
+  ]);
 
   // Live Monitoring metrics per division (respecting statsWilayah) to enrich charts
   const liveDivisionMetrics = useMemo(() => {
@@ -874,105 +1251,350 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
     notify('File CSV Ringkasan Bulanan berhasil diunduh.');
   };
 
-  // Direct PDF Download in Tab 3 (Pusat Unduh)
+  const REPORT_KIND_LABELS: Record<string, string> = {
+    rekap_semua_kelas: 'Rekap Semua Kelas / Unit',
+    social: 'Laporan Per Kelas / Santri',
+    ringkasan_bulanan_wali: 'Ringkasan Bulanan Wali Kelas',
+    rekap_per_guru: 'Laporan Per Guru',
+    rekap_per_mapel: 'Laporan Per Mata Pelajaran',
+    matrix: 'Matriks Tanggal Per Mapel',
+    individu: 'Detail Individu Santri',
+    rekap_musyrif: 'Rekap Wali Asrama / Musyrif',
+    guru_alpha: 'Guru Belum Presensi',
+    susulan_ujian: 'Daftar Susulan Ujian',
+    blacklist: 'Daftar Hitam (Top Absen)',
+    penanganan_khusus: 'Santri Perlu Penanganan',
+  };
+
+  const getFreshLiveReport = async () => {
+    if (reportResult && lastFetchedReportKeyRef.current === currentReportKey) {
+      return reportResult;
+    }
+    return await fetchReport();
+  };
+
+  // Direct PDF Download in Tab 3 (Pusat Unduh — Supports BOTH Live & Cloud!)
   const handleDownloadReportPdfDirect = async () => {
-    let current = reportResult;
-    if (!current) {
-      setLoadingReport(true);
-      try {
-        const targetP1 = repJenis === 'individu' ? repParam2 : repParam1;
-        const qs = new URLSearchParams({
-          jenis: repJenis,
-          param1: targetP1,
-          param2: repParam2,
-          semester: repSemester,
-          divisi: repDivisi,
-          wilayah: repWilayah,
-        });
-        const res = await fetch(`/api/laporan?${qs.toString()}`);
-        current = await res.json();
-        setReportResult(current);
-      } catch {
-        setLoadingReport(false);
-        notify('Gagal memuat laporan untuk PDF.', 'error');
+    await preloadKopAssets();
+    if (repSource === 'cloud') {
+      const { title, subtitle, rows } = cloudBuiltReport;
+      if (rows.length <= 1) {
+        notify('Belum ada data laporan Firestore pada filter ini.', 'error');
         return;
       }
-      setLoadingReport(false);
+      downloadTableReportPdf({
+        title,
+        subtitle,
+        metaRows: [
+          ['Sumber Data', 'Firestore Cloud (Semester Ganjil)'],
+          ['Wilayah', repWilayah === 'Semua' ? 'Semua Wilayah (Putra & Putri)' : `Wilayah ${repWilayah}`],
+          ['Komponen', cloudKomponenFilter],
+          ['Total Baris', `${rows.length - 1} data`],
+        ],
+        headers: rows[0],
+        rows: rows.slice(1),
+        filename: `Laporan_Cloud_${cloudReportKind}_${repWilayah}.pdf`,
+        landscape: rows[0].length > 7,
+      });
+      notify('Dokumen PDF Laporan Cloud berhasil diunduh.', 'success');
+      return;
     }
-    if (!current || !current.laporan.length) return;
 
     if (repJenis === 'ringkasan_bulanan_wali') {
-      const qs = new URLSearchParams({
-        bulan: repSemester,
-        wilayah: repWilayah,
-        kelas: repParam1 || 'SEMUA',
-      });
-      const res = await fetch(`/api/laporan/ringkasan-bulanan?${qs.toString()}`);
-      const monthlyData: MonthlyWaliKelasReport = await res.json();
-      downloadWaliKelasMonthlyPdf(monthlyData);
-      notify('PDF Ringkasan Bulanan Wali Kelas berhasil diunduh.');
+      try {
+        const qs = new URLSearchParams({
+          bulan: repSemester,
+          wilayah: repWilayah,
+          kelas: repParam1 || 'SEMUA',
+        });
+        const res = await fetch(`/api/laporan/ringkasan-bulanan?${qs.toString()}`);
+        const monthlyData: MonthlyWaliKelasReport = await res.json();
+        downloadWaliKelasMonthlyPdf(monthlyData);
+        notify('PDF Ringkasan Bulanan Wali Kelas berhasil diunduh.', 'success');
+      } catch {
+        notify('Gagal mengunduh PDF Ringkasan Bulanan.', 'error');
+      }
+      return;
+    }
+
+    const current = await getFreshLiveReport();
+    if (!current || !current.laporan.length) {
+      notify('Tidak ada data untuk diunduh sebagai PDF.', 'error');
       return;
     }
 
     const wilayahLabel = repWilayah === 'Semua' ? 'Semua Wilayah (Putra & Putri)' : `Wilayah ${repWilayah}`;
+    const jenisLabel = REPORT_KIND_LABELS[repJenis] || repJenis;
+    const targetLabel = repJenis === 'individu' ? repParam2 : repParam1 || 'Semua Data';
     const headers = current.laporan[0];
     const bodyRows = current.laporan.slice(1);
 
     downloadTableReportPdf({
-      title: `LAPORAN PRESENSI & PEMBINAAN (${repDivisi.toUpperCase()})`,
-      subtitle: `${wilayahLabel} · Target: ${repJenis === 'individu' ? repParam2 : repParam1 || 'Semua'} · Periode: ${repSemester}`,
+      title: `${jenisLabel.toUpperCase()} (${repDivisi.toUpperCase()})`,
+      subtitle: `${wilayahLabel} · Target: ${targetLabel} · Periode: ${repSemester}`,
       metaRows: [
+        ['Jenis Laporan', jenisLabel],
         ['Wilayah Laporan', wilayahLabel],
         ['Divisi / Bidang', repDivisi],
-        ['Target Kelas / Santri', repJenis === 'individu' ? repParam2 : repParam1 || 'Semua Data'],
+        ['Target Kelas / Guru / Mapel', targetLabel],
         ['Periode Akademik', repSemester],
       ],
       headers,
       rows: bodyRows,
       materiRows: current.materi,
-      filename: `Laporan_${repWilayah}_${repDivisi}_${repJenis}_${repSemester.replace(/\s+/g, '_')}.pdf`,
+      filename: `Laporan_${repJenis}_${repWilayah}_${repDivisi}_${repSemester.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`,
       landscape: repJenis === 'matrix' || headers.length > 7,
     });
-    notify('Dokumen PDF berhasil diunduh.');
+    notify(`PDF ${jenisLabel} berhasil diunduh.`, 'success');
   };
 
-  const handlePrintPdf = async () => {
-    let current = reportResult;
-    if (!current) {
-      const targetP1 = repJenis === 'individu' ? repParam2 : repParam1;
+  // Direct Excel (.xlsx) Download for Active Report
+  const handleDownloadExcelSingle = async () => {
+    if (repSource === 'cloud') {
+      const { rows } = cloudBuiltReport;
+      if (rows.length <= 1) {
+        notify('Belum ada data laporan Firestore untuk diekspor ke Excel.', 'error');
+        return;
+      }
+      downloadExcelSheets(`Laporan_Cloud_${cloudReportKind}_${repWilayah}.xlsx`, [
+        { name: cloudReportKind, rows },
+      ]);
+      notify('File Excel (.xlsx) Laporan Cloud berhasil diunduh.', 'success');
+      return;
+    }
+
+    const current = await getFreshLiveReport();
+    if (!current || !current.laporan.length) {
+      notify('Tidak ada data untuk diekspor ke Excel.', 'error');
+      return;
+    }
+    const sheets: Array<{ name: string; rows: string[][] }> = [
+      { name: REPORT_KIND_LABELS[repJenis] || repJenis, rows: current.laporan },
+    ];
+    if (current.materi && current.materi.length > 0) {
+      sheets.push({
+        name: 'Jurnal_Materi',
+        rows: [
+          ['No', 'Tanggal', 'Mata Pelajaran', 'Materi Pembelajaran'],
+          ...current.materi.map((m) => [String(m.no), m.tanggal, m.mapel, m.materi]),
+        ],
+      });
+    }
+    downloadExcelSheets(
+      `Laporan_${repJenis}_${repWilayah}_${repDivisi}_${repSemester.replace(/[^a-zA-Z0-9_-]/g, '_')}.xlsx`,
+      sheets,
+    );
+    notify('File Excel (.xlsx) berhasil diunduh.', 'success');
+  };
+
+  // 1-Click All-in-One Multi-Sheet Excel Bundle Download (ALL reports: Kelas, Guru, Mapel, Santri, Asrama, Ujian, dll.)
+  const handleDownloadAllReportsBundle = async () => {
+    setDownloadingBundle(true);
+    try {
+      if (repSource === 'cloud') {
+        const matchW = (g: string) => repWilayah === 'Semua' || g === repWilayah;
+        const kelasScoped = cloudKelasData.filter((k) => matchW(k.gender));
+        const sesiScoped = cloudSesiData.filter(
+          (s) => matchW(s.gender) && (cloudKomponenFilter === 'SEMUA' || s.komponen === cloudKomponenFilter)
+        );
+
+        const kelasSheet: string[][] = [
+          ['No', 'Kelas', 'Wilayah', 'Tingkat', 'Jml Santri', 'Belajar %', 'Asrama %', 'Al-Quran %', 'Hadir', 'Telat', 'Sakit', 'Izin', 'Alfa', 'Total %'],
+          ...kelasScoped.map((k, idx) => [
+            String(idx + 1),
+            k.nama_kelas,
+            k.gender,
+            k.tingkat,
+            String(k.jumlah_siswa),
+            `${k.ringkasan.belajar.persen_hadir.toFixed(1)}%`,
+            `${k.ringkasan.asrama.persen_hadir.toFixed(1)}%`,
+            `${k.ringkasan.alquran.persen_hadir.toFixed(1)}%`,
+            String(k.ringkasan.total.H),
+            String(k.ringkasan.total.T),
+            String(k.ringkasan.total.S),
+            String(k.ringkasan.total.I),
+            String(k.ringkasan.total.A),
+            `${k.ringkasan.total.persen_hadir.toFixed(1)}%`,
+          ]),
+        ];
+
+        const santriSheet: string[][] = [
+          ['No', 'Nama Santri', 'Kelas', 'Wilayah', 'Kamar', 'Halaqah', 'Belajar %', 'Asrama %', 'Al-Quran %', 'H', 'T', 'S', 'I', 'A', 'Total %'],
+        ];
+        let sNo = 1;
+        for (const k of kelasScoped) {
+          for (const s of k.daftar_siswa) {
+            santriSheet.push([
+              String(sNo++),
+              s.nama_siswa,
+              k.nama_kelas,
+              k.gender,
+              s.kamar || '-',
+              s.kelompok_alquran || '-',
+              `${s.ringkasan.belajar.persen_hadir.toFixed(1)}%`,
+              `${s.ringkasan.asrama.persen_hadir.toFixed(1)}%`,
+              `${s.ringkasan.alquran.persen_hadir.toFixed(1)}%`,
+              String(s.ringkasan.total.H),
+              String(s.ringkasan.total.T),
+              String(s.ringkasan.total.S),
+              String(s.ringkasan.total.I),
+              String(s.ringkasan.total.A),
+              `${s.ringkasan.total.persen_hadir.toFixed(1)}%`,
+            ]);
+          }
+        }
+
+        // Aggregate per guru & per mapel from Cloud sessions
+        const guruAgg = new Map<string, { komponen: Set<string>; mapel: Set<string>; unit: Set<string>; sesi: number; H: number; T: number; S: number; I: number; A: number }>();
+        const mapelAgg = new Map<string, { komponen: Set<string>; guru: Set<string>; unit: Set<string>; sesi: number; H: number; T: number; S: number; I: number; A: number }>();
+        sesiScoped.forEach((s) => {
+          const gKey = (s.petugas || 'Tanpa Petugas').trim();
+          const gc = guruAgg.get(gKey) || { komponen: new Set(), mapel: new Set(), unit: new Set(), sesi: 0, H: 0, T: 0, S: 0, I: 0, A: 0 };
+          gc.komponen.add(s.komponen);
+          gc.mapel.add(s.aktivitas_mapel);
+          gc.unit.add(s.unit);
+          gc.sesi++;
+          gc.H += s.ringkasan.H;
+          gc.T += s.ringkasan.T;
+          gc.S += s.ringkasan.S;
+          gc.I += s.ringkasan.I;
+          gc.A += s.ringkasan.A;
+          guruAgg.set(gKey, gc);
+
+          const mKey = (s.aktivitas_mapel || s.komponen).trim();
+          const mc = mapelAgg.get(mKey) || { komponen: new Set(), guru: new Set(), unit: new Set(), sesi: 0, H: 0, T: 0, S: 0, I: 0, A: 0 };
+          mc.komponen.add(s.komponen);
+          if (s.petugas) mc.guru.add(s.petugas);
+          mc.unit.add(s.unit);
+          mc.sesi++;
+          mc.H += s.ringkasan.H;
+          mc.T += s.ringkasan.T;
+          mc.S += s.ringkasan.S;
+          mc.I += s.ringkasan.I;
+          mc.A += s.ringkasan.A;
+          mapelAgg.set(mKey, mc);
+        });
+
+        const guruSheet: string[][] = [
+          ['No', 'Guru / Petugas', 'Komponen', 'Jml Sesi', 'Mapel / Aktivitas', 'Kelas / Unit', 'H', 'T', 'S', 'I', 'A', '% Hadir'],
+          ...Array.from(guruAgg.entries())
+            .sort((a, b) => b[1].sesi - a[1].sesi)
+            .map(([nama, g], i) => {
+              const tot = g.H + g.T + g.S + g.I + g.A;
+              return [
+                String(i + 1),
+                nama,
+                Array.from(g.komponen).join(', '),
+                String(g.sesi),
+                Array.from(g.mapel).join(', '),
+                Array.from(g.unit).join(', '),
+                String(g.H),
+                String(g.T),
+                String(g.S),
+                String(g.I),
+                String(g.A),
+                tot === 0 ? '0%' : `${(((g.H + g.T) / tot) * 100).toFixed(1)}%`,
+              ];
+            }),
+        ];
+
+        const mapelSheet: string[][] = [
+          ['No', 'Mapel / Aktivitas', 'Komponen', 'Guru Pengampu', 'Jml Unit', 'Jml Sesi', 'H', 'T', 'S', 'I', 'A', '% Hadir'],
+          ...Array.from(mapelAgg.entries())
+            .sort((a, b) => b[1].sesi - a[1].sesi)
+            .map(([mp, m], i) => {
+              const tot = m.H + m.T + m.S + m.I + m.A;
+              return [
+                String(i + 1),
+                mp,
+                Array.from(m.komponen).join(', '),
+                Array.from(m.guru).join(', ') || '-',
+                String(m.unit.size),
+                String(m.sesi),
+                String(m.H),
+                String(m.T),
+                String(m.S),
+                String(m.I),
+                String(m.A),
+                tot === 0 ? '0%' : `${(((m.H + m.T) / tot) * 100).toFixed(1)}%`,
+              ];
+            }),
+        ];
+
+        downloadExcelSheets(`Paket_Lengkap_Laporan_Cloud_${repWilayah}.xlsx`, [
+          { name: 'Rekap_Semua_Kelas', rows: kelasSheet },
+          { name: 'Rekap_Semua_Santri', rows: santriSheet },
+          { name: 'Rekap_Per_Guru', rows: guruSheet },
+          { name: 'Rekap_Per_Mapel', rows: mapelSheet },
+        ]);
+        notify('Paket Lengkap Laporan Cloud (4 Sheet Excel .xlsx) berhasil diunduh.', 'success');
+        return;
+      }
+
       const qs = new URLSearchParams({
-        jenis: repJenis,
-        param1: targetP1,
-        param2: repParam2,
         semester: repSemester,
         divisi: repDivisi,
         wilayah: repWilayah,
       });
-      const res = await fetch(`/api/laporan?${qs.toString()}`);
-      current = await res.json();
-      setReportResult(current);
+      const res = await fetch(`/api/laporan/paket-lengkap?${qs.toString()}`);
+      const bundle = await res.json();
+      if (!bundle?.sheets?.length) {
+        notify('Gagal menyiapkan paket laporan lengkap.', 'error');
+        return;
+      }
+      downloadExcelSheets(
+        `Paket_Lengkap_Semua_Laporan_${repWilayah}_${repDivisi}_${repSemester.replace(/[^a-zA-Z0-9_-]/g, '_')}.xlsx`,
+        bundle.sheets.map((s: { name: string; rows: string[][] }) => ({ name: s.name, rows: s.rows })),
+      );
+      notify(`Paket Lengkap Semua Laporan (${bundle.sheets.length} Sheet Excel .xlsx) berhasil diunduh.`, 'success');
+    } catch {
+      notify('Gagal mengunduh Paket Lengkap Laporan.', 'error');
+    } finally {
+      setDownloadingBundle(false);
     }
-    if (!current || !current.laporan.length) return;
+  };
 
-    const head = current.laporan[0];
-    const rows = current.laporan.slice(1);
+  const handlePrintPdf = async () => {
+    let head: string[] = [];
+    let rows: string[][] = [];
+    let titleText = '';
+    let targetLabel = '';
+
+    if (repSource === 'cloud') {
+      if (cloudBuiltReport.rows.length <= 1) {
+        notify('Belum ada data Cloud untuk dicetak.', 'error');
+        return;
+      }
+      head = cloudBuiltReport.rows[0];
+      rows = cloudBuiltReport.rows.slice(1);
+      titleText = cloudBuiltReport.title;
+      targetLabel = cloudBuiltReport.subtitle;
+    } else {
+      const current = await getFreshLiveReport();
+      if (!current || !current.laporan.length) return;
+      head = current.laporan[0];
+      rows = current.laporan.slice(1);
+      titleText = `${(REPORT_KIND_LABELS[repJenis] || repJenis).toUpperCase()} (${repDivisi.toUpperCase()})`;
+      targetLabel = repJenis === 'individu' ? repParam2 : repParam1 || 'Semua Data';
+    }
+
     const wilayahLabel = repWilayah === 'Semua' ? 'Semua Wilayah (Putra & Putri)' : `Wilayah ${repWilayah}`;
 
     const tableHtml = `
       <div class="doc-title">
-        <h2>LAPORAN PRESENSI &amp; REKAPITULASI (${repDivisi.toUpperCase()})</h2>
-        <div>${wilayahLabel} · Periode: ${repSemester}</div>
+        <h2>${titleText}</h2>
+        <div>${wilayahLabel} · Periode: ${repSource === 'cloud' ? 'Cloud Firestore (Semester Ganjil)' : repSemester}</div>
       </div>
       <table class="meta-table">
         <tr>
           <td width="16%"><strong>Wilayah</strong></td>
           <td width="34%">: ${wilayahLabel}</td>
           <td width="16%"><strong>Periode</strong></td>
-          <td width="34%">: ${repSemester}</td>
+          <td width="34%">: ${repSource === 'cloud' ? 'Cloud Firestore' : repSemester}</td>
         </tr>
         <tr>
           <td><strong>Target / Grup</strong></td>
-          <td>: ${repJenis === 'individu' ? repParam2 : repParam1 || 'Semua Data'}</td>
+          <td>: ${targetLabel}</td>
           <td><strong>Tanggal Cetak</strong></td>
           <td>: ${formatTanggalIndo(getTodayDateStr())}</td>
         </tr>
@@ -1005,7 +1627,7 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
         </div>
       </div>
     `;
-    printHtmlDocument(`Laporan_${repWilayah}_${repDivisi}_${repJenis}`, tableHtml, repJenis === 'matrix' || head.length > 7);
+    printHtmlDocument(`Laporan_${repWilayah}_${repSource === 'cloud' ? cloudReportKind : repJenis}`, tableHtml, repJenis === 'matrix' || head.length > 7);
   };
 
   const handlePrintAnalisis = () => {
@@ -1060,21 +1682,18 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
   };
 
   const handleDownloadCsv = async () => {
-    let current = reportResult;
-    if (!current) {
-      const targetP1 = repJenis === 'individu' ? repParam2 : repParam1;
-      const qs = new URLSearchParams({
-        jenis: repJenis,
-        param1: targetP1,
-        param2: repParam2,
-        semester: repSemester,
-        divisi: repDivisi,
-        wilayah: repWilayah,
-      });
-      const res = await fetch(`/api/laporan?${qs.toString()}`);
-      current = await res.json();
-      setReportResult(current);
+    if (repSource === 'cloud') {
+      const { rows } = cloudBuiltReport;
+      if (rows.length <= 1) {
+        notify('Belum ada data Cloud untuk diunduh sebagai CSV.', 'error');
+        return;
+      }
+      downloadCsv(`Laporan_Cloud_${cloudReportKind}_${repWilayah}.csv`, rows);
+      notify('File CSV Laporan Cloud berhasil diunduh.', 'success');
+      return;
     }
+
+    const current = await getFreshLiveReport();
     if (!current || !current.laporan.length) return;
 
     const extra: string[][][] = [];
@@ -1084,8 +1703,8 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
         ...current.materi.map((m) => [String(m.no), m.tanggal, m.mapel, m.materi]),
       ]);
     }
-    downloadCsv(`Laporan_${repWilayah}_${repDivisi}_${repJenis}.csv`, current.laporan, extra);
-    notify('File CSV berhasil diunduh.');
+    downloadCsv(`Laporan_${repJenis}_${repWilayah}_${repDivisi}.csv`, current.laporan, extra);
+    notify('File CSV berhasil diunduh.', 'success');
   };
 
   const CLASS_COLOR_THEMES = [
@@ -1342,20 +1961,22 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[#dde3ec] dark:border-[#273454] pb-4">
-        <div>
+    <div className="space-y-5 min-w-0">
+      <div className="flex flex-col gap-3 border-b border-[#dde3ec] dark:border-[#273454] pb-4 min-w-0">
+        <div className="min-w-0">
           <h2 className="font-display text-lg font-bold text-[#16233f] dark:text-white">
             Monitoring, Analisis Data &amp; Laporan PDF
           </h2>
           <p className="text-xs text-[#556275] dark:text-[#98a6c0] mt-0.5">
-            Pantau keterisian presensi harian, analisis bulanan per kelas/wilayah, dan unduh ringkasan PDF.
+            Pantau keterisian presensi harian, rapor kelas &amp; santri, riwayat sesi cloud, dan unduh laporan PDF/CSV.
           </p>
         </div>
 
-        <div className="grid grid-cols-3 sm:inline-flex gap-1 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-[#eef1f6] dark:bg-[#0e1424] p-1 w-full sm:w-auto">
+        <div className="flex flex-wrap gap-1 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-[#eef1f6] dark:bg-[#0e1424] p-1 w-full lg:w-fit">
           {[
             { id: 'monitoring', label: 'Matriks Live' },
+            { id: 'rapor_cloud', label: 'Rapor Kelas & Siswa' },
+            { id: 'riwayat_sesi', label: 'Riwayat Sesi Cloud' },
             { id: 'statistik', label: 'Analisis Bulanan' },
             { id: 'download', label: 'Unduh PDF/CSV' },
           ].map((t) => (
@@ -1363,7 +1984,7 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
               key={t.id}
               type="button"
               onClick={() => setSubTab(t.id as typeof subTab)}
-              className={`rounded-lg px-2.5 sm:px-3.5 py-2 text-[11px] sm:text-xs font-semibold whitespace-nowrap truncate transition-colors ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                 subTab === t.id
                   ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d] shadow-xs'
                   : 'text-[#556275] dark:text-[#98a6c0] hover:bg-white/80 dark:hover:bg-[#151d33] hover:text-[#16233f] dark:hover:text-white'
@@ -1374,6 +1995,16 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
           ))}
         </div>
       </div>
+
+      {/* ============================================================= */}
+      {/* VIEW 0A: RAPOR KELAS & SISWA CLOUD (presensi_kelas & siswa)   */}
+      {/* ============================================================= */}
+      {subTab === 'rapor_cloud' && <PresensiKelasSiswaPanel notify={notify} />}
+
+      {/* ============================================================= */}
+      {/* VIEW 0B: RIWAYAT SESI CLOUD (FIRESTORE presensi_sesi)         */}
+      {/* ============================================================= */}
+      {subTab === 'riwayat_sesi' && <PresensiSesiHistoryPanel notify={notify} />}
 
       {/* ============================================================= */}
       {/* VIEW 1: MONITORING REAL-TIME PUTRA & PUTRI                    */}
@@ -1735,7 +2366,7 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 pt-2 border-t border-slate-100 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 pt-2 border-t border-slate-100 sm:grid-cols-2 xl:grid-cols-4">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                   Filter Wilayah
@@ -2958,99 +3589,207 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
       )}
 
       {/* ============================================================= */}
-      {/* VIEW 3: PUSAT UNDUH (PDF & CSV)                               */}
+      {/* VIEW 3: PUSAT UNDUH & CEK LAPORAN ADMIN (PDF / EXCEL / CSV)   */}
       {/* ============================================================= */}
       {subTab === 'download' && scopedOptions && (
-        <div className="space-y-6">
-          <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">Pusat Unduh &amp; Pratinjau Laporan PDF / CSV</h3>
-                {reportFilterMinimized && (
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {repWilayah === 'Semua' ? 'Semua Wilayah' : `Wilayah ${repWilayah}`} · {repJenis} · {repDivisi} · {repParam1 || 'Semua'} · {repSemester}
+        <div className="space-y-5 min-w-0">
+          <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] p-4 sm:p-5 space-y-4">
+            {/* Header + Sumber Data Toggle */}
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="font-display text-sm sm:text-base font-bold text-[#16233f] dark:text-white">
+                    Pusat Cek &amp; Unduh Laporan Admin (PDF · Excel · CSV)
+                  </h3>
+                  <p className="text-xs text-[#556275] dark:text-[#98a6c0] mt-0.5">
+                    Cek pratinjau data langsung sebelum mengunduh laporan per kelas, semua kelas, per guru, per mapel, per musyrif, hingga paket lengkap multi-sheet Excel.
                   </p>
-                )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReportFilterMinimized((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-[#f8fafc] dark:bg-[#0e1424] px-2.5 py-1.5 text-[11px] font-semibold text-[#4a5a75] dark:text-[#98a6c0] hover:bg-[#eef1f6] dark:hover:bg-[#1c2742] cursor-pointer"
+                >
+                  {reportFilterMinimized ? (
+                    <>
+                      <ChevronDown className="h-3.5 w-3.5" />
+                      Buka Filter
+                    </>
+                  ) : (
+                    <>
+                      <ChevronUp className="h-3.5 w-3.5" />
+                      Minimize
+                    </>
+                  )}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setReportFilterMinimized((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              >
-                {reportFilterMinimized ? (
-                  <>
-                    <ChevronDown className="h-3.5 w-3.5" />
-                    Buka Filter
-                  </>
-                ) : (
-                  <>
-                    <ChevronUp className="h-3.5 w-3.5" />
-                    Minimize
-                  </>
-                )}
-              </button>
+
+              {/* Sumber Data Switcher: Data Live Sistem vs Cloud Firestore Semester Ganjil */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e8edf5] dark:border-[#24314f] pt-3">
+                <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#eef1f6] dark:bg-[#0e1424] p-1 border border-[#dde3ec] dark:border-[#273454]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRepSource('live');
+                      setReportPreviewSearch('');
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      repSource === 'live'
+                        ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d]'
+                        : 'text-[#4a5a75] dark:text-[#98a6c0] hover:text-[#16233f] dark:hover:text-white'
+                    }`}
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5" />
+                    Data Live Sistem (Harian &amp; Master)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRepSource('cloud');
+                      setReportPreviewSearch('');
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      repSource === 'cloud'
+                        ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d]'
+                        : 'text-[#4a5a75] dark:text-[#98a6c0] hover:text-[#16233f] dark:hover:text-white'
+                    }`}
+                  >
+                    <Database className="h-3.5 w-3.5" />
+                    Data Cloud Firestore (Semester Ganjil)
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadAllReportsBundle}
+                  disabled={downloadingBundle || (repSource === 'cloud' && (!cloudAuthUser || loadingCloudData))}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#176944] hover:bg-[#125536] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Package className="h-3.5 w-3.5" />
+                  {downloadingBundle
+                    ? 'Menyiapkan Paket Excel...'
+                    : repSource === 'cloud'
+                    ? 'Unduh Semua Laporan Cloud (.xlsx)'
+                    : 'Unduh Semua Laporan (Paket 9 Sheet .xlsx)'}
+                </button>
+              </div>
             </div>
-            {!reportFilterMinimized && (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+
+            {/* FILTER BAR */}
+            {!reportFilterMinimized && repSource === 'live' && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 pt-1">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Wilayah</label>
+                  <label className="block text-[11px] font-semibold text-[#4a5a75] dark:text-[#98a6c0] mb-1">
+                    Wilayah
+                  </label>
                   <select
                     value={repWilayah}
                     onChange={(e) => setRepWilayah(e.target.value as WilayahFilter)}
-                    className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-xs font-semibold"
+                    className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-semibold text-[#16233f] dark:text-white"
                   >
                     <option value="Semua">Semua Wilayah (Putra &amp; Putri)</option>
                     <option value="Putra">Wilayah Putra</option>
                     <option value="Putri">Wilayah Putri</option>
                   </select>
                 </div>
+
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Jenis Laporan</label>
+                  <label className="block text-[11px] font-semibold text-[#4a5a75] dark:text-[#98a6c0] mb-1">
+                    Jenis Laporan
+                  </label>
                   <select
                     value={repJenis}
                     onChange={(e) => setRepJenis(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-xs font-medium"
+                    className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-semibold text-[#16233f] dark:text-white"
                   >
-                    <option value="ringkasan_bulanan_wali">Ringkasan Bulanan Wali Kelas (Presensi &amp; Pembinaan)</option>
-                    <option value="social">Rekap Total Kelas</option>
-                    <option value="matrix">Detail per Mapel (Matriks)</option>
-                    <option value="individu">Detail Individu (Santri)</option>
-                    <option value="susulan_ujian">Daftar Susulan Ujian</option>
-                    <option value="blacklist">Daftar Hitam (Top 25 Absen)</option>
-                    <option value="guru_alpha">Guru Belum Presensi</option>
-                    <option value="rekap_musyrif">Rekap Wali Asrama</option>
-                    <option value="penanganan_khusus">Siswa Perlu Penanganan (Terpadu)</option>
+                    <optgroup label="Laporan Kelas &amp; Santri">
+                      <option value="rekap_semua_kelas">Rekap Semua Kelas / Unit</option>
+                      <option value="social">Laporan Per Kelas / Santri</option>
+                      <option value="ringkasan_bulanan_wali">Ringkasan Bulanan Wali Kelas</option>
+                      <option value="individu">Detail Individu (Per Santri)</option>
+                    </optgroup>
+                    <optgroup label="Laporan Guru &amp; Mapel">
+                      <option value="rekap_per_guru">Laporan Per Guru (Semua / 1 Guru)</option>
+                      <option value="rekap_per_mapel">Laporan Per Mata Pelajaran (Semua / 1 Mapel)</option>
+                      <option value="matrix">Matriks Tanggal Per Kelas &amp; Mapel</option>
+                      <option value="guru_alpha">Guru Belum Presensi / Absen Guru</option>
+                    </optgroup>
+                    <optgroup label="Asrama, Ujian &amp; Tindak Lanjut">
+                      <option value="rekap_musyrif">Rekap Wali Asrama / Musyrif</option>
+                      <option value="susulan_ujian">Daftar Susulan Ujian</option>
+                      <option value="blacklist">Daftar Hitam (Top 25 Absen)</option>
+                      <option value="penanganan_khusus">Santri Perlu Penanganan (Terpadu)</option>
+                    </optgroup>
                   </select>
                 </div>
+
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Divisi</label>
+                  <label className="block text-[11px] font-semibold text-[#4a5a75] dark:text-[#98a6c0] mb-1">
+                    Divisi / Bidang
+                  </label>
                   <select
                     value={repDivisi}
                     onChange={(e) => setRepDivisi(e.target.value)}
-                    disabled={repJenis === 'ringkasan_bulanan_wali'}
-                    className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-xs font-medium disabled:bg-slate-100 disabled:text-slate-500"
+                    disabled={repJenis === 'ringkasan_bulanan_wali' || repJenis === 'rekap_musyrif'}
+                    className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-white disabled:opacity-50"
                   >
-                    <option value="Akademik">Akademik</option>
+                    <option value="Akademik">Akademik (KBM)</option>
                     <option value="Asrama">Asrama</option>
                     <option value="Al-Quran">Al-Qur&apos;an</option>
                     <option value="Terpadu">Semua Bidang (Terpadu)</option>
                   </select>
                 </div>
+
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Target Grup / Kelas</label>
+                  <label className="block text-[11px] font-semibold text-[#4a5a75] dark:text-[#98a6c0] mb-1">
+                    {repJenis === 'rekap_per_guru'
+                      ? 'Pilih Guru'
+                      : repJenis === 'rekap_per_mapel'
+                      ? 'Pilih Mata Pelajaran'
+                      : repJenis === 'rekap_musyrif'
+                      ? 'Pilih Musyrif / Wali Asrama'
+                      : 'Target Kelas / Unit'}
+                  </label>
                   {repJenis === 'penanganan_khusus' || repJenis === 'guru_alpha' ? (
                     <input
                       type="text"
                       readOnly
                       value="Semua Data"
-                      className="h-9 w-full rounded-lg border border-slate-200 bg-slate-100 px-2.5 text-xs text-slate-500"
+                      className="h-9 w-full rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#0e1424] px-2.5 text-xs text-[#64748b]"
                     />
+                  ) : repJenis === 'rekap_per_guru' ? (
+                    <select
+                      value={repParam1}
+                      onChange={(e) => setRepParam1(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-white"
+                    >
+                      <option value="SEMUA">Semua Guru ({scopedOptions.teachers?.length ?? 0})</option>
+                      {(scopedOptions.teachers || []).map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </select>
+                  ) : repJenis === 'rekap_per_mapel' ? (
+                    <select
+                      value={repParam1}
+                      onChange={(e) => setRepParam1(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-white"
+                    >
+                      <option value="SEMUA">Semua Mapel ({scopedOptions.akademik.mapel.length})</option>
+                      {scopedOptions.akademik.mapel.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
                   ) : repJenis === 'blacklist' && (repDivisi === 'Akademik' || repDivisi === 'Terpadu') ? (
                     <select
                       value={repParam1}
                       onChange={(e) => setRepParam1(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-xs font-medium"
+                      className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-white"
                     >
+                      <option value="SEMUA">Semua Angkatan</option>
                       <option value="KELAS 10">Angkatan Kelas 10</option>
                       <option value="KELAS 11">Angkatan Kelas 11</option>
                       <option value="KELAS 12">Angkatan Kelas 12</option>
@@ -3059,8 +3798,9 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
                     <select
                       value={repParam1}
                       onChange={(e) => setRepParam1(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-xs font-medium"
+                      className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-white"
                     >
+                      <option value="SEMUA">Semua Musyrif ({scopedOptions.asrama.musyrif.length})</option>
                       {scopedOptions.asrama.musyrif.map((m) => (
                         <option key={m} value={m}>
                           {m}
@@ -3071,10 +3811,13 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
                     <select
                       value={repParam1}
                       onChange={(e) => setRepParam1(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-xs font-medium"
+                      className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-white"
                     >
-                      {(repJenis === 'susulan_ujian' || repJenis === 'ringkasan_bulanan_wali') && (
-                        <option value="SEMUA">Semua Kelas</option>
+                      {(repJenis === 'rekap_semua_kelas' ||
+                        repJenis === 'social' ||
+                        repJenis === 'susulan_ujian' ||
+                        repJenis === 'ringkasan_bulanan_wali') && (
+                        <option value="SEMUA">Semua Kelas / Unit</option>
                       )}
                       {(repDivisi === 'Asrama' && repJenis !== 'ringkasan_bulanan_wali'
                         ? scopedOptions.asrama.kamar
@@ -3091,14 +3834,14 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {repJenis === 'individu' ? 'Nama Santri' : 'Filter Mapel'}
+                  <label className="block text-[11px] font-semibold text-[#4a5a75] dark:text-[#98a6c0] mb-1">
+                    {repJenis === 'individu' ? 'Nama Santri' : 'Filter Mapel (Matriks)'}
                   </label>
                   {repJenis === 'individu' ? (
                     <select
                       value={repParam2}
                       onChange={(e) => setRepParam2(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-xs font-medium"
+                      className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-white"
                     >
                       {individuStudents.map((s) => (
                         <option key={s} value={s}>
@@ -3111,7 +3854,7 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
                       value={repParam2}
                       onChange={(e) => setRepParam2(e.target.value)}
                       disabled={repJenis !== 'matrix' || repDivisi !== 'Akademik'}
-                      className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-xs font-medium disabled:bg-slate-100 disabled:text-slate-400"
+                      className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-white disabled:opacity-50"
                     >
                       <option value="SEMUA MAPEL">Semua Mapel</option>
                       {scopedOptions.akademik.mapel.map((m) => (
@@ -3124,11 +3867,13 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Periode</label>
+                  <label className="block text-[11px] font-semibold text-[#4a5a75] dark:text-[#98a6c0] mb-1">
+                    Periode
+                  </label>
                   <select
                     value={repSemester}
                     onChange={(e) => setRepSemester(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-xs font-medium"
+                    className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-white"
                   >
                     <option value="Semua Semester">Semua Semester (Ganjil &amp; Genap)</option>
                     <option value="Ganjil (Jul-Des)">Ganjil (Jul - Des)</option>
@@ -3143,72 +3888,292 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
               </div>
             )}
 
-            <div className="flex flex-wrap gap-2 pt-2">
+            {/* CLOUD FIRESTORE FILTERS */}
+            {!reportFilterMinimized && repSource === 'cloud' && (
+              !cloudAuthUser ? (
+                <div className="rounded-xl border border-[#c7d6f2] dark:border-[#2d406d] bg-[#f6f8fc] dark:bg-[#0e1424] p-5 text-center space-y-3">
+                  <p className="text-xs text-[#4a5a75] dark:text-[#98a6c0]">
+                    Login Google (Firebase Auth) diperlukan untuk mengakses dan mengunduh laporan Semester Ganjil dari koleksi Cloud Firestore (<span className="font-mono-num">presensi_kelas</span> &amp; <span className="font-mono-num">presensi_sesi</span>).
+                  </p>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await signInWithPopup(auth, googleProvider);
+                        notify('Login Firebase berhasil. Memuat laporan Cloud...', 'success');
+                      } catch (err) {
+                        notify(formatFirebaseAuthError(err), 'error');
+                      }
+                    }}
+                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-4 text-xs font-semibold text-white dark:text-[#0a0f1d] cursor-pointer"
+                  >
+                    <LogIn className="h-3.5 w-3.5" />
+                    Login Google (Firebase)
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 pt-1">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#4a5a75] dark:text-[#98a6c0] mb-1">
+                      Wilayah
+                    </label>
+                    <select
+                      value={repWilayah}
+                      onChange={(e) => setRepWilayah(e.target.value as WilayahFilter)}
+                      className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-semibold text-[#16233f] dark:text-white"
+                    >
+                      <option value="Semua">Semua Wilayah (Putra &amp; Putri)</option>
+                      <option value="Putra">Wilayah Putra</option>
+                      <option value="Putri">Wilayah Putri</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#4a5a75] dark:text-[#98a6c0] mb-1">
+                      Jenis Laporan Cloud
+                    </label>
+                    <select
+                      value={cloudReportKind}
+                      onChange={(e) =>
+                        setCloudReportKind(
+                          e.target.value as 'semua_kelas' | 'per_kelas' | 'per_guru' | 'per_mapel' | 'daftar_sesi'
+                        )
+                      }
+                      className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-semibold text-[#16233f] dark:text-white"
+                    >
+                      <option value="semua_kelas">Rekap Semua Kelas (22 Kelas)</option>
+                      <option value="per_kelas">Laporan Per Kelas (Rekap Santri)</option>
+                      <option value="per_guru">Laporan Per Guru / Petugas</option>
+                      <option value="per_mapel">Laporan Per Mapel / Aktivitas</option>
+                      <option value="daftar_sesi">Daftar Sesi Presensi Harian</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#4a5a75] dark:text-[#98a6c0] mb-1">
+                      Komponen Sesi
+                    </label>
+                    <select
+                      value={cloudKomponenFilter}
+                      onChange={(e) =>
+                        setCloudKomponenFilter(e.target.value as 'SEMUA' | 'Belajar' | 'Asrama' | 'Al-Quran')
+                      }
+                      disabled={cloudReportKind === 'semua_kelas' || cloudReportKind === 'per_kelas'}
+                      className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-white disabled:opacity-50"
+                    >
+                      <option value="SEMUA">Semua Komponen</option>
+                      <option value="Belajar">Belajar (KBM)</option>
+                      <option value="Asrama">Asrama</option>
+                      <option value="Al-Quran">Al-Qur&apos;an</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#4a5a75] dark:text-[#98a6c0] mb-1">
+                      {cloudReportKind === 'per_guru'
+                        ? 'Filter Guru / Petugas'
+                        : cloudReportKind === 'per_mapel'
+                        ? 'Filter Mapel / Aktivitas'
+                        : 'Filter Kelas'}
+                    </label>
+                    {cloudReportKind === 'per_guru' ? (
+                      <select
+                        value={cloudSelectedGuru}
+                        onChange={(e) => setCloudSelectedGuru(e.target.value)}
+                        className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-white"
+                      >
+                        <option value="SEMUA">Semua Guru / Petugas ({cloudFilterOptions.guru.length})</option>
+                        {cloudFilterOptions.guru.map((g) => (
+                          <option key={g} value={g}>
+                            {g}
+                          </option>
+                        ))}
+                      </select>
+                    ) : cloudReportKind === 'per_mapel' ? (
+                      <select
+                        value={cloudSelectedMapel}
+                        onChange={(e) => setCloudSelectedMapel(e.target.value)}
+                        className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-white"
+                      >
+                        <option value="SEMUA">Semua Mapel / Aktivitas ({cloudFilterOptions.mapel.length})</option>
+                        {cloudFilterOptions.mapel.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <select
+                        value={cloudSelectedKelas}
+                        onChange={(e) => setCloudSelectedKelas(e.target.value)}
+                        disabled={cloudReportKind === 'daftar_sesi'}
+                        className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2.5 text-xs font-medium text-[#16233f] dark:text-white disabled:opacity-50"
+                      >
+                        <option value="SEMUA">Semua Kelas ({cloudFilterOptions.kelas.length})</option>
+                        {cloudFilterOptions.kelas.map((k) => (
+                          <option key={k} value={k}>
+                            {k}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                </div>
+              )
+            )}
+
+            {/* ACTION BUTTONS */}
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#e8edf5] dark:border-[#24314f]">
               <button
                 type="button"
-                onClick={fetchReport}
-                disabled={loadingReport}
-                className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 whitespace-nowrap shrink-0"
+                onClick={() => (repSource === 'cloud' ? loadCloudReportsDataset(true) : fetchReport())}
+                disabled={loadingReport || loadingCloudData || (repSource === 'cloud' && !cloudAuthUser)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3.5 text-xs font-semibold text-white dark:text-[#0a0f1d] hover:bg-[#1b2d59] disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
-                {loadingReport ? 'Memuat...' : 'Tampilkan Pratinjau'}
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingReport || loadingCloudData ? 'animate-spin' : ''}`} />
+                {loadingReport || loadingCloudData ? 'Memuat...' : 'Segarkan Pratinjau'}
               </button>
               <button
                 type="button"
                 onClick={handleDownloadReportPdfDirect}
-                disabled={loadingReport}
-                className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0"
+                disabled={loadingReport || loadingCloudData || (repSource === 'cloud' && !cloudAuthUser)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#16233f] dark:bg-[#1e2d52] px-3.5 text-xs font-semibold text-white hover:bg-[#0f172a] disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
                 <FileText className="h-3.5 w-3.5" />
                 Unduh PDF
               </button>
               <button
                 type="button"
-                onClick={handlePrintPdf}
-                disabled={loadingReport}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0"
+                onClick={handleDownloadExcelSingle}
+                disabled={loadingReport || loadingCloudData || (repSource === 'cloud' && !cloudAuthUser)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#bde5d3] dark:border-[#215940] bg-[#f2fbf7] dark:bg-[#10291e] px-3.5 text-xs font-semibold text-[#176944] dark:text-[#6ee7b7] hover:bg-[#e3f7ee] disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
-                <Printer className="h-3.5 w-3.5" />
-                Cetak Dokumen
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                Unduh Excel (.xlsx)
               </button>
               <button
                 type="button"
                 onClick={handleDownloadCsv}
-                disabled={loadingReport}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                disabled={loadingReport || loadingCloudData || (repSource === 'cloud' && !cloudAuthUser)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-3.5 text-xs font-semibold text-[#16233f] dark:text-white hover:bg-[#eef1f6] dark:hover:bg-[#1c2742] disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
                 <Download className="h-3.5 w-3.5" />
-                Unduh CSV (Excel)
+                Unduh CSV
+              </button>
+              <button
+                type="button"
+                onClick={handlePrintPdf}
+                disabled={loadingReport || loadingCloudData || (repSource === 'cloud' && !cloudAuthUser)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-[#f8fafc] dark:bg-[#0e1424] px-3.5 text-xs font-semibold text-[#4a5a75] dark:text-[#98a6c0] hover:bg-[#eef1f6] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                Cetak Dokumen
               </button>
             </div>
           </div>
 
-          {reportResult && reportResult.laporan.length > 0 && (
-            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-              <div className="border-b border-slate-200 px-5 py-3 text-xs font-semibold text-slate-700">
-                Pratinjau Data Laporan ({Math.max(0, reportResult.laporan.length - 1)} baris)
+          {/* ADMIN CHECK & LIVE PREVIEW TABLE */}
+          {(() => {
+            const activeRows = repSource === 'cloud' ? cloudBuiltReport.rows : reportResult?.laporan || [];
+            if (activeRows.length === 0) return null;
+            const headers = activeRows[0] || [];
+            const allBodyRows = activeRows.slice(1);
+            const q = reportPreviewSearch.trim().toLowerCase();
+            const visibleRows = q
+              ? allBodyRows.filter((row) => row.some((cell) => String(cell || '').toLowerCase().includes(q)))
+              : allBodyRows;
+
+            return (
+              <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] overflow-hidden">
+                <div className="border-b border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#11192d] px-4 py-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#16233f] dark:text-white">
+                      Pratinjau &amp; Cek Data Admin —{' '}
+                      {repSource === 'cloud'
+                        ? cloudBuiltReport.title
+                        : `${REPORT_KIND_LABELS[repJenis] || repJenis} (${repDivisi})`}
+                    </div>
+                    <div className="text-[11px] font-mono-num text-[#556275] dark:text-[#98a6c0] mt-0.5">
+                      Menampilkan {visibleRows.length} dari {allBodyRows.length} baris data
+                      {repSource === 'cloud' ? ` · ${cloudBuiltReport.subtitle}` : ` · Wilayah ${repWilayah} · ${repSemester}`}
+                    </div>
+                  </div>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="h-3.5 w-3.5 text-[#64748b] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={reportPreviewSearch}
+                      onChange={(e) => setReportPreviewSearch(e.target.value)}
+                      placeholder="Cek nama kelas, guru, mapel, santri..."
+                      className="h-8 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] pl-8 pr-3 text-xs text-[#16233f] dark:text-white focus:border-[#243b73] focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="w-full overflow-x-auto max-h-[560px]">
+                  <table className="ledger-table w-full text-left text-xs border-collapse">
+                    <thead className="sticky top-0 z-10 border-b border-[#dde3ec] dark:border-[#273454] bg-[#eef1f6] dark:bg-[#11192d] text-[#4a5a75] dark:text-[#98a6c0]">
+                      <tr>
+                        {headers.map((th, idx) => (
+                          <th key={idx} className="px-3 py-2.5 font-semibold whitespace-nowrap">
+                            {th}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#e8edf5] dark:divide-[#222e4a]">
+                      {visibleRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={headers.length} className="px-4 py-8 text-center text-xs text-[#64748b]">
+                            Tidak ada baris yang cocok dengan kata kunci &quot;{reportPreviewSearch}&quot;.
+                          </td>
+                        </tr>
+                      ) : (
+                        visibleRows.map((row, rIdx) => (
+                          <tr key={rIdx} className="hover:bg-[#f6f8fc] dark:hover:bg-[#1a243f]">
+                            {row.map((cell, cIdx) => (
+                              <td
+                                key={cIdx}
+                                className={`px-3 py-2 ${
+                                  cIdx === 0
+                                    ? 'font-mono-num text-[#64748b] dark:text-[#98a6c0] whitespace-nowrap'
+                                    : cIdx === 1
+                                    ? 'font-semibold text-[#16233f] dark:text-white'
+                                    : 'text-[#334155] dark:text-[#cbd5e1]'
+                                }`}
+                              >
+                                {cell}
+                              </td>
+                            ))}
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
+            );
+          })()}
+
+          {/* Jurnal Materi Preview if present */}
+          {repSource === 'live' && reportResult?.materi && reportResult.materi.length > 0 && (
+            <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] overflow-hidden">
+              <div className="border-b border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#11192d] px-4 py-2.5 text-xs font-bold text-[#16233f] dark:text-white">
+                Jurnal Materi Pembelajaran Tercatat ({reportResult.materi.length} sesi)
+              </div>
+              <div className="w-full overflow-x-auto max-h-[280px]">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="border-b border-[#dde3ec] dark:border-[#273454] bg-[#eef1f6] dark:bg-[#11192d] text-[#4a5a75] dark:text-[#98a6c0]">
                     <tr>
-                      {reportResult.laporan[0].map((th, idx) => (
-                        <th key={idx} className="px-3 py-2.5 font-semibold whitespace-nowrap">
-                          {th}
-                        </th>
-                      ))}
+                      <th className="px-3 py-2 font-semibold w-10">No</th>
+                      <th className="px-3 py-2 font-semibold whitespace-nowrap">Tanggal</th>
+                      <th className="px-3 py-2 font-semibold whitespace-nowrap">Mata Pelajaran</th>
+                      <th className="px-3 py-2 font-semibold">Materi Pembelajaran</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {reportResult.laporan.slice(1).map((row, rIdx) => (
-                      <tr key={rIdx} className="hover:bg-slate-50">
-                        {row.map((cell, cIdx) => (
-                          <td
-                            key={cIdx}
-                            className={`px-3 py-2.5 ${cIdx === 0 ? 'font-mono-num text-slate-500' : 'text-slate-800'}`}
-                          >
-                            {cell}
-                          </td>
-                        ))}
+                  <tbody className="divide-y divide-[#e8edf5] dark:divide-[#222e4a]">
+                    {reportResult.materi.map((m) => (
+                      <tr key={m.no}>
+                        <td className="px-3 py-2 font-mono-num text-[#64748b]">{m.no}</td>
+                        <td className="px-3 py-2 font-mono-num whitespace-nowrap">{m.tanggal}</td>
+                        <td className="px-3 py-2 font-semibold text-[#16233f] dark:text-white">{m.mapel}</td>
+                        <td className="px-3 py-2 text-[#4a5a75] dark:text-[#cbd5e1]">{m.materi}</td>
                       </tr>
                     ))}
                   </tbody>

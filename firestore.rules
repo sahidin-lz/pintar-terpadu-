@@ -346,6 +346,131 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidRingkasanMap(r) {
+      return r is map &&
+        r.keys().hasAll(['H', 'S', 'I', 'A', 'T', 'total']) &&
+        r.keys().hasOnly(['H', 'S', 'I', 'A', 'T', 'total']) &&
+        r.H is int && r.H >= 0 && r.H <= 500 &&
+        r.S is int && r.S >= 0 && r.S <= 500 &&
+        r.I is int && r.I >= 0 && r.I <= 500 &&
+        r.A is int && r.A >= 0 && r.A <= 500 &&
+        r.T is int && r.T >= 0 && r.T <= 500 &&
+        r.total is int && r.total >= 0 && r.total <= 500;
+    }
+
+    function isValidPresensiSesiDoc(data) {
+      return data.keys().hasAll([
+          'tanggal', 'komponen', 'gender', 'unit',
+          'aktivitas_mapel', 'petugas', 'timestamp_terakhir',
+          'ringkasan', 'siswa'
+        ]) &&
+        data.keys().hasOnly([
+          'tanggal', 'komponen', 'gender', 'unit',
+          'aktivitas_mapel', 'petugas', 'timestamp_terakhir',
+          'catatan_materi', 'ringkasan', 'siswa', 'authorId', 'updatedAt'
+        ]) &&
+        data.tanggal is string && data.tanggal.size() >= 10 && data.tanggal.size() <= 20 &&
+        data.komponen is string && data.komponen.size() >= 5 && data.komponen.size() <= 16 &&
+        (data.komponen == 'Belajar' || data.komponen == 'Asrama' || data.komponen == 'Al-Quran' || data.komponen == 'Ujian') &&
+        data.gender is string && data.gender.size() >= 5 && data.gender.size() <= 16 &&
+        (data.gender == 'Putra' || data.gender == 'Putri') &&
+        data.unit is string && data.unit.size() <= 120 &&
+        data.aktivitas_mapel is string && data.aktivitas_mapel.size() >= 1 && data.aktivitas_mapel.size() <= 180 &&
+        data.petugas is string && data.petugas.size() <= 140 &&
+        data.timestamp_terakhir is string && data.timestamp_terakhir.size() <= 40 &&
+        (!data.keys().hasAny(['catatan_materi']) || (data.catatan_materi is string && data.catatan_materi.size() <= 1500)) &&
+        (!data.keys().hasAny(['authorId']) || (isValidId(data.authorId) && data.authorId == request.auth.uid)) &&
+        (!data.keys().hasAny(['updatedAt']) || data.updatedAt is timestamp) &&
+        isValidRingkasanMap(data.ringkasan) &&
+        data.siswa is list && data.siswa.size() >= 1 && data.siswa.size() <= 500 &&
+        data.siswa[0] is map &&
+        data.siswa[0].keys().hasAll(['nama', 'status']) &&
+        data.siswa[0].nama is string && data.siswa[0].nama.size() >= 1 && data.siswa[0].nama.size() <= 140 &&
+        data.siswa[0].status is string && data.siswa[0].status.size() >= 1 && data.siswa[0].status.size() <= 8;
+    }
+
+    function isValidKomponenSummaryMap(m) {
+      return m is map &&
+        m.keys().hasAll(['H', 'S', 'I', 'A', 'T', 'total', 'persen_hadir']) &&
+        m.keys().hasOnly(['H', 'S', 'I', 'A', 'T', 'total', 'persen_hadir']) &&
+        m.H is int && m.H >= 0 && m.H <= 200000 &&
+        m.S is int && m.S >= 0 && m.S <= 200000 &&
+        m.I is int && m.I >= 0 && m.I <= 200000 &&
+        m.A is int && m.A >= 0 && m.A <= 200000 &&
+        m.T is int && m.T >= 0 && m.T <= 200000 &&
+        m.total is int && m.total >= 0 && m.total <= 200000 &&
+        m.persen_hadir is number && m.persen_hadir >= 0 && m.persen_hadir <= 100;
+    }
+
+    function isValidMultiKomponenRingkasan(r) {
+      return r is map &&
+        r.keys().hasAll(['belajar', 'asrama', 'alquran', 'total']) &&
+        r.keys().hasOnly(['belajar', 'asrama', 'alquran', 'total']) &&
+        isValidKomponenSummaryMap(r.belajar) &&
+        isValidKomponenSummaryMap(r.asrama) &&
+        isValidKomponenSummaryMap(r.alquran) &&
+        isValidKomponenSummaryMap(r.total);
+    }
+
+    function isValidPresensiKelasDoc(data) {
+      return data.keys().hasAll([
+          'nama_kelas', 'gender', 'tingkat', 'jumlah_siswa', 'ringkasan', 'daftar_siswa'
+        ]) &&
+        data.keys().hasOnly([
+          'nama_kelas', 'gender', 'tingkat', 'jumlah_siswa', 'ringkasan', 'daftar_siswa', 'authorId', 'updatedAt'
+        ]) &&
+        data.nama_kelas is string && data.nama_kelas.size() >= 1 && data.nama_kelas.size() <= 100 &&
+        data.gender is string && data.gender.size() >= 5 && data.gender.size() <= 16 &&
+        (data.gender == 'Putra' || data.gender == 'Putri') &&
+        data.tingkat is string && data.tingkat.size() >= 1 && data.tingkat.size() <= 16 &&
+        data.jumlah_siswa is int && data.jumlah_siswa >= 0 && data.jumlah_siswa <= 200 &&
+        (!data.keys().hasAny(['authorId']) || (isValidId(data.authorId) && data.authorId == request.auth.uid)) &&
+        (!data.keys().hasAny(['updatedAt']) || data.updatedAt is timestamp) &&
+        isValidMultiKomponenRingkasan(data.ringkasan) &&
+        data.daftar_siswa is list && data.daftar_siswa.size() <= 100 &&
+        (
+          data.daftar_siswa.size() == 0 || (
+            data.daftar_siswa[0] is map &&
+            data.daftar_siswa[0].keys().hasAll(['id_siswa', 'nama_siswa', 'ringkasan']) &&
+            isValidId(data.daftar_siswa[0].id_siswa) &&
+            data.daftar_siswa[0].nama_siswa is string &&
+            data.daftar_siswa[0].nama_siswa.size() >= 1 &&
+            data.daftar_siswa[0].nama_siswa.size() <= 140
+          )
+        );
+    }
+
+    function isValidPresensiSiswaDoc(data) {
+      return data.keys().hasAll(['identitas', 'ringkasan', 'riwayat']) &&
+        data.keys().hasOnly(['identitas', 'ringkasan', 'riwayat', 'authorId', 'updatedAt']) &&
+        data.identitas is map &&
+        data.identitas.keys().hasAll([
+          'nama_siswa', 'gender', 'kelas', 'kamar', 'kelompok_alquran', 'pengampu_alquran'
+        ]) &&
+        data.identitas.keys().hasOnly([
+          'nama_siswa', 'gender', 'kelas', 'kamar', 'kelompok_alquran', 'pengampu_alquran'
+        ]) &&
+        data.identitas.nama_siswa is string && data.identitas.nama_siswa.size() >= 1 && data.identitas.nama_siswa.size() <= 140 &&
+        data.identitas.gender is string && data.identitas.gender.size() >= 5 && data.identitas.gender.size() <= 16 &&
+        (data.identitas.gender == 'Putra' || data.identitas.gender == 'Putri') &&
+        data.identitas.kelas is string && data.identitas.kelas.size() >= 1 && data.identitas.kelas.size() <= 100 &&
+        data.identitas.kamar is string && data.identitas.kamar.size() <= 80 &&
+        data.identitas.kelompok_alquran is string && data.identitas.kelompok_alquran.size() <= 120 &&
+        data.identitas.pengampu_alquran is string && data.identitas.pengampu_alquran.size() <= 140 &&
+        (!data.keys().hasAny(['authorId']) || (isValidId(data.authorId) && data.authorId == request.auth.uid)) &&
+        (!data.keys().hasAny(['updatedAt']) || data.updatedAt is timestamp) &&
+        isValidMultiKomponenRingkasan(data.ringkasan) &&
+        data.riwayat is map &&
+        data.riwayat.keys().hasAll(['belajar', 'asrama', 'alquran']) &&
+        data.riwayat.keys().hasOnly(['belajar', 'asrama', 'alquran']) &&
+        data.riwayat.belajar is list && data.riwayat.belajar.size() <= 1000 &&
+        (data.riwayat.belajar.size() == 0 || (data.riwayat.belajar[0] is map && data.riwayat.belajar[0].tanggal is string)) &&
+        data.riwayat.asrama is list && data.riwayat.asrama.size() <= 1000 &&
+        (data.riwayat.asrama.size() == 0 || (data.riwayat.asrama[0] is map && data.riwayat.asrama[0].tanggal is string)) &&
+        data.riwayat.alquran is list && data.riwayat.alquran.size() <= 1000 &&
+        (data.riwayat.alquran.size() == 0 || (data.riwayat.alquran[0] is map && data.riwayat.alquran[0].tanggal is string));
+    }
+
     // =========================================================
     // Collection Match Blocks
     // =========================================================
@@ -654,6 +779,72 @@ service cloud.firestore {
           )
         );
       allow delete: if isVerifiedUser() && isValidId(absenceId) && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    // 13. /presensi_sesi/{sesiId}
+    match /presensi_sesi/{sesiId} {
+      allow get: if isVerifiedUser() && isValidId(sesiId) && (
+        isAdmin() ||
+        (existing().keys().hasAny(['authorId']) && existing().authorId == request.auth.uid)
+      );
+      allow list: if isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        resource.data.authorId == request.auth.uid
+      );
+      allow create: if isVerifiedUser() && isValidId(sesiId) &&
+        isValidPresensiSesiDoc(incoming()) &&
+        (!incoming().keys().hasAny(['updatedAt']) || incoming().updatedAt == request.time) &&
+        isAdmin();
+      allow update: if isVerifiedUser() && isValidId(sesiId) &&
+        isValidPresensiSesiDoc(incoming()) &&
+        (!incoming().keys().hasAny(['updatedAt']) || incoming().updatedAt == request.time) &&
+        (!existing().keys().hasAny(['authorId']) || (incoming().keys().hasAny(['authorId']) && incoming().authorId == existing().authorId)) &&
+        isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(sesiId) && isAdmin();
+    }
+
+    // 14. /presensi_kelas/{kelasId}
+    match /presensi_kelas/{kelasId} {
+      allow get: if isVerifiedUser() && isValidId(kelasId) && (
+        isAdmin() ||
+        (existing().keys().hasAny(['authorId']) && existing().authorId == request.auth.uid)
+      );
+      allow list: if isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        resource.data.authorId == request.auth.uid
+      );
+      allow create: if isVerifiedUser() && isValidId(kelasId) &&
+        isValidPresensiKelasDoc(incoming()) &&
+        (!incoming().keys().hasAny(['updatedAt']) || incoming().updatedAt == request.time) &&
+        isAdmin();
+      allow update: if isVerifiedUser() && isValidId(kelasId) &&
+        isValidPresensiKelasDoc(incoming()) &&
+        (!incoming().keys().hasAny(['updatedAt']) || incoming().updatedAt == request.time) &&
+        (!existing().keys().hasAny(['authorId']) || (incoming().keys().hasAny(['authorId']) && incoming().authorId == existing().authorId)) &&
+        isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(kelasId) && isAdmin();
+    }
+
+    // 15. /presensi_siswa/{siswaId}
+    match /presensi_siswa/{siswaId} {
+      allow get: if isVerifiedUser() && isValidId(siswaId) && (
+        isAdmin() ||
+        (existing().keys().hasAny(['authorId']) && existing().authorId == request.auth.uid)
+      );
+      allow list: if isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        resource.data.authorId == request.auth.uid
+      );
+      allow create: if isVerifiedUser() && isValidId(siswaId) &&
+        isValidPresensiSiswaDoc(incoming()) &&
+        (!incoming().keys().hasAny(['updatedAt']) || incoming().updatedAt == request.time) &&
+        isAdmin();
+      allow update: if isVerifiedUser() && isValidId(siswaId) &&
+        isValidPresensiSiswaDoc(incoming()) &&
+        (!incoming().keys().hasAny(['updatedAt']) || incoming().updatedAt == request.time) &&
+        (!existing().keys().hasAny(['authorId']) || (incoming().keys().hasAny(['authorId']) && incoming().authorId == existing().authorId)) &&
+        isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(siswaId) && isAdmin();
     }
   }
 }

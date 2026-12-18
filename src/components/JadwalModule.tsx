@@ -969,24 +969,24 @@ export const JadwalModule: React.FC<JadwalModuleProps> = ({
       {subTab === 'mengajar' ? (
         <div className="space-y-5">
           {/* Hybrid Schedule Toolbar: Template Excel vs Sistem (Guru Akademik & Al-Qur'an) */}
-          <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex items-start gap-3">
+          <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] p-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <div className="flex items-start gap-3 min-w-0">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#16233f] dark:bg-[#0a0f1d] text-[#f0c24b] shrink-0">
                 <FileSpreadsheet className="h-5 w-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-display text-sm font-bold text-[#152033] dark:text-[#ecf1fa]">
                     Kelola Jadwal Guru Akademik &amp; Al-Qur&apos;an
                   </h3>
                 </div>
-                <p className="text-xs text-[#556275] dark:text-[#98a6c0] mt-0.5">
+                <p className="text-xs text-[#556275] dark:text-[#98a6c0] mt-0.5 leading-relaxed">
                   Tambah atau ubah jadwal langsung lewat form, klik tombol edit pada slot jadwal, atau unduh &amp; unggah file Excel (.xlsx).
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => {

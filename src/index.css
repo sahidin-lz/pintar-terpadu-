@@ -45,7 +45,9 @@
     --status-a: #f27a7a;
   }
 
-  html {
+  html,
+  #root {
+    max-width: 100%;
     overflow-x: clip;
   }
 
@@ -53,6 +55,7 @@
     font-family: var(--font-sans);
     background-color: var(--canvas);
     color: #16233f;
+    max-width: 100%;
     overflow-x: clip;
   }
 

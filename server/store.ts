@@ -6182,11 +6182,16 @@ class PintarStore {
       ])
     ).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
     const akademikMapel = Array.from(
-      new Set(
-        schedulesScope
+      new Set([
+        ...schedulesScope
           .filter((s) => s.kategori !== 'Al-Quran' && !s.mapel.toUpperCase().includes('QUR'))
           .map((s) => s.mapel.toUpperCase())
-      )
+          .filter(Boolean),
+        ...this.db.attendanceLogs
+          .filter((l) => (wilayah === 'Semua' || l.gender === wilayah) && l.jenisPresensi === 'Belajar' && l.mapel)
+          .map((l) => l.mapel.toUpperCase())
+          .filter(Boolean),
+      ])
     ).sort();
     const asramaKamar = Array.from(new Set(roomsScope.map((r) => r.kamar.toUpperCase()).filter(Boolean))).sort();
     const asramaMusyrif = Array.from(new Set(roomsScope.map((r) => r.musyrif.toUpperCase()).filter(Boolean))).sort();
@@ -6211,6 +6216,19 @@ class PintarStore {
             if (up.includes('PUTRI') && wilayah === 'Putra') return false;
             return true;
           });
+    const teachersScope = Array.from(
+      new Set([
+        ...this.db.teachers
+          .filter((t) => wilayah === 'Semua' || t.genderScope === 'Semua' || t.genderScope === wilayah)
+          .map((t) => t.nama.trim())
+          .filter(Boolean),
+        ...schedulesScope.map((s) => s.guru.trim()).filter(Boolean),
+        ...this.db.attendanceLogs
+          .filter((l) => wilayah === 'Semua' || l.gender === wilayah)
+          .map((l) => l.guru.trim())
+          .filter(Boolean),
+      ])
+    ).sort((a, b) => a.localeCompare(b, 'id'));
 
     return {
       akademik: { kelas: akademikKelas, mapel: akademikMapel },
@@ -6218,6 +6236,7 @@ class PintarStore {
       alquran: { kelompok: alquranKelompok },
       ruanganUjian,
       students: studentsScope.map((s) => s.nama).sort(),
+      teachers: teachersScope,
     };
   }
 
@@ -6234,7 +6253,12 @@ class PintarStore {
   public getSiswaByGroup(groupName: string, divisi: string, wilayah: WilayahFilter = 'Semua'): string[] {
     const req = groupName.trim().toUpperCase();
     const matchW = (g: Gender) => wilayah === 'Semua' || g === wilayah;
-    if (!req) return [];
+    if (!req || req === 'SEMUA' || req === 'SEMUA KELAS' || req === 'ALL') {
+      return this.db.students
+        .filter((s) => matchW(s.gender))
+        .map((s) => s.nama)
+        .sort((a, b) => a.localeCompare(b, 'id'));
+    }
     if (divisi === 'Asrama') {
       const kamarList = new Set([req]);
       this.db.rooms.forEach((r) => {
@@ -6247,7 +6271,7 @@ class PintarStore {
             Array.from(kamarList).some((k) => s.kamar.toUpperCase() === k || s.kamar.toUpperCase().includes(k))
         )
         .map((s) => s.nama)
-        .sort();
+        .sort((a, b) => a.localeCompare(b, 'id'));
     }
     return this.db.students
       .filter((s) => {
@@ -6256,7 +6280,7 @@ class PintarStore {
         return val === req || val.includes(req);
       })
       .map((s) => s.nama)
-      .sort();
+      .sort((a, b) => a.localeCompare(b, 'id'));
   }
 
   public getReportData(params: {
@@ -6336,6 +6360,779 @@ class PintarStore {
       ];
       if (laporan.length === 1) {
         laporan.push(['-', '-', 'TIDAK ADA DATA SANTRI PADA FILTER INI', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-']);
+      }
+      return { laporan, materi: [] };
+    }
+
+    if (jenis === 'rekap_semua_kelas') {
+      const reqFilter = param1.trim().toUpperCase();
+      const targetPresensiFilter: PresensiType | null =
+        divisi === 'Asrama'
+          ? 'Asrama'
+          : divisi === 'Al-Quran'
+          ? 'Al-Quran'
+          : divisi === 'Akademik'
+          ? 'Belajar'
+          : null;
+
+      type UnitAgg = {
+        unit: string;
+        gender: Gender;
+        pembina: string;
+        santriSet: Set<string>;
+        sesiKeys: Set<string>;
+        H: number;
+        T: number;
+        S: number;
+        I: number;
+        A: number;
+      };
+      const unitMap = new Map<string, UnitAgg>();
+      const ensureUnit = (unit: string, gender: Gender, pembina: string): UnitAgg => {
+        const key = `${unit.toUpperCase()}|${gender}`;
+        let entry = unitMap.get(key);
+        if (!entry) {
+          entry = {
+            unit,
+            gender,
+            pembina: pembina || '-',
+            santriSet: new Set(),
+            sesiKeys: new Set(),
+            H: 0,
+            T: 0,
+            S: 0,
+            I: 0,
+            A: 0,
+          };
+          unitMap.set(key, entry);
+        } else if (entry.pembina === '-' && pembina) {
+          entry.pembina = pembina;
+        }
+        return entry;
+      };
+
+      const waliByKelas = new Map<string, string>();
+      for (const t of this.db.teachers) {
+        if (t.waliKelasOf) waliByKelas.set(t.waliKelasOf.toUpperCase(), t.nama);
+      }
+      const musyrifByKamar = new Map<string, string>();
+      for (const r of this.db.rooms) {
+        if (matchW(r.gender)) {
+          musyrifByKamar.set(`${r.kamar.toUpperCase()}|${r.gender}`, r.musyrif);
+          if (divisi === 'Asrama') {
+            ensureUnit(r.kamar, r.gender, r.musyrif);
+          }
+        }
+      }
+
+      for (const s of this.db.students) {
+        if (!matchW(s.gender)) continue;
+        const unitName =
+          divisi === 'Asrama'
+            ? s.kamar || 'Tanpa Kamar'
+            : divisi === 'Al-Quran'
+            ? s.kelompokQuran || 'Tanpa Kelompok'
+            : s.kelas || 'Tanpa Kelas';
+        const pembina =
+          divisi === 'Asrama'
+            ? s.musyrif || musyrifByKamar.get(`${unitName.toUpperCase()}|${s.gender}`) || '-'
+            : divisi === 'Al-Quran'
+            ? s.pengampuQuran || '-'
+            : s.waliKelas || waliByKelas.get(unitName.toUpperCase()) || '-';
+        const entry = ensureUnit(unitName, s.gender, pembina);
+        entry.santriSet.add(s.nama.toUpperCase());
+      }
+
+      for (const l of this.db.attendanceLogs) {
+        if (!matchW(l.gender) || !matchPeriod(l.tanggal)) continue;
+        if (targetPresensiFilter && l.jenisPresensi !== targetPresensiFilter) continue;
+        const st = studentMapByName.get(l.namaSiswa.toUpperCase());
+        const unitName =
+          divisi === 'Asrama'
+            ? l.kelas || st?.kamar || 'Tanpa Kamar'
+            : divisi === 'Al-Quran'
+            ? l.kelas || st?.kelompokQuran || 'Tanpa Kelompok'
+            : st?.kelas || l.kelas || 'Tanpa Kelas';
+        const pembina =
+          divisi === 'Asrama'
+            ? st?.musyrif || l.guru || '-'
+            : divisi === 'Al-Quran'
+            ? st?.pengampuQuran || l.guru || '-'
+            : st?.waliKelas || waliByKelas.get(unitName.toUpperCase()) || '-';
+        const entry = ensureUnit(unitName, st?.gender || l.gender, pembina);
+        entry.sesiKeys.add(`${l.tanggal}|${l.jenisPresensi}|${l.mapel}|${l.guru}`);
+        entry[l.status]++;
+      }
+
+      let rowsList = Array.from(unitMap.values()).sort((a, b) =>
+        a.unit.localeCompare(b.unit, 'id', { numeric: true })
+      );
+      if (reqFilter && reqFilter !== 'SEMUA' && reqFilter !== 'SEMUA KELAS' && reqFilter !== 'ALL') {
+        rowsList = rowsList.filter((r) => r.unit.toUpperCase().includes(reqFilter));
+      }
+
+      const unitHeader =
+        divisi === 'Asrama' ? 'Kamar Asrama' : divisi === 'Al-Quran' ? 'Kelompok Halaqah' : 'Kelas';
+      const pembinaHeader =
+        divisi === 'Asrama' ? 'Musyrif / Wali Asrama' : divisi === 'Al-Quran' ? "Pengampu Al-Qur'an" : 'Wali Kelas';
+
+      const laporan: string[][] = [
+        [
+          'No',
+          unitHeader,
+          'Wilayah',
+          pembinaHeader,
+          'Jml Santri',
+          'Sesi Terisi',
+          'Hadir',
+          'Telat',
+          'Sakit',
+          'Izin',
+          'Alfa',
+          'Total Log',
+          '% Hadir (H+T)',
+        ],
+        ...rowsList.map((r, i) => {
+          const tot = r.H + r.T + r.S + r.I + r.A;
+          const pct = tot === 0 ? '0%' : `${Math.round(((r.H + r.T) / tot) * 100)}%`;
+          return [
+            String(i + 1),
+            r.unit,
+            `Wilayah ${r.gender}`,
+            r.pembina,
+            String(r.santriSet.size),
+            String(r.sesiKeys.size),
+            String(r.H),
+            String(r.T),
+            String(r.S),
+            String(r.I),
+            String(r.A),
+            String(tot),
+            pct,
+          ];
+        }),
+      ];
+      if (laporan.length === 1) {
+        laporan.push(['-', 'TIDAK ADA DATA KELAS / UNIT', '-', '-', '0', '0', '0', '0', '0', '0', '0', '0', '0%']);
+      }
+      return { laporan, materi: [] };
+    }
+
+    if (jenis === 'rekap_per_guru') {
+      const reqGuru = param1.trim().toUpperCase();
+      const isSingleGuru = Boolean(reqGuru && reqGuru !== 'SEMUA' && reqGuru !== 'SEMUA GURU' && reqGuru !== 'ALL');
+      const targetPresensiFilter: PresensiType | null =
+        divisi === 'Asrama'
+          ? 'Asrama'
+          : divisi === 'Al-Quran'
+          ? 'Al-Quran'
+          : divisi === 'Akademik'
+          ? 'Belajar'
+          : null;
+
+      const logsScope = this.db.attendanceLogs.filter(
+        (l) =>
+          matchW(l.gender) &&
+          matchPeriod(l.tanggal) &&
+          (!targetPresensiFilter || l.jenisPresensi === targetPresensiFilter)
+      );
+
+      if (isSingleGuru) {
+        const guruLogs = logsScope.filter((l) => l.guru.toUpperCase() === reqGuru || l.guru.toUpperCase().includes(reqGuru));
+        const guruSchedules = this.db.schedules.filter(
+          (s) =>
+            matchW(s.gender) &&
+            (s.guru.toUpperCase() === reqGuru || s.guru.toUpperCase().includes(reqGuru)) &&
+            (divisi === 'Terpadu' ||
+              (divisi === 'Al-Quran'
+                ? s.kategori === 'Al-Quran' || isQuranScheduleItem(s)
+                : divisi === 'Akademik'
+                ? s.kategori !== 'Al-Quran' && !isQuranScheduleItem(s)
+                : false))
+        );
+
+        type DetailKey = {
+          guru: string;
+          divisi: string;
+          gender: Gender;
+          kelas: string;
+          mapel: string;
+          jadwalCount: number;
+          sesiDates: Set<string>;
+          H: number;
+          T: number;
+          S: number;
+          I: number;
+          A: number;
+          materiTerakhir: string;
+        };
+        const detailMap = new Map<string, DetailKey>();
+        const materiMap = new Map<string, { no: number; tanggal: string; mapel: string; materi: string }>();
+
+        for (const sc of guruSchedules) {
+          const dDiv = sc.kategori === 'Al-Quran' || isQuranScheduleItem(sc) ? 'Al-Quran' : 'Akademik';
+          const key = `${dDiv}|${sc.gender}|${sc.kelas.toUpperCase()}|${sc.mapel.toUpperCase()}`;
+          const cur = detailMap.get(key) || {
+            guru: sc.guru,
+            divisi: dDiv,
+            gender: sc.gender,
+            kelas: sc.kelas,
+            mapel: sc.mapel,
+            jadwalCount: 0,
+            sesiDates: new Set(),
+            H: 0,
+            T: 0,
+            S: 0,
+            I: 0,
+            A: 0,
+            materiTerakhir: '-',
+          };
+          cur.jadwalCount += 1;
+          detailMap.set(key, cur);
+        }
+
+        for (const l of guruLogs) {
+          const dDiv = l.jenisPresensi === 'Belajar' ? 'Akademik' : l.jenisPresensi;
+          const mapelLabel = l.mapel || l.jenisPresensi;
+          const key = `${dDiv}|${l.gender}|${l.kelas.toUpperCase()}|${mapelLabel.toUpperCase()}`;
+          const cur = detailMap.get(key) || {
+            guru: l.guru,
+            divisi: dDiv,
+            gender: l.gender,
+            kelas: l.kelas,
+            mapel: mapelLabel,
+            jadwalCount: 0,
+            sesiDates: new Set(),
+            H: 0,
+            T: 0,
+            S: 0,
+            I: 0,
+            A: 0,
+            materiTerakhir: '-',
+          };
+          cur.sesiDates.add(`${l.tanggal}|${l.mapel}`);
+          cur[l.status]++;
+          if (l.materi) {
+            cur.materiTerakhir = `${formatDateIndo(l.tanggal)}: ${l.materi}`;
+            const mk = `${l.tanggal}|${l.kelas}|${mapelLabel}`;
+            if (!materiMap.has(mk)) {
+              materiMap.set(mk, {
+                no: materiMap.size + 1,
+                tanggal: formatDateIndo(l.tanggal),
+                mapel: `${mapelLabel} (${l.kelas})`,
+                materi: l.materi,
+              });
+            }
+          }
+          detailMap.set(key, cur);
+        }
+
+        const items = Array.from(detailMap.values()).sort(
+          (a, b) => a.kelas.localeCompare(b.kelas, 'id', { numeric: true }) || a.mapel.localeCompare(b.mapel, 'id')
+        );
+        const laporan: string[][] = [
+          [
+            'No',
+            'Nama Guru / Petugas',
+            'Divisi',
+            'Wilayah',
+            'Kelas / Unit',
+            'Mata Pelajaran / Aktivitas',
+            'Jadwal/Pekan',
+            'Pertemuan Terisi',
+            'Hadir',
+            'Telat',
+            'Sakit',
+            'Izin',
+            'Alfa',
+            '% Hadir (H+T)',
+            'Materi Terakhir',
+          ],
+          ...items.map((it, idx) => {
+            const tot = it.H + it.T + it.S + it.I + it.A;
+            const pct = tot === 0 ? '0%' : `${Math.round(((it.H + it.T) / tot) * 100)}%`;
+            return [
+              String(idx + 1),
+              it.guru,
+              it.divisi,
+              `Wilayah ${it.gender}`,
+              it.kelas,
+              it.mapel,
+              String(it.jadwalCount),
+              String(it.sesiDates.size),
+              String(it.H),
+              String(it.T),
+              String(it.S),
+              String(it.I),
+              String(it.A),
+              pct,
+              it.materiTerakhir,
+            ];
+          }),
+        ];
+        if (laporan.length === 1) {
+          laporan.push(['-', param1, '-', '-', 'BELUM ADA JADWAL ATAU LOG PRESENSI', '-', '0', '0', '0', '0', '0', '0', '0', '0%', '-']);
+        }
+        return { laporan, materi: Array.from(materiMap.values()) };
+      }
+
+      // All teachers summary
+      type GuruAgg = {
+        nama: string;
+        wilayah: string;
+        jabatan: string;
+        jadwalCount: number;
+        sesiKeys: Set<string>;
+        mapelSet: Set<string>;
+        kelasSet: Set<string>;
+        H: number;
+        T: number;
+        S: number;
+        I: number;
+        A: number;
+        absenGuruCount: number;
+      };
+      const guruMap = new Map<string, GuruAgg>();
+      const ensureGuru = (nama: string, wil = 'Semua', jab = 'Guru'): GuruAgg => {
+        const key = nama.trim().toUpperCase();
+        let g = guruMap.get(key);
+        if (!g) {
+          g = {
+            nama: nama.trim(),
+            wilayah: wil,
+            jabatan: jab,
+            jadwalCount: 0,
+            sesiKeys: new Set(),
+            mapelSet: new Set(),
+            kelasSet: new Set(),
+            H: 0,
+            T: 0,
+            S: 0,
+            I: 0,
+            A: 0,
+            absenGuruCount: 0,
+          };
+          guruMap.set(key, g);
+        }
+        return g;
+      };
+
+      for (const t of this.db.teachers) {
+        if (wilayah !== 'Semua' && t.genderScope !== 'Semua' && t.genderScope !== wilayah) continue;
+        ensureGuru(t.nama, t.genderScope, t.jabatan || t.peran);
+      }
+
+      for (const sc of this.db.schedules) {
+        if (!matchW(sc.gender)) continue;
+        const isQur = sc.kategori === 'Al-Quran' || isQuranScheduleItem(sc);
+        if (divisi === 'Al-Quran' && !isQur) continue;
+        if (divisi === 'Akademik' && isQur) continue;
+        if (divisi === 'Asrama') continue;
+        const g = ensureGuru(sc.guru, sc.gender, isQur ? "Pengampu Al-Qur'an" : 'Guru');
+        g.jadwalCount += 1;
+        if (sc.mapel) g.mapelSet.add(sc.mapel);
+        if (sc.kelas) g.kelasSet.add(sc.kelas);
+      }
+
+      if (divisi === 'Asrama' || divisi === 'Terpadu') {
+        for (const r of this.db.rooms) {
+          if (!matchW(r.gender) || !r.musyrif) continue;
+          const g = ensureGuru(r.musyrif, r.gender, 'Wali Asrama');
+          g.kelasSet.add(r.kamar);
+          g.mapelSet.add('Asrama');
+        }
+      }
+
+      for (const l of logsScope) {
+        if (!l.guru) continue;
+        const g = ensureGuru(l.guru, l.gender, 'Guru / Petugas');
+        g.sesiKeys.add(`${l.tanggal}|${l.jenisPresensi}|${l.kelas}|${l.mapel}`);
+        if (l.mapel) g.mapelSet.add(l.mapel);
+        if (l.kelas) g.kelasSet.add(l.kelas);
+        g[l.status]++;
+      }
+
+      for (const ab of this.db.teacherAbsences) {
+        if (!matchPeriod(ab.tanggal)) continue;
+        const g = guruMap.get(ab.namaGuru.trim().toUpperCase());
+        if (g) g.absenGuruCount += 1;
+      }
+
+      const guruList = Array.from(guruMap.values())
+        .filter((g) => g.jadwalCount > 0 || g.sesiKeys.size > 0 || divisi === 'Terpadu' || divisi === 'Akademik')
+        .sort((a, b) => b.sesiKeys.size - a.sesiKeys.size || a.nama.localeCompare(b.nama, 'id'));
+
+      const laporan: string[][] = [
+        [
+          'No',
+          'Nama Guru / Petugas',
+          'Wilayah',
+          'Peran / Jabatan',
+          'Jadwal/Pekan',
+          'Sesi Presensi Terisi',
+          'Mapel / Aktivitas',
+          'Kelas / Unit',
+          'Santri H+T',
+          'Santri S/I/A',
+          '% Hadir Santri',
+          'Izin/Sakit Guru',
+        ],
+        ...guruList.map((g, idx) => {
+          const ht = g.H + g.T;
+          const sia = g.S + g.I + g.A;
+          const tot = ht + sia;
+          const pct = tot === 0 ? '0%' : `${Math.round((ht / tot) * 100)}%`;
+          return [
+            String(idx + 1),
+            g.nama,
+            g.wilayah,
+            g.jabatan,
+            String(g.jadwalCount),
+            String(g.sesiKeys.size),
+            Array.from(g.mapelSet).slice(0, 4).join(', ') || '-',
+            Array.from(g.kelasSet).slice(0, 5).join(', ') || '-',
+            String(ht),
+            `${g.S}/${g.I}/${g.A}`,
+            pct,
+            g.absenGuruCount > 0 ? `${g.absenGuruCount}x` : '-',
+          ];
+        }),
+      ];
+      if (laporan.length === 1) {
+        laporan.push(['-', 'BELUM ADA DATA GURU', '-', '-', '0', '0', '-', '-', '0', '0/0/0', '0%', '-']);
+      }
+      return { laporan, materi: [] };
+    }
+
+    if (jenis === 'rekap_per_mapel') {
+      const reqMapel = param1.trim().toUpperCase();
+      const isSingleMapel = Boolean(
+        reqMapel && reqMapel !== 'SEMUA' && reqMapel !== 'SEMUA MAPEL' && reqMapel !== 'ALL'
+      );
+      const targetPresensiFilter: PresensiType | null =
+        divisi === 'Asrama'
+          ? 'Asrama'
+          : divisi === 'Al-Quran'
+          ? 'Al-Quran'
+          : divisi === 'Akademik'
+          ? 'Belajar'
+          : null;
+
+      const logsScope = this.db.attendanceLogs.filter(
+        (l) =>
+          matchW(l.gender) &&
+          matchPeriod(l.tanggal) &&
+          (!targetPresensiFilter || l.jenisPresensi === targetPresensiFilter)
+      );
+
+      if (isSingleMapel) {
+        type MapelClassAgg = {
+          mapel: string;
+          kelas: string;
+          gender: Gender;
+          guruSet: Set<string>;
+          sesiKeys: Set<string>;
+          H: number;
+          T: number;
+          S: number;
+          I: number;
+          A: number;
+          materiTerakhir: string;
+        };
+        const mapelClassMap = new Map<string, MapelClassAgg>();
+        const materiMap = new Map<string, { no: number; tanggal: string; mapel: string; materi: string }>();
+
+        for (const sc of this.db.schedules) {
+          if (!matchW(sc.gender)) continue;
+          if (sc.mapel.toUpperCase() !== reqMapel && !sc.mapel.toUpperCase().includes(reqMapel)) continue;
+          const key = `${sc.kelas.toUpperCase()}|${sc.gender}`;
+          const cur = mapelClassMap.get(key) || {
+            mapel: sc.mapel,
+            kelas: sc.kelas,
+            gender: sc.gender,
+            guruSet: new Set(),
+            sesiKeys: new Set(),
+            H: 0,
+            T: 0,
+            S: 0,
+            I: 0,
+            A: 0,
+            materiTerakhir: '-',
+          };
+          if (sc.guru) cur.guruSet.add(sc.guru);
+          mapelClassMap.set(key, cur);
+        }
+
+        for (const l of logsScope) {
+          const mp = (l.mapel || l.jenisPresensi).trim();
+          if (mp.toUpperCase() !== reqMapel && !mp.toUpperCase().includes(reqMapel)) continue;
+          const key = `${l.kelas.toUpperCase()}|${l.gender}`;
+          const cur = mapelClassMap.get(key) || {
+            mapel: mp,
+            kelas: l.kelas,
+            gender: l.gender,
+            guruSet: new Set(),
+            sesiKeys: new Set(),
+            H: 0,
+            T: 0,
+            S: 0,
+            I: 0,
+            A: 0,
+            materiTerakhir: '-',
+          };
+          if (l.guru) cur.guruSet.add(l.guru);
+          cur.sesiKeys.add(`${l.tanggal}|${l.guru}`);
+          cur[l.status]++;
+          if (l.materi) {
+            cur.materiTerakhir = `${formatDateIndo(l.tanggal)}: ${l.materi}`;
+            const mk = `${l.tanggal}|${l.kelas}|${mp}`;
+            if (!materiMap.has(mk)) {
+              materiMap.set(mk, {
+                no: materiMap.size + 1,
+                tanggal: formatDateIndo(l.tanggal),
+                mapel: `${mp} — ${l.kelas}`,
+                materi: l.materi,
+              });
+            }
+          }
+          mapelClassMap.set(key, cur);
+        }
+
+        const list = Array.from(mapelClassMap.values()).sort((a, b) =>
+          a.kelas.localeCompare(b.kelas, 'id', { numeric: true })
+        );
+        const laporan: string[][] = [
+          [
+            'No',
+            'Mata Pelajaran',
+            'Kelas / Unit',
+            'Wilayah',
+            'Guru Pengampu',
+            'Pertemuan Terisi',
+            'Hadir',
+            'Telat',
+            'Sakit',
+            'Izin',
+            'Alfa',
+            '% Hadir (H+T)',
+            'Materi Terakhir',
+          ],
+          ...list.map((it, idx) => {
+            const tot = it.H + it.T + it.S + it.I + it.A;
+            const pct = tot === 0 ? '0%' : `${Math.round(((it.H + it.T) / tot) * 100)}%`;
+            return [
+              String(idx + 1),
+              it.mapel,
+              it.kelas,
+              `Wilayah ${it.gender}`,
+              Array.from(it.guruSet).join(', ') || '-',
+              String(it.sesiKeys.size),
+              String(it.H),
+              String(it.T),
+              String(it.S),
+              String(it.I),
+              String(it.A),
+              pct,
+              it.materiTerakhir,
+            ];
+          }),
+        ];
+        if (laporan.length === 1) {
+          laporan.push(['-', param1, 'BELUM ADA DATA', '-', '-', '0', '0', '0', '0', '0', '0', '0%', '-']);
+        }
+        return { laporan, materi: Array.from(materiMap.values()) };
+      }
+
+      // All subjects summary
+      type MapelAgg = {
+        mapel: string;
+        guruSet: Set<string>;
+        kelasSet: Set<string>;
+        jadwalCount: number;
+        sesiKeys: Set<string>;
+        H: number;
+        T: number;
+        S: number;
+        I: number;
+        A: number;
+        materiTerakhir: string;
+      };
+      const mapelMap = new Map<string, MapelAgg>();
+      const ensureMapel = (mp: string): MapelAgg => {
+        const key = mp.trim().toUpperCase();
+        let entry = mapelMap.get(key);
+        if (!entry) {
+          entry = {
+            mapel: mp.trim(),
+            guruSet: new Set(),
+            kelasSet: new Set(),
+            jadwalCount: 0,
+            sesiKeys: new Set(),
+            H: 0,
+            T: 0,
+            S: 0,
+            I: 0,
+            A: 0,
+            materiTerakhir: '-',
+          };
+          mapelMap.set(key, entry);
+        }
+        return entry;
+      };
+
+      for (const sc of this.db.schedules) {
+        if (!matchW(sc.gender) || !sc.mapel) continue;
+        const isQur = sc.kategori === 'Al-Quran' || isQuranScheduleItem(sc);
+        if (divisi === 'Al-Quran' && !isQur) continue;
+        if (divisi === 'Akademik' && isQur) continue;
+        if (divisi === 'Asrama') continue;
+        const entry = ensureMapel(sc.mapel);
+        entry.jadwalCount += 1;
+        if (sc.guru) entry.guruSet.add(sc.guru);
+        if (sc.kelas) entry.kelasSet.add(sc.kelas);
+      }
+
+      for (const l of logsScope) {
+        const mp = (l.mapel || l.jenisPresensi || 'Umum').trim();
+        const entry = ensureMapel(mp);
+        if (l.guru) entry.guruSet.add(l.guru);
+        if (l.kelas) entry.kelasSet.add(l.kelas);
+        entry.sesiKeys.add(`${l.tanggal}|${l.kelas}|${l.guru}`);
+        entry[l.status]++;
+        if (l.materi) entry.materiTerakhir = `${formatDateIndo(l.tanggal)}: ${l.materi}`;
+      }
+
+      const mapelList = Array.from(mapelMap.values()).sort((a, b) =>
+        a.mapel.localeCompare(b.mapel, 'id')
+      );
+      const laporan: string[][] = [
+        [
+          'No',
+          'Mata Pelajaran / Aktivitas',
+          'Guru Pengampu',
+          'Jml Kelas',
+          'Jadwal/Pekan',
+          'Sesi Terisi',
+          'Hadir',
+          'Telat',
+          'Sakit',
+          'Izin',
+          'Alfa',
+          '% Hadir (H+T)',
+          'Materi Terakhir',
+        ],
+        ...mapelList.map((m, idx) => {
+          const tot = m.H + m.T + m.S + m.I + m.A;
+          const pct = tot === 0 ? '0%' : `${Math.round(((m.H + m.T) / tot) * 100)}%`;
+          return [
+            String(idx + 1),
+            m.mapel,
+            Array.from(m.guruSet).slice(0, 4).join(', ') || '-',
+            String(m.kelasSet.size),
+            String(m.jadwalCount),
+            String(m.sesiKeys.size),
+            String(m.H),
+            String(m.T),
+            String(m.S),
+            String(m.I),
+            String(m.A),
+            pct,
+            m.materiTerakhir,
+          ];
+        }),
+      ];
+      if (laporan.length === 1) {
+        laporan.push(['-', 'BELUM ADA DATA MATA PELAJARAN', '-', '0', '0', '0', '0', '0', '0', '0', '0', '0%', '-']);
+      }
+      return { laporan, materi: [] };
+    }
+
+    if (jenis === 'rekap_musyrif') {
+      const reqMusyrif = param1.trim().toUpperCase();
+      const isSingleMusyrif = Boolean(
+        reqMusyrif && reqMusyrif !== 'SEMUA' && reqMusyrif !== 'SEMUA MUSYRIF' && reqMusyrif !== 'ALL'
+      );
+      const asramaLogs = this.db.attendanceLogs.filter(
+        (l) => matchW(l.gender) && l.jenisPresensi === 'Asrama' && matchPeriod(l.tanggal)
+      );
+
+      if (isSingleMusyrif) {
+        const myRooms = this.db.rooms.filter(
+          (r) => matchW(r.gender) && (r.musyrif.toUpperCase() === reqMusyrif || r.musyrif.toUpperCase().includes(reqMusyrif))
+        );
+        const kamarSet = new Set(myRooms.map((r) => r.kamar.toUpperCase()));
+        const santriList = this.db.students
+          .filter(
+            (s) =>
+              matchW(s.gender) &&
+              (kamarSet.has(s.kamar.toUpperCase()) ||
+                (s.musyrif && s.musyrif.toUpperCase().includes(reqMusyrif)))
+          )
+          .sort((a, b) => a.kamar.localeCompare(b.kamar, 'id', { numeric: true }) || a.nama.localeCompare(b.nama, 'id'));
+
+        const laporan: string[][] = [
+          ['No', 'Nama Santri', 'Kamar', 'Wilayah', 'Hadir', 'Telat', 'Sakit', 'Izin', 'Alfa', 'Total Sesi', '% Hadir (H+T)'],
+          ...santriList.map((st, idx) => {
+            const c = { H: 0, T: 0, S: 0, I: 0, A: 0 };
+            asramaLogs
+              .filter((l) => l.namaSiswa.toUpperCase() === st.nama.toUpperCase())
+              .forEach((l) => c[l.status]++);
+            const tot = c.H + c.T + c.S + c.I + c.A;
+            return [
+              String(idx + 1),
+              st.nama,
+              st.kamar || '-',
+              `Wilayah ${st.gender}`,
+              String(c.H),
+              String(c.T),
+              String(c.S),
+              String(c.I),
+              String(c.A),
+              String(tot),
+              tot === 0 ? '0%' : `${Math.round(((c.H + c.T) / tot) * 100)}%`,
+            ];
+          }),
+        ];
+        if (laporan.length === 1) {
+          laporan.push(['-', 'TIDAK ADA SANTRI PADA MUSYRIF INI', '-', '-', '0', '0', '0', '0', '0', '0', '0%']);
+        }
+        return { laporan, materi: [] };
+      }
+
+      const roomsScoped = this.db.rooms
+        .filter((r) => matchW(r.gender))
+        .sort((a, b) => a.musyrif.localeCompare(b.musyrif, 'id') || a.kamar.localeCompare(b.kamar, 'id', { numeric: true }));
+      const laporan: string[][] = [
+        ['No', 'Wali Asrama / Musyrif', 'Kamar', 'Wilayah', 'Jml Santri', 'Sesi Terisi', 'Hadir', 'Telat', 'Sakit', 'Izin', 'Alfa', '% Hadir (H+T)'],
+        ...roomsScoped.map((rm, idx) => {
+          const jmlSantri = this.db.students.filter(
+            (s) => s.gender === rm.gender && s.kamar.toUpperCase() === rm.kamar.toUpperCase()
+          ).length;
+          const logsRm = asramaLogs.filter(
+            (l) => l.gender === rm.gender && l.kelas.toUpperCase() === rm.kamar.toUpperCase()
+          );
+          const sesiKeys = new Set(logsRm.map((l) => `${l.tanggal}|${l.mapel || 'Asrama'}`));
+          const c = { H: 0, T: 0, S: 0, I: 0, A: 0 };
+          logsRm.forEach((l) => c[l.status]++);
+          const tot = c.H + c.T + c.S + c.I + c.A;
+          return [
+            String(idx + 1),
+            rm.musyrif || '-',
+            rm.kamar,
+            `Wilayah ${rm.gender}`,
+            String(jmlSantri),
+            String(sesiKeys.size),
+            String(c.H),
+            String(c.T),
+            String(c.S),
+            String(c.I),
+            String(c.A),
+            tot === 0 ? '0%' : `${Math.round(((c.H + c.T) / tot) * 100)}%`,
+          ];
+        }),
+      ];
+      if (laporan.length === 1) {
+        laporan.push(['-', 'BELUM ADA DATA KAMAR / MUSYRIF', '-', '-', '0', '0', '0', '0', '0', '0', '0', '0%']);
       }
       return { laporan, materi: [] };
     }
@@ -6525,20 +7322,27 @@ class PintarStore {
 
     const targetPresensi: PresensiType = divisi === 'Asrama' ? 'Asrama' : divisi === 'Al-Quran' ? 'Al-Quran' : 'Belajar';
     const reqKelas = param1.trim().toUpperCase();
+    const isAllGroup = !reqKelas || reqKelas === 'SEMUA' || reqKelas === 'SEMUA KELAS' || reqKelas === 'ALL';
     const listSiswa = jenis === 'individu' ? [reqKelas] : this.getSiswaByGroup(reqKelas, divisi, wilayah);
     const filtered = this.db.attendanceLogs.filter((l) => {
       if (!matchW(l.gender) || l.jenisPresensi !== targetPresensi || !matchPeriod(l.tanggal)) return false;
       if (jenis === 'blacklist') {
-        if (divisi === 'Akademik' && reqKelas) {
+        if (divisi === 'Akademik' && reqKelas && !isAllGroup) {
           const ang = reqKelas.replace('KELAS ', '').trim();
           return l.kelas.toUpperCase().startsWith(ang);
         }
         return true;
       }
       if (jenis === 'individu') return l.namaSiswa.toUpperCase() === reqKelas;
+      if (isAllGroup) {
+        if (jenis === 'matrix' && divisi === 'Akademik' && param2 && param2 !== 'SEMUA MAPEL') {
+          return l.mapel.toUpperCase() === param2.trim().toUpperCase();
+        }
+        return true;
+      }
       if (divisi === 'Asrama') return l.kelas.toUpperCase() === reqKelas || l.guru.toUpperCase() === reqKelas;
       if (l.kelas.toUpperCase() !== reqKelas) return false;
-      if (jenis === 'matrix' && divisi === 'Akademik' && param2 !== 'SEMUA MAPEL') {
+      if (jenis === 'matrix' && divisi === 'Akademik' && param2 && param2 !== 'SEMUA MAPEL') {
         return l.mapel.toUpperCase() === param2.trim().toUpperCase();
       }
       return true;
@@ -6553,15 +7357,24 @@ class PintarStore {
     });
 
     if (jenis === 'social') {
-      const laporan = [['No', 'Nama Siswa', 'Wilayah', 'Hadir', 'Telat', 'Sakit', 'Izin', 'Alfa', 'Total Pertemuan', '% Hadir (H+T)']];
+      const unitColName = divisi === 'Asrama' ? 'Kamar' : divisi === 'Al-Quran' ? 'Kelompok' : 'Kelas';
+      const laporan = [['No', 'Nama Siswa', unitColName, 'Wilayah', 'Hadir', 'Telat', 'Sakit', 'Izin', 'Alfa', 'Total Pertemuan', '% Hadir (H+T)']];
       listSiswa.forEach((nama, idx) => {
-        const st = studentMapByName.get(nama.toUpperCase());
+        const upperNama = nama.toUpperCase();
+        const st = studentMapByName.get(upperNama);
         const c = { H: 0, T: 0, S: 0, I: 0, A: 0 };
-        filtered.filter((f) => f.namaSiswa === nama).forEach((f) => c[f.status]++);
+        filtered.filter((f) => f.namaSiswa.toUpperCase() === upperNama).forEach((f) => c[f.status]++);
         const tot = c.H + c.T + c.S + c.I + c.A;
+        const unitVal =
+          divisi === 'Asrama'
+            ? st?.kamar || '-'
+            : divisi === 'Al-Quran'
+            ? st?.kelompokQuran || '-'
+            : st?.kelas || '-';
         laporan.push([
           String(idx + 1),
           nama,
+          unitVal,
           st ? `Wilayah ${st.gender}` : '-',
           String(c.H),
           String(c.T),
@@ -6579,9 +7392,10 @@ class PintarStore {
       const dates = Array.from(new Set(filtered.map((f) => formatDateIndo(f.tanggal))));
       const laporan = [['No', 'Nama Siswa', ...dates, 'H', 'T', 'S', 'I', 'A']];
       listSiswa.forEach((nama, idx) => {
+        const upperNama = nama.toUpperCase();
         const c = { H: 0, T: 0, S: 0, I: 0, A: 0 };
         const dateCells = dates.map((dt) => {
-          const hit = filtered.find((f) => f.namaSiswa === nama && formatDateIndo(f.tanggal) === dt);
+          const hit = filtered.find((f) => f.namaSiswa.toUpperCase() === upperNama && formatDateIndo(f.tanggal) === dt);
           const st = hit ? hit.status : '-';
           if (st !== '-') c[st as AttendanceStatus]++;
           return st;
@@ -6643,6 +7457,73 @@ class PintarStore {
     ];
     if (laporan.length === 1) laporan.push(['-', 'TIDAK ADA DATA KETIDAKHADIRAN', '-', '-', '-', '-', '-', '-', '-']);
     return { laporan, materi: [] };
+  }
+
+  public getAllReportsBundle(params: {
+    semester: string;
+    divisi: string;
+    wilayah: WilayahFilter;
+  }): {
+    meta: { semester: string; divisi: string; wilayah: WilayahFilter; generatedAt: string };
+    sheets: Array<{ name: string; title: string; rows: string[][] }>;
+  } {
+    const { semester, divisi, wilayah } = params;
+    const sheets: Array<{ name: string; title: string; rows: string[][] }> = [
+      {
+        name: 'Rekap_Semua_Kelas',
+        title: `Rekap Semua Kelas (${divisi})`,
+        rows: this.getReportData({ jenis: 'rekap_semua_kelas', param1: 'SEMUA', param2: '', semester, divisi, wilayah }).laporan,
+      },
+      {
+        name: 'Rekap_Per_Guru',
+        title: `Rekap Kinerja & Presensi Per Guru (${divisi})`,
+        rows: this.getReportData({ jenis: 'rekap_per_guru', param1: 'SEMUA', param2: '', semester, divisi, wilayah }).laporan,
+      },
+      {
+        name: 'Rekap_Per_Mapel',
+        title: `Rekap Presensi Per Mata Pelajaran (${divisi})`,
+        rows: this.getReportData({ jenis: 'rekap_per_mapel', param1: 'SEMUA', param2: '', semester, divisi, wilayah }).laporan,
+      },
+      {
+        name: 'Rekap_Semua_Santri',
+        title: `Rekap Presensi Semua Santri (${divisi})`,
+        rows: this.getReportData({ jenis: 'social', param1: 'SEMUA', param2: '', semester, divisi, wilayah }).laporan,
+      },
+      {
+        name: 'Ringkasan_Wali_Kelas',
+        title: 'Ringkasan Bulanan Wali Kelas (Presensi & Pembinaan)',
+        rows: this.getReportData({ jenis: 'ringkasan_bulanan_wali', param1: 'SEMUA', param2: '', semester, divisi: 'Akademik', wilayah }).laporan,
+      },
+      {
+        name: 'Rekap_Wali_Asrama',
+        title: 'Rekap Wali Asrama / Musyrif',
+        rows: this.getReportData({ jenis: 'rekap_musyrif', param1: 'SEMUA', param2: '', semester, divisi: 'Asrama', wilayah }).laporan,
+      },
+      {
+        name: 'Guru_Belum_Presensi',
+        title: 'Daftar Guru Belum Presensi',
+        rows: this.getReportData({ jenis: 'guru_alpha', param1: 'SEMUA', param2: '', semester, divisi, wilayah }).laporan,
+      },
+      {
+        name: 'Susulan_Ujian',
+        title: 'Daftar Susulan Ujian',
+        rows: this.getReportData({ jenis: 'susulan_ujian', param1: 'SEMUA', param2: '', semester, divisi: 'Akademik', wilayah }).laporan,
+      },
+      {
+        name: 'Penanganan_Khusus',
+        title: 'Santri Perlu Penanganan Terpadu',
+        rows: this.getReportData({ jenis: 'penanganan_khusus', param1: 'SEMUA', param2: '', semester, divisi: 'Terpadu', wilayah }).laporan,
+      },
+    ];
+    return {
+      meta: {
+        semester,
+        divisi,
+        wilayah,
+        generatedAt: new Date().toISOString(),
+      },
+      sheets,
+    };
   }
 
   private buildDivisiStat(logs: Array<{ status: AttendanceStatus }>): DivisiStatCard {

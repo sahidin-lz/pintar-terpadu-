@@ -972,6 +972,13 @@ function registerApiRoutes() {
     res.json(store.getMonthlyWaliKelasSummary({ bulan, wilayah, kelas }));
   });
 
+  app.get('/api/laporan/paket-lengkap', (req, res) => {
+    const semester = String(req.query.semester || 'Semua Semester');
+    const divisi = String(req.query.divisi || 'Akademik');
+    const wilayah = (req.query.wilayah ? String(req.query.wilayah) : 'Semua') as WilayahFilter;
+    res.json(store.getAllReportsBundle({ semester, divisi, wilayah }));
+  });
+
   // PEMBINAAN TERPADU (WALI KELAS, MUSYRIF, MUSYRIFAH, GURU)
   app.get('/api/pembinaan/students', (req, res) => {
     const rawGender = req.query.gender ? String(req.query.gender) : '';

@@ -1404,8 +1404,8 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
     return (
       <div className="rounded-xl border border-teal-200 bg-white overflow-hidden shadow-xs space-y-0">
         {/* Header Bar */}
-        <div className="bg-gradient-to-r from-teal-50/90 via-emerald-50/50 to-white px-5 py-4 border-b border-slate-200 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div>
+        <div className="bg-gradient-to-r from-teal-50/90 via-emerald-50/50 to-white px-5 py-4 border-b border-slate-200 flex flex-col gap-3">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-bold text-slate-900">
                 1. Modul Jadwal Pekanan (Tabel Matriks Pekanan — {roleContext === 'Al-Quran' ? "Sesi Halaqah Al-Qur'an" : 'Jam Pelajaran Akademik'})
@@ -1414,12 +1414,12 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
                 {mySchedules.length} Sesi Terdaftar · Anti-Bentrok Otomatis
               </span>
             </div>
-            <p className="text-xs text-slate-600 mt-0.5">
+            <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
               Klik <b>sel kosong (+ Tambah)</b> pada matriks untuk menambah jadwal di hari/jam tersebut, atau klik <b>sel terisi</b> untuk pintasan langsung <b>&quot;Isi Absensi&quot;</b>, <b>&quot;Catat Progres Materi/Hafalan&quot;</b>, <b>Edit</b>, atau <b>Hapus</b>.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Status Kebijakan Aktif Default: Mode ✓ Berlaku Otomatis */}
             <div
               className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-900 shadow-2xs"
@@ -2231,9 +2231,9 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
   const activeTokenStr = resolveTeacherToken(unlockedTeacher);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0">
       {/* Account Header — Deep Ink Executive Banner */}
-      <div className="rounded-xl bg-[#16233f] dark:bg-[#0a0f1d] border border-[#273454] p-5 text-white flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="rounded-xl bg-[#16233f] dark:bg-[#0a0f1d] border border-[#273454] p-5 text-white flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex items-start gap-3.5 min-w-0">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f0c24b] text-[#16233f] shrink-0">
             <UserCheck className="h-5 w-5" />
@@ -2267,7 +2267,7 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => onOpenQuickPresensi(unlockedTeacher.nama)}
@@ -2957,20 +2957,20 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
         <div className="space-y-6">
           {/* Header Eksekutif Pimpinan: Lihat Semua Laporan & Download PDF */}
           <div className="rounded-xl bg-gradient-to-r from-teal-600 via-emerald-600 to-sky-600 p-5 text-white shadow-sm space-y-4">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div>
+            <div className="flex flex-col gap-3">
+              <div className="min-w-0">
                 <div className="inline-flex items-center gap-1.5 rounded-md bg-white/20 border border-white/30 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
-                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                   Akses Khusus Peran Pimpinan · Semua Laporan Komponen Sekolah
                 </div>
                 <h3 className="mt-1.5 text-lg font-bold text-white">
                   Pusat Laporan Eksekutif Pimpinan &amp; Unduh PDF Seluruh Komponen
                 </h3>
-                <p className="text-xs text-teal-50 mt-0.5">
+                <p className="text-xs text-teal-50 mt-0.5 leading-relaxed">
                   Menampilkan hasil rekapitulasi terhubung dari seluruh 8 komponen SIM PINTAR (Asrama, Akademik &amp; Laju Materi, Halaqah Al-Qur&apos;an, Wali Kelas, Guru Wali, Wali Asrama/Room Visit, Labkom, serta Ujian &amp; Piket).
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex items-center rounded-lg bg-white/15 p-1 border border-white/25 text-xs">
                   {(['Semua', 'Putra', 'Putri'] as const).map((w) => (
                     <button
@@ -3004,7 +3004,7 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
             </div>
 
             {pimpinanReport && (
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8 pt-2 border-t border-white/10 text-xs">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 2xl:grid-cols-8 pt-2 border-t border-white/10 text-xs">
                 <div className="rounded-lg bg-white/10 p-3">
                   <div className="text-[11px] text-slate-300">Total Santri</div>
                   <div className="mt-1 font-mono-num text-lg font-bold text-white">
@@ -3909,8 +3909,8 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
 
               {/* B. LAJU MATERI MASING-MASING KELAS (CURRICULUM TRACKER) */}
               <div className="rounded-xl border border-teal-200/80 bg-white overflow-hidden shadow-xs">
-                <div className="flex flex-col gap-3 border-b border-teal-100 bg-gradient-to-r from-teal-50/70 via-sky-50/40 to-white px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
-                  <div>
+                <div className="flex flex-col gap-3 border-b border-teal-100 bg-gradient-to-r from-teal-50/70 via-sky-50/40 to-white px-5 py-4 xl:flex-row xl:items-center xl:justify-between">
+                  <div className="min-w-0">
                     <h3 className="text-sm font-bold text-slate-900">
                       B. Laju Materi Masing-Masing Kelas (*Curriculum Tracker*)
                     </h3>
@@ -3918,7 +3918,7 @@ export const AkunGuruModule: React.FC<AkunGuruModuleProps> = ({
                       Pantau progres bab/silabus per kelas agar langsung terlihat kelas yang <b>Sesuai Jadwal (Hijau)</b>, <b>Lebih Cepat (Biru)</b>, atau <b>Tertinggal (Merah)</b>.
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <div className="inline-flex rounded-lg bg-slate-100 p-1 text-[11px] font-semibold">
                       {(
                         [

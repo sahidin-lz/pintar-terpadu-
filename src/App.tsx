@@ -16,6 +16,7 @@ import {
   Cloud,
   CloudUpload,
   Database,
+  FileSpreadsheet,
   Info,
   LayoutDashboard,
   Lock,
@@ -47,6 +48,7 @@ import {
 } from './firebase';
 import { AkunGuruModule } from './components/AkunGuruModule';
 import { DasborTerpaduModule } from './components/DasborTerpaduModule';
+import { ImportDataLogModule } from './components/ImportDataLogModule';
 import { ImportSimModule } from './components/ImportSimModule';
 import { JadwalModule } from './components/JadwalModule';
 import { LabkomRuangModule } from './components/LabkomRuangModule';
@@ -104,6 +106,7 @@ const VALID_MODULES: readonly ActiveModule[] = [
   'monitoring',
   'parentportal',
   'import',
+  'importlog',
   'quota',
 ];
 
@@ -120,6 +123,7 @@ type ActiveModule =
   | 'monitoring'
   | 'parentportal'
   | 'import'
+  | 'importlog'
   | 'quota';
 
 interface BootstrapPayload {
@@ -203,6 +207,11 @@ const MODULE_META: Record<
   import: {
     title: 'Data santri, akun & sistem',
     shortLabel: 'Data & sistem',
+    group: 'Pengaturan',
+  },
+  importlog: {
+    title: 'Import Data Log',
+    shortLabel: 'Import Log',
     group: 'Pengaturan',
   },
   quota: {
@@ -822,6 +831,7 @@ export default function App() {
       items: [
         { id: 'akunguru', label: 'Dasbor akun guru', sub: 'Rekap mengajar & binaan', icon: UserCheck, requiresLogin: true },
         { id: 'import', label: 'Data & sistem', sub: 'Santri, akun & impor', icon: Upload, requiresLogin: true },
+        { id: 'importlog', label: 'Import Data Log', sub: 'CSV/XLSX presensi per sesi', icon: FileSpreadsheet, requiresLogin: true },
         { id: 'quota', label: 'Sinkronisasi cloud', sub: 'Cadangan & Google Sheets', icon: Database, requiresLogin: true },
       ],
     },
@@ -894,6 +904,7 @@ export default function App() {
     if (
       activeModule === 'akunguru' ||
       activeModule === 'import' ||
+      activeModule === 'importlog' ||
       activeModule === 'quota' ||
       activeModule === 'jadwal' ||
       activeModule === 'timetable'
@@ -1080,7 +1091,7 @@ export default function App() {
                       const Icon = item.icon;
                       const active = activeModule === item.id;
                       const locked =
-                        item.id === 'import' || item.id === 'quota'
+                        item.id === 'import' || item.id === 'importlog' || item.id === 'quota'
                           ? !unlockedTeacher ||
                             (unlockedTeacher.peran !== 'Admin Super' && unlockedTeacher.peran !== 'Admin SIM')
                           : Boolean(item.requiresLogin && !unlockedTeacher);
@@ -1218,7 +1229,7 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#f4f6f9] dark:bg-[#0e1424] text-[#16233f] dark:text-slate-100 flex">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#f4f6f9] dark:bg-[#0e1424] text-[#16233f] dark:text-slate-100 flex">
       {/* Desktop Collapsible Ink Sidebar */}
       <aside
         className={`hidden lg:block shrink-0 sticky top-0 h-screen border-r border-[#16233f]/15 dark:border-[#273454] transition-[width] duration-200 ${
@@ -1242,7 +1253,7 @@ export default function App() {
       )}
 
       {/* Main Content Shell */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 max-w-full overflow-x-clip">
         {/* Clean Top Header */}
         <header className="sticky top-0 z-20 flex h-14 sm:h-16 items-center justify-between gap-2 sm:gap-4 border-b border-[#dde3ec] dark:border-[#273454] bg-white/95 dark:bg-[#151d33]/95 backdrop-blur-md px-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -1404,10 +1415,10 @@ export default function App() {
           </div>
         )}
 
-        {/* Main Workspace Viewport (expands wider when sidebar is minimized) */}
+        {/* Main Workspace Viewport (centered, proportioned, never overflows horizontally) */}
         <main
-          className={`flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 pb-24 lg:pb-10 w-full space-y-5 transition-[max-width] duration-200 ${
-            sidebarMinimized ? 'max-w-[1440px]' : 'max-w-[1240px]'
+          className={`flex-1 mx-auto w-full min-w-0 px-3 py-4 sm:px-5 sm:py-5 lg:px-7 pb-24 lg:pb-10 space-y-5 transition-[max-width] duration-200 ${
+            sidebarMinimized ? 'max-w-[1280px]' : 'max-w-[1160px]'
           }`}
         >
           {activeModule === 'dashboard' && (
@@ -1575,6 +1586,18 @@ export default function App() {
               notify={notify}
             />
           )}
+
+          {activeModule === 'importlog' &&
+            (unlockedTeacher?.peran === 'Admin Super' || unlockedTeacher?.peran === 'Admin SIM' ? (
+              <ImportDataLogModule currentUser={unlockedTeacher} notify={notify} />
+            ) : (
+              renderLoginGate(
+                'Akses khusus admin',
+                'Halaman Import Data Log (CSV/XLSX per sesi) ke koleksi Firestore presensi_sesi hanya tersedia untuk akun Admin SIM atau Admin Super.',
+                true,
+                'presensi',
+              )
+            ))}
 
           {activeModule === 'quota' &&
             (unlockedTeacher?.peran === 'Admin Super' || unlockedTeacher?.peran === 'Admin SIM' ? (

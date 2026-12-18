@@ -47,3 +47,15 @@
     Updating `/attendance_logs/LOG_1` with whitelisted key `status: "INVALID_STATUS_LONGER_THAN_8"`.
 12. **Payload 12 — Terminal State Re-opening on Pembinaan Record**:
     Non-admin owner attempting to update `/pembinaan_records/REC_1` after `existing().statusTindakLanjut == 'Selesai'`.
+13. **Payload 13 — Non-Admin Forged Session Import on `/presensi_sesi/{sesiId}`**:
+    Standard verified user attempting to create or overwrite `/presensi_sesi/2026-07-14_ASR_PU__c3ccca33` without Admin privileges.
+14. **Payload 14 — Unbounded `siswa` Array / Shadow Field Injection on `/presensi_sesi/{sesiId}`**:
+    Admin or user attempting to write `/presensi_sesi/{sesiId}` with `siswa.size() > 500`, missing `ringkasan` keys, invalid `komponen` (outside `Belajar | Asrama | Al-Quran | Ujian`), or undeclared shadow fields.
+15. **Payload 15 — Non-Admin Write / Roster Overflow on `/presensi_kelas/{kelasId}`**:
+    Non-admin user attempting to overwrite `/presensi_kelas/10_ASIAH` or supply `daftar_siswa.size() > 100` / out-of-range `persen_hadir > 100`.
+16. **Payload 16 — Cross-User Unauthorized Read or Riwayat Overflow on `/presensi_siswa/{siswaId}`**:
+    Unverified or non-admin user attempting to read or tamper with another student's `/presensi_siswa/{siswaId}` report card or inject undeclared fields.
+17. **Payload 17 — Non-Admin Ujian Log Import on `/presensi_sesi/{sesiId}`**:
+    Non-admin verified user attempting to create or update a `'Ujian'` log session document in `/presensi_sesi/{sesiId}`.
+
+

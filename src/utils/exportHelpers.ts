@@ -120,11 +120,68 @@ export function downloadCsv(filename: string, rows: string[][], extraSections?: 
     }
   }
 
-  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Direct Multi-Sheet Excel (.xlsx) Export with safe sheet names and auto-fitted columns
+ */
+export function downloadExcelSheets(
+  filename: string,
+  sheets: Array<{ name: string; rows: Array<Array<string | number>> }>,
+) {
+  const wb = XLSX.utils.book_new();
+  const usedNames = new Set<string>();
+
+  for (const sheet of sheets) {
+    const baseName = String(sheet.name || 'Laporan')
+      .replace(/[:\\/?*[\]]/g, '_')
+      .trim()
+      .slice(0, 28) || 'Laporan';
+    let finalName = baseName;
+    let suffix = 2;
+    while (usedNames.has(finalName.toUpperCase())) {
+      finalName = `${baseName.slice(0, 25)}_${suffix++}`;
+    }
+    usedNames.add(finalName.toUpperCase());
+
+    const safeRows = sheet.rows.length > 0 ? sheet.rows : [['Tidak ada data']];
+    const ws = XLSX.utils.aoa_to_sheet(safeRows);
+
+    // Auto-calculate comfortable column widths
+    const colCount = safeRows.reduce((max, r) => Math.max(max, r.length), 0);
+    const cols: Array<{ wch: number }> = [];
+    for (let c = 0; c < colCount; c++) {
+      let maxLen = 8;
+      const sampleLimit = Math.min(safeRows.length, 200);
+      for (let r = 0; r < sampleLimit; r++) {
+        const len = String(safeRows[r]?.[c] ?? '').length;
+        if (len > maxLen) maxLen = len;
+      }
+      cols.push({ wch: Math.min(46, Math.max(8, maxLen + 3)) });
+    }
+    ws['!cols'] = cols;
+    XLSX.utils.book_append_sheet(wb, ws, finalName);
+  }
+
+  const outName = filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`;
+  const buffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = outName;
   link.style.display = 'none';
   document.body.appendChild(link);
   link.click();
@@ -639,12 +696,17 @@ export function downloadTableReportPdf(params: {
     y = getFinalY(doc, y + 12) + 3;
   }
 
+  const colCount = params.headers.length;
+  const tableFontSize = colCount > 12 ? 6.2 : colCount > 9 ? 6.8 : 7.5;
+  const footerReserved = getKopFooterReservedHeight(doc);
+
   autoTable(doc, {
     startY: y,
     head: [params.headers],
-    body: params.rows,
+    body: params.rows.length > 0 ? params.rows : [params.headers.map((_, i) => (i === 1 ? 'Belum ada data' : '-'))],
     theme: 'grid',
-    styles: { fontSize: 7.5, cellPadding: 1.8, textColor: [15, 23, 42], valign: 'middle' },
+    margin: { left: 12, right: 12, bottom: footerReserved + 4 },
+    styles: { fontSize: tableFontSize, cellPadding: colCount > 10 ? 1.3 : 1.8, textColor: [15, 23, 42], valign: 'middle', overflow: 'linebreak' },
     headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center' },
   });
 

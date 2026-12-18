@@ -1045,6 +1045,187 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PresensiSesiDoc": {
+      "title": "Presensi Sesi Harian",
+      "description": "Aggregated daily attendance session document containing summary counts (ringkasan) and per-student attendance array (siswa) for Belajar, Asrama, Al-Quran, and Ujian.",
+      "type": "object",
+      "properties": {
+        "tanggal": {
+          "type": "string",
+          "description": "Session date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 20
+        },
+        "komponen": {
+          "type": "string",
+          "description": "Attendance component category.",
+          "enum": ["Belajar", "Asrama", "Al-Quran", "Ujian"],
+          "minLength": 5,
+          "maxLength": 16
+        },
+        "gender": {
+          "type": "string",
+          "description": "Campus area (Putra or Putri).",
+          "enum": ["Putra", "Putri"],
+          "minLength": 5,
+          "maxLength": 16
+        },
+        "unit": {
+          "type": "string",
+          "description": "Class, dormitory room, exam room, or Al-Quran halaqah unit (may be empty for general dormitory events).",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "aktivitas_mapel": {
+          "type": "string",
+          "description": "Subject name or dormitory/Al-Quran/exam activity title.",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "petugas": {
+          "type": "string",
+          "description": "Teacher, musyrif/ah, pengampu, or pengawas who recorded the session.",
+          "minLength": 0,
+          "maxLength": 140
+        },
+        "timestamp_terakhir": {
+          "type": "string",
+          "description": "Latest recorded timestamp string in the session.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "catatan_materi": {
+          "type": "string",
+          "description": "Optional lesson topic or session notes.",
+          "minLength": 0,
+          "maxLength": 1500
+        },
+        "ringkasan": {
+          "type": "object",
+          "description": "Pre-aggregated attendance status totals for fast list rendering.",
+          "properties": {
+            "H": { "type": "integer", "minimum": 0, "maximum": 500 },
+            "S": { "type": "integer", "minimum": 0, "maximum": 500 },
+            "I": { "type": "integer", "minimum": 0, "maximum": 500 },
+            "A": { "type": "integer", "minimum": 0, "maximum": 500 },
+            "T": { "type": "integer", "minimum": 0, "maximum": 500 },
+            "total": { "type": "integer", "minimum": 0, "maximum": 500 }
+          },
+          "required": ["H", "S", "I", "A", "T", "total"]
+        },
+        "siswa": {
+          "type": "array",
+          "description": "Bounded per-student attendance list (max 500 students per session).",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "properties": {
+              "nama": { "type": "string", "minLength": 1, "maxLength": 140 },
+              "status": { "type": "string", "minLength": 1, "maxLength": 8 },
+              "keterangan": { "type": "string", "maxLength": 300 },
+              "tilawah": { "type": "string", "maxLength": 200 },
+              "murajaah": { "type": "string", "maxLength": 200 },
+              "setoran": { "type": "string", "maxLength": 200 }
+            },
+            "required": ["nama", "status"]
+          }
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Optional UID of authenticated uploader when written from client SDK.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server update timestamp when written from client SDK."
+        }
+      },
+      "required": [
+        "tanggal",
+        "komponen",
+        "gender",
+        "unit",
+        "aktivitas_mapel",
+        "petugas",
+        "timestamp_terakhir",
+        "ringkasan",
+        "siswa"
+      ]
+    },
+    "PresensiKelasDoc": {
+      "title": "Rekap Presensi Per Kelas",
+      "description": "Class-level aggregated attendance summary across Belajar, Asrama, and Al-Quran with roster links to presensi_siswa.",
+      "type": "object",
+      "properties": {
+        "nama_kelas": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "gender": { "type": "string", "enum": ["Putra", "Putri"], "minLength": 5, "maxLength": 16 },
+        "tingkat": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "jumlah_siswa": { "type": "integer", "minimum": 0, "maximum": 200 },
+        "ringkasan": {
+          "type": "object",
+          "description": "Multi-component attendance totals and persen_hadir for belajar, asrama, alquran, and total.",
+          "required": ["belajar", "asrama", "alquran", "total"]
+        },
+        "daftar_siswa": {
+          "type": "array",
+          "description": "Bounded student summary roster linked by id_siswa to /presensi_siswa/{siswaId}.",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id_siswa": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "nama_siswa": { "type": "string", "minLength": 1, "maxLength": 140 },
+              "kamar": { "type": "string", "maxLength": 80 },
+              "kelompok_alquran": { "type": "string", "maxLength": 120 },
+              "ringkasan": { "type": "object" }
+            },
+            "required": ["id_siswa", "nama_siswa", "ringkasan"]
+          }
+        },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nama_kelas", "gender", "tingkat", "jumlah_siswa", "ringkasan", "daftar_siswa"]
+    },
+    "PresensiSiswaDoc": {
+      "title": "Rapor Presensi Per Siswa",
+      "description": "Individual student attendance report card containing identity, multi-component summary, and daily logs across Belajar, Asrama, and Al-Quran.",
+      "type": "object",
+      "properties": {
+        "identitas": {
+          "type": "object",
+          "properties": {
+            "nama_siswa": { "type": "string", "minLength": 1, "maxLength": 140 },
+            "gender": { "type": "string", "enum": ["Putra", "Putri"] },
+            "kelas": { "type": "string", "minLength": 1, "maxLength": 100 },
+            "kamar": { "type": "string", "maxLength": 80 },
+            "kelompok_alquran": { "type": "string", "maxLength": 120 },
+            "pengampu_alquran": { "type": "string", "maxLength": 140 }
+          },
+          "required": ["nama_siswa", "gender", "kelas", "kamar", "kelompok_alquran", "pengampu_alquran"]
+        },
+        "ringkasan": {
+          "type": "object",
+          "required": ["belajar", "asrama", "alquran", "total"]
+        },
+        "riwayat": {
+          "type": "object",
+          "properties": {
+            "belajar": { "type": "array", "maxItems": 1000 },
+            "asrama": { "type": "array", "maxItems": 1000 },
+            "alquran": { "type": "array", "maxItems": 1000 }
+          },
+          "required": ["belajar", "asrama", "alquran"]
+        },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["identitas", "ringkasan", "riwayat"]
     }
   },
   "firestore": {
@@ -1095,6 +1276,18 @@
     "/teacher_absences/{absenceId}": {
       "schema": { "$ref": "#/entities/TeacherAbsenceDoc" },
       "description": "Daily teacher absence records."
+    },
+    "/presensi_sesi/{sesiId}": {
+      "schema": { "$ref": "#/entities/PresensiSesiDoc" },
+      "description": "Aggregated daily attendance sessions (ringkasan + siswa array) across Belajar, Asrama, and Al-Quran."
+    },
+    "/presensi_kelas/{kelasId}": {
+      "schema": { "$ref": "#/entities/PresensiKelasDoc" },
+      "description": "Aggregated class attendance dashboard summaries and student roster links."
+    },
+    "/presensi_siswa/{siswaId}": {
+      "schema": { "$ref": "#/entities/PresensiSiswaDoc" },
+      "description": "Per-student attendance report cards with identitas, ringkasan, and daily riwayat tabs."
     }
   }
 }

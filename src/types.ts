@@ -1,5 +1,6 @@
 export type Gender = 'Putra' | 'Putri';
 export type PresensiType = 'Asrama' | 'Belajar' | 'Al-Quran';
+export type PresensiSesiKomponen = PresensiType | 'Ujian';
 export type AttendanceStatus = 'H' | 'T' | 'S' | 'I' | 'A';
 
 export type UserRole =
@@ -165,6 +166,124 @@ export interface AttendanceLog {
   lampiranTipe?: AttachmentCategory;
 }
 
+export interface PresensiSesiSiswaItem {
+  nama: string;
+  status: AttendanceStatus | string;
+  keterangan?: string;
+  tilawah?: string;
+  murajaah?: string;
+  setoran?: string;
+}
+
+export interface PresensiSesiRingkasan {
+  H: number;
+  S: number;
+  I: number;
+  A: number;
+  T: number;
+  total: number;
+}
+
+export interface PresensiSesiDoc {
+  id: string;
+  tanggal: string;
+  komponen: PresensiSesiKomponen;
+  gender: Gender;
+  unit: string;
+  aktivitas_mapel: string;
+  petugas: string;
+  timestamp_terakhir: string;
+  catatan_materi?: string;
+  ringkasan: PresensiSesiRingkasan;
+  siswa: PresensiSesiSiswaItem[];
+  authorId?: string;
+}
+
+export interface KomponenRingkasanCount {
+  H: number;
+  S: number;
+  I: number;
+  A: number;
+  T: number;
+  total: number;
+  persen_hadir: number;
+}
+
+export interface MultiKomponenRingkasan {
+  belajar: KomponenRingkasanCount;
+  asrama: KomponenRingkasanCount;
+  alquran: KomponenRingkasanCount;
+  total: KomponenRingkasanCount;
+}
+
+export interface PresensiKelasSiswaRow {
+  id_siswa: string;
+  nama_siswa: string;
+  kamar: string;
+  kelompok_alquran: string;
+  ringkasan: MultiKomponenRingkasan;
+}
+
+export interface PresensiKelasDoc {
+  id: string;
+  nama_kelas: string;
+  gender: Gender;
+  tingkat: string;
+  jumlah_siswa: number;
+  ringkasan: MultiKomponenRingkasan;
+  daftar_siswa: PresensiKelasSiswaRow[];
+  authorId?: string;
+}
+
+export interface RiwayatBelajarItem {
+  tanggal: string;
+  mapel: string;
+  guru: string;
+  status: string;
+  keterangan?: string;
+  materi?: string;
+}
+
+export interface RiwayatAsramaItem {
+  tanggal: string;
+  kegiatan: string;
+  musyrif: string;
+  status: string;
+  keterangan?: string;
+  catatan?: string;
+}
+
+export interface RiwayatAlquranItem {
+  tanggal: string;
+  pengampu: string;
+  status: string;
+  keterangan?: string;
+  tilawah?: string;
+  murajaah?: string;
+  setoran?: string;
+}
+
+export interface PresensiSiswaIdentitas {
+  nama_siswa: string;
+  gender: Gender;
+  kelas: string;
+  kamar: string;
+  kelompok_alquran: string;
+  pengampu_alquran: string;
+}
+
+export interface PresensiSiswaDoc {
+  id: string;
+  identitas: PresensiSiswaIdentitas;
+  ringkasan: MultiKomponenRingkasan;
+  riwayat: {
+    belajar: RiwayatBelajarItem[];
+    asrama: RiwayatAsramaItem[];
+    alquran: RiwayatAlquranItem[];
+  };
+  authorId?: string;
+}
+
 export interface ExamLog {
   id: string;
   timestamp: string;
@@ -304,6 +423,7 @@ export interface ReportOptionsScope {
   alquran: { kelompok: string[] };
   ruanganUjian: string[];
   students: string[];
+  teachers?: string[];
 }
 
 export interface ReportOptions extends ReportOptionsScope {

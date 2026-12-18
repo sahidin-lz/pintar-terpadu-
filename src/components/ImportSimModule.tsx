@@ -1743,18 +1743,18 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
   const dataSheets = workbookSpec ? workbookSpec.sheets.slice(1) : [];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0">
       {/* Super Admin Executive Banner */}
-      <div className="rounded-xl bg-[#16233f] dark:bg-[#0a0f1d] border border-[#243b73]/40 dark:border-[#273454] px-5 py-4 text-white flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
+      <div className="rounded-xl bg-[#16233f] dark:bg-[#0a0f1d] border border-[#243b73]/40 dark:border-[#273454] px-5 py-4 text-white flex flex-col gap-3.5 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#243b73] border border-[#f0c24b]/35 text-[#f0c24b] shrink-0">
             <ShieldCheck className="h-5 w-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-sm font-bold tracking-tight text-white">
               Admin Super Aktif · <span className="font-mono-num text-[#f0c24b]">{currentUser?.username}</span>
             </div>
-            <p className="text-xs text-[#c7d3ea] mt-0.5">
+            <p className="text-xs text-[#c7d3ea] mt-0.5 leading-relaxed">
               Satu template Excel Database (`.xlsx`) terpadu untuk mengelola seluruh data sekolah dalam satu proses.
             </p>
           </div>
@@ -1876,7 +1876,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
 
         {!inventoryMinimized && (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
               {inventoryCards.map((box) => {
                 const Icon = box.icon;
                 const targetCategory: 'santri' | 'kamar' | 'pegawai' | 'jadwal' =
@@ -2239,7 +2239,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
                   </div>
 
                   {/* Sub-tab & Filter Bar */}
-                  <div className="border-b border-slate-200 bg-slate-50 p-3 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="border-b border-slate-200 bg-slate-50 p-3 flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
@@ -2950,9 +2950,9 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
       </div>
 
       {/* UPLOAD & MANAGEMENT PANEL */}
-      <div ref={managementPanelRef} className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e] p-5 space-y-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-b border-[#dde3ec] dark:border-[#273454] pb-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:inline-flex items-center gap-1 rounded-xl bg-[#f1f4f9] dark:bg-[#19233d] p-1 border border-[#dde3ec] dark:border-[#273454] w-full lg:w-auto">
+      <div ref={managementPanelRef} className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#131b2e] p-4 sm:p-5 space-y-5 min-w-0">
+        <div className="flex flex-col gap-2.5 border-b border-[#dde3ec] dark:border-[#273454] pb-4">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[#f1f4f9] dark:bg-[#19233d] p-1 border border-[#dde3ec] dark:border-[#273454] w-full">
             <button
               type="button"
               onClick={() => setActiveTab('excel_upload')}
@@ -3113,7 +3113,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7">
                     {(
                       [
                         {
@@ -3459,24 +3459,24 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
             </div>
           </div>
         ) : activeTab === 'pegawai_amanah' ? (
-          <div className="space-y-5">
+          <div className="space-y-5 min-w-0">
             {/* Top Bar: Dasbor Manajemen Peran Guru & Sinkronisasi Template */}
-            <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/70 via-sky-50/50 to-white p-4 space-y-3.5">
-              <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-                <div>
+            <div className="rounded-xl border border-indigo-200 dark:border-[#2a3b63] bg-gradient-to-r from-indigo-50/70 via-sky-50/50 to-white dark:from-[#16203a] dark:via-[#141d34] dark:to-[#131b2e] p-4 sm:p-5 space-y-4">
+              <div className="flex flex-col gap-3.5">
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-bold text-slate-900">
-                      Dasbor Manajemen Peran &amp; Hak Akses Guru (Lihat, Edit, Tambah &amp; Hapus Semua Peran)
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-snug">
+                      Dasbor Manajemen Peran &amp; Hak Akses Guru
                     </h3>
-                    <span className="rounded-md bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-[11px] font-bold text-emerald-900">
+                    <span className="rounded-md bg-emerald-100 dark:bg-[#10291e] border border-emerald-300 dark:border-[#215940] px-2 py-0.5 text-[11px] font-bold text-emerald-900 dark:text-[#6ee7b7]">
                       Sesuai Template &amp; Jadwal
                     </span>
                   </div>
-                  <p className="text-xs text-slate-600 mt-1">
-                    Guru yang hanya mengajar akan otomatis berstatus <b>Guru (Jadwal Saja)</b> tanpa peran berlebih. Guru yang memiliki <b>Multi-Peran</b> mendapatkan seluruh peran sesuai amanahnya. Klik tanda <b>×</b> pada chip peran untuk menghapus peran tertentu, atau klik <b>+ Peran</b> untuk menambah multi-peran.
+                  <p className="text-xs text-slate-600 dark:text-[#98a6c4] mt-1.5 leading-relaxed max-w-4xl">
+                    Lihat, edit, tambah, dan hapus semua peran guru secara langsung. Guru yang hanya mengajar otomatis berstatus <b>Guru (Jadwal Saja)</b>, sedangkan guru dengan <b>Multi-Peran</b> mendapat seluruh hak akses sesuai amanahnya. Klik <b>×</b> pada chip peran untuk menghapus atau <b>+ Peran</b> untuk menambah.
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <button
                     type="button"
                     disabled={syncingRolesTemplate}
@@ -3528,7 +3528,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
               </div>
 
               {/* 8 Role Summary & Instant Filter Cards */}
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 2xl:grid-cols-8">
                 {[
                   {
                     id: 'SEMUA' as const,
@@ -3672,9 +3672,9 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
 
             {/* Tabel Interaktif Dasbor Peran Guru (Lihat, Edit, Tambah & Hapus Semua Peran Langsung) */}
             <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs">
-              <div className="border-b border-slate-200 bg-slate-50/90 px-4 py-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-indigo-600" />
+              <div className="border-b border-slate-200 bg-slate-50/90 px-4 py-3 flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <ShieldCheck className="h-4 w-4 text-indigo-600 shrink-0" />
                   <span className="text-xs font-bold text-slate-900">
                     Tabel Interaktif Dasbor Peran &amp; Hak Akses Guru ({filteredStaffList.length} Pegawai)
                   </span>
@@ -3705,7 +3705,7 @@ export const ImportSimModule: React.FC<ImportSimModuleProps> = ({
                       </button>
                     ))}
                   </div>
-                  <div className="relative min-w-[230px]">
+                  <div className="relative w-full sm:w-60">
                     <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"

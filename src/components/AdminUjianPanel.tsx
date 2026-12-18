@@ -543,10 +543,10 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 min-w-0">
       {/* HEADER BAR & DIRECT LINK TO MENU UJIAN */}
-      <div className="flex flex-col gap-3 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#19233d]/70 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
+      <div className="flex flex-col gap-3 rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#19233d]/70 p-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#eef2fa] dark:bg-[#1d2b4d] text-[#243b73] dark:text-[#9bb4f5] shrink-0">
               <ClipboardCheck className="h-4 w-4" />
@@ -555,11 +555,11 @@ export const AdminUjianPanel: React.FC<AdminUjianPanelProps> = ({
               Manajemen Ruangan &amp; Jadwal Ujian
             </h3>
           </div>
-          <p className="text-xs text-[#64748b] dark:text-[#98a6c4]">
+          <p className="text-xs text-[#64748b] dark:text-[#98a6c4] leading-relaxed">
             Seluruh <strong className="text-[#16233f] dark:text-[#e8edf6]">Ruangan Ujian</strong>, daftar <strong className="text-[#16233f] dark:text-[#e8edf6]">Guru Pengawas ({availableTeachers.length} guru)</strong>, dan <strong className="text-[#16233f] dark:text-[#e8edf6]">Jadwal Ujian ({localSchedules.length} sesi)</strong> otomatis terhubung ke Menu Ujian.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleExportPdf}

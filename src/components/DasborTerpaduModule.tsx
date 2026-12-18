@@ -236,11 +236,11 @@ export const DasborTerpaduModule: React.FC<DasborTerpaduModuleProps> = ({
     (showPutri ? analisis?.monitoringRingkasan.Putri.totalJadwalKbm ?? 0 : 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0">
       {/* Buku Absen Hero Summary & Filter Bar */}
       <div className="rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] overflow-hidden">
-        <div className="border-b border-[#e8edf5] dark:border-[#24314f] px-5 py-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div>
+        <div className="border-b border-[#e8edf5] dark:border-[#24314f] px-5 py-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <div className="min-w-0">
             <h2 className="font-display text-lg font-bold tracking-tight text-[#16233f] dark:text-white">
               Ringkasan Harian · {formatTanggalIndo(tanggal)}
             </h2>
@@ -249,7 +249,7 @@ export const DasborTerpaduModule: React.FC<DasborTerpaduModuleProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="grid grid-cols-3 rounded-lg bg-[#f4f6f9] dark:bg-[#0e1424] p-1 border border-[#dde3ec] dark:border-[#24314f]">
               {(['Semua', 'Putra', 'Putri'] as const).map((w) => (
                 <button

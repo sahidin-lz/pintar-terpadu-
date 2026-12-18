@@ -15,17 +15,24 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDoc,
   getDocFromServer,
   getDocs,
   getFirestore,
   initializeFirestore,
+  limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   where,
   writeBatch,
+  type DocumentData,
+  type DocumentSnapshot,
   type Firestore,
+  type QueryConstraint,
   type Timestamp,
 } from 'firebase/firestore';
 import firebaseAppletConfig from '../firebase-applet-config.json';
@@ -35,9 +42,21 @@ import type {
   ExamLog,
   ExamScheduleItem,
   Gender,
+  KomponenRingkasanCount,
+  MultiKomponenRingkasan,
   PembinaanKategori,
   PembinaanRecord,
+  PresensiKelasDoc,
+  PresensiKelasSiswaRow,
+  PresensiSesiDoc,
+  PresensiSesiKomponen,
+  PresensiSesiRingkasan,
+  PresensiSesiSiswaItem,
+  PresensiSiswaDoc,
   PresensiType,
+  RiwayatAlquranItem,
+  RiwayatAsramaItem,
+  RiwayatBelajarItem,
   RoomMapping,
   ScheduleItem,
   Student,
@@ -1839,3 +1858,1066 @@ export async function pullSnapshotFromFirestore(): Promise<PulledCloudSnapshot> 
     pembinaanRecords,
   };
 }
+
+// ============================================================================
+// Firestore Collection: presensi_sesi (Aggregated Daily Attendance Sessions)
+// ============================================================================
+export interface FetchPresensiSesiOptions {
+  tanggal?: string;
+  pageSize?: number;
+  cursor?: DocumentSnapshot<DocumentData> | null;
+}
+
+export interface FetchPresensiSesiResult {
+  items: PresensiSesiDoc[];
+  lastDoc: DocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+}
+
+export interface PresensiSesiImportProgress {
+  processed: number;
+  total: number;
+  imported: number;
+  skipped: number;
+  batchIndex: number;
+  totalBatches: number;
+}
+
+function normalizeKomponen(val: unknown): PresensiSesiKomponen {
+  const s = String(val ?? '').trim();
+  const low = s.toLowerCase();
+  if (low === 'asrama') return 'Asrama';
+  if (low === 'al-quran' || low === 'alquran' || low === "al-qur'an") return 'Al-Quran';
+  if (low === 'ujian') return 'Ujian';
+  return 'Belajar';
+}
+
+function normalizeSesiGender(val: unknown): Gender {
+  return String(val ?? '').trim().toLowerCase() === 'putri' ? 'Putri' : 'Putra';
+}
+
+function normalizeSesiStatus(val: unknown): string {
+  const s = String(val ?? '').trim().toUpperCase();
+  if (s === 'H' || s === 'HADIR') return 'H';
+  if (s === 'T' || s === 'TERLAMBAT') return 'T';
+  if (s === 'S' || s === 'SAKIT') return 'S';
+  if (s === 'I' || s === 'IZIN') return 'I';
+  if (s === 'A' || s === 'ALFA' || s === 'ALPA') return 'A';
+  return s.slice(0, 8) || 'H';
+}
+
+function parsePresensiSesiSnapshot(docSnap: DocumentSnapshot<DocumentData>): PresensiSesiDoc {
+  const data = docSnap.data() || {};
+  const rawSiswa = Array.isArray(data.siswa) ? data.siswa : [];
+  const siswa: PresensiSesiSiswaItem[] = rawSiswa
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => {
+      const entry: PresensiSesiSiswaItem = {
+        nama: String(item.nama ?? '').trim() || '-',
+        status: normalizeSesiStatus(item.status),
+      };
+      if (item.keterangan) entry.keterangan = String(item.keterangan).trim();
+      if (item.tilawah) entry.tilawah = String(item.tilawah).trim();
+      if (item.murajaah) entry.murajaah = String(item.murajaah).trim();
+      if (item.setoran) entry.setoran = String(item.setoran).trim();
+      return entry;
+    });
+
+  const rawR = (data.ringkasan && typeof data.ringkasan === 'object'
+    ? data.ringkasan
+    : {}) as Record<string, unknown>;
+  const safeNum = (v: unknown) => {
+    const n = Math.floor(Number(v));
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  };
+  const ringkasan: PresensiSesiRingkasan = {
+    H: safeNum(rawR.H),
+    S: safeNum(rawR.S),
+    I: safeNum(rawR.I),
+    A: safeNum(rawR.A),
+    T: safeNum(rawR.T),
+    total: safeNum(rawR.total) || siswa.length,
+  };
+
+  return {
+    id: docSnap.id,
+    tanggal: String(data.tanggal ?? '').trim(),
+    komponen: normalizeKomponen(data.komponen),
+    gender: normalizeSesiGender(data.gender),
+    unit: String(data.unit ?? '').trim(),
+    aktivitas_mapel: String(data.aktivitas_mapel ?? '').trim() || '-',
+    petugas: String(data.petugas ?? '').trim(),
+    timestamp_terakhir: String(data.timestamp_terakhir ?? '').trim(),
+    catatan_materi: data.catatan_materi ? String(data.catatan_materi).trim() : undefined,
+    ringkasan,
+    siswa,
+    authorId: data.authorId ? String(data.authorId) : undefined,
+  };
+}
+
+/**
+ * Quota-safe paginated fetch from Firestore collection `presensi_sesi`.
+ * Uses single-field queries (no manual composite indexes required) and bounded limits.
+ */
+export async function fetchPresensiSesiPage(
+  options: FetchPresensiSesiOptions = {}
+): Promise<FetchPresensiSesiResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Silakan login dengan Google terlebih dahulu untuk membaca riwayat sesi Firestore.');
+  }
+
+  const tanggalFilter = (options.tanggal || '').trim();
+  const isBootstrappedAdmin = isBootstrappedAdminUser(currentUser);
+  const authorId = sanitizeDocId(currentUser.uid, 'USR');
+
+  const constraints: QueryConstraint[] = [];
+  let requestedLimit = Math.min(Math.max(options.pageSize ?? 50, 10), 200);
+
+  if (!isBootstrappedAdmin) {
+    constraints.push(where('authorId', '==', authorId));
+    if (options.cursor) constraints.push(startAfter(options.cursor));
+    constraints.push(limit(requestedLimit));
+  } else if (tanggalFilter) {
+    // Single-field equality query returns all sessions for the chosen day (usually 50-120 docs)
+    requestedLimit = Math.max(requestedLimit, 200);
+    constraints.push(where('tanggal', '==', tanggalFilter));
+    if (options.cursor) constraints.push(startAfter(options.cursor));
+    constraints.push(limit(requestedLimit));
+  } else {
+    constraints.push(orderBy('tanggal', 'desc'));
+    if (options.cursor) constraints.push(startAfter(options.cursor));
+    constraints.push(limit(requestedLimit));
+  }
+
+  try {
+    const snap = await getDocs(query(collection(db, 'presensi_sesi'), ...constraints));
+    let items = snap.docs.map(parsePresensiSesiSnapshot);
+    if (!isBootstrappedAdmin && tanggalFilter) {
+      items = items.filter((it) => it.tanggal === tanggalFilter);
+    }
+    // Keep stable chronological order within same day
+    items.sort((a, b) => {
+      const dateCmp = b.tanggal.localeCompare(a.tanggal);
+      if (dateCmp !== 0) return dateCmp;
+      return b.timestamp_terakhir.localeCompare(a.timestamp_terakhir);
+    });
+    const lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+    const hasMore = snap.docs.length === requestedLimit;
+    return { items, lastDoc, hasMore };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'presensi_sesi');
+  }
+}
+
+/**
+ * Cheap aggregate document counter using getCountFromServer (1 read per 1,000 docs).
+ */
+export async function getPresensiSesiTotalCount(): Promise<number> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) return 0;
+
+  const isBootstrappedAdmin = isBootstrappedAdminUser(currentUser);
+  const authorId = sanitizeDocId(currentUser.uid, 'USR');
+  const q = isBootstrappedAdmin
+    ? query(collection(db, 'presensi_sesi'))
+    : query(collection(db, 'presensi_sesi'), where('authorId', '==', authorId));
+
+  try {
+    const agg = await getCountFromServer(q);
+    return agg.data().count;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'presensi_sesi');
+  }
+}
+
+function deterministicHash8(input: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0').slice(0, 8);
+}
+
+/**
+ * Chunked browser importer for `presensi_sesi_firestore.json` directly into the configured
+ * Firestore database (`firebaseConfig.firestoreDatabaseId`) using 400-doc writeBatch chunks.
+ */
+export async function importPresensiSesiJsonToFirestore(
+  rawSessions: unknown[],
+  onProgress?: (progress: PresensiSesiImportProgress) => void,
+  signal?: AbortSignal
+): Promise<{ imported: number; skipped: number; total: number }> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Silakan login dengan Google (Admin) terlebih dahulu sebelum mengimpor JSON ke Firestore.');
+  }
+
+  const authorId = sanitizeDocId(currentUser.uid, 'USR');
+  const BATCH_SIZE = 400;
+  const total = rawSessions.length;
+  const totalBatches = Math.max(1, Math.ceil(total / BATCH_SIZE));
+
+  let imported = 0;
+  let skipped = 0;
+  let processed = 0;
+
+  for (let batchIndex = 0; batchIndex < totalBatches; batchIndex += 1) {
+    if (signal?.aborted) {
+      throw new Error('Import dibatalkan oleh pengguna.');
+    }
+
+    const start = batchIndex * BATCH_SIZE;
+    const chunk = rawSessions.slice(start, start + BATCH_SIZE);
+    const batch = writeBatch(db);
+    let batchWrites = 0;
+
+    for (let idx = 0; idx < chunk.length; idx += 1) {
+      const item = chunk[idx];
+      if (!item || typeof item !== 'object') {
+        skipped += 1;
+        continue;
+      }
+      const rec = item as Record<string, unknown>;
+      const tanggal = clampDateStr(rec.tanggal);
+      const komponen = normalizeKomponen(rec.komponen);
+      const gender = normalizeSesiGender(rec.gender);
+      const unit = clampStr(rec.unit, 120, '');
+      const aktivitas_mapel = clampStr(rec.aktivitas_mapel, 180, komponen);
+      const petugas = clampStr(rec.petugas, 140, '');
+      const timestamp_terakhir = clampStr(rec.timestamp_terakhir, 40, '');
+      const catatan_materi = clampStr(rec.catatan_materi, 1500, '');
+
+      const rawSiswaList = Array.isArray(rec.siswa) ? rec.siswa : [];
+      const siswa: PresensiSesiSiswaItem[] = [];
+      for (const s of rawSiswaList) {
+        if (siswa.length >= 150) break;
+        if (!s || typeof s !== 'object') continue;
+        const sObj = s as Record<string, unknown>;
+        const nama = clampStr(sObj.nama, 140, '');
+        if (!nama) continue;
+        const entry: PresensiSesiSiswaItem = {
+          nama,
+          status: normalizeSesiStatus(sObj.status),
+        };
+        const ket = clampStr(sObj.keterangan, 300, '');
+        const til = clampStr(sObj.tilawah, 200, '');
+        const mur = clampStr(sObj.murajaah, 200, '');
+        const set = clampStr(sObj.setoran, 200, '');
+        if (ket) entry.keterangan = ket;
+        if (til) entry.tilawah = til;
+        if (mur) entry.murajaah = mur;
+        if (set) entry.setoran = set;
+        siswa.push(entry);
+      }
+
+      if (siswa.length === 0) {
+        skipped += 1;
+        continue;
+      }
+
+      const counts = { H: 0, S: 0, I: 0, A: 0, T: 0 };
+      for (const st of siswa) {
+        if (st.status === 'H') counts.H += 1;
+        else if (st.status === 'S') counts.S += 1;
+        else if (st.status === 'I') counts.I += 1;
+        else if (st.status === 'A') counts.A += 1;
+        else if (st.status === 'T') counts.T += 1;
+      }
+
+      const rawR =
+        rec.ringkasan && typeof rec.ringkasan === 'object'
+          ? (rec.ringkasan as Record<string, unknown>)
+          : null;
+      const clampCount = (v: unknown, fallback: number) => {
+        const n = Math.floor(Number(v));
+        if (!Number.isFinite(n) || n < 0) return fallback;
+        return Math.min(500, n);
+      };
+      const ringkasan: PresensiSesiRingkasan = rawR
+        ? {
+            H: clampCount(rawR.H, counts.H),
+            S: clampCount(rawR.S, counts.S),
+            I: clampCount(rawR.I, counts.I),
+            A: clampCount(rawR.A, counts.A),
+            T: clampCount(rawR.T, counts.T),
+            total: clampCount(rawR.total, siswa.length),
+          }
+        : { ...counts, total: siswa.length };
+
+      const fallbackId = `${tanggal}_${komponen.slice(0, 3).toUpperCase()}_${gender.slice(0, 2).toUpperCase()}_${deterministicHash8(
+        `${tanggal}|${komponen}|${gender}|${unit}|${aktivitas_mapel}|${petugas}`
+      )}`;
+      const docId = sanitizeDocId(String(rec.id || fallbackId), 'SESI');
+
+      const payload: Record<string, unknown> = {
+        tanggal,
+        komponen,
+        gender,
+        unit,
+        aktivitas_mapel,
+        petugas,
+        timestamp_terakhir,
+        ringkasan,
+        siswa,
+        authorId,
+        updatedAt: serverTimestamp(),
+      };
+      if (catatan_materi) {
+        payload.catatan_materi = catatan_materi;
+      }
+
+      batch.set(doc(db, 'presensi_sesi', docId), payload);
+      batchWrites += 1;
+    }
+
+    if (batchWrites > 0) {
+      try {
+        await batch.commit();
+        imported += batchWrites;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'presensi_sesi');
+      }
+    }
+
+    processed = Math.min(start + chunk.length, total);
+    onProgress?.({
+      processed,
+      total,
+      imported,
+      skipped,
+      batchIndex: batchIndex + 1,
+      totalBatches,
+    });
+  }
+
+  return { imported, skipped, total };
+}
+
+export interface LogSessionBatchProgress {
+  processed: number;
+  total: number;
+  succeeded: number;
+  failed: number;
+  batchIndex: number;
+  totalBatches: number;
+}
+
+export interface LogSessionFailedItem {
+  session: PresensiSesiDoc;
+  error: string;
+}
+
+export interface LogSessionImportResult {
+  succeededIds: string[];
+  failedSessions: LogSessionFailedItem[];
+  succeededCount: number;
+  failedCount: number;
+  totalBatches: number;
+}
+
+function deterministicHash12(input: string): string {
+  let h1 = 2166136261;
+  let h2 = 33554467;
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 16777619);
+    h2 = Math.imul(h2 ^ (code + i), 2654435761);
+  }
+  const part1 = (h1 >>> 0).toString(16).padStart(8, '0');
+  const part2 = (h2 >>> 0).toString(16).padStart(8, '0').slice(0, 4);
+  return `${part1}${part2}`;
+}
+
+/**
+ * Deterministic Firestore document ID for session-grouped log imports.
+ * Ensures re-importing the same Tanggal + Guru + Mapel + Kelompok/Unit overwrites idempotently without duplicates.
+ */
+export function computeDeterministicSessionId(params: {
+  tanggal: string;
+  komponen: PresensiSesiKomponen;
+  gender: Gender;
+  petugas: string;
+  aktivitas_mapel: string;
+  unit: string;
+}): string {
+  const norm = (v: string) => v.trim().toUpperCase().replace(/\s+/g, ' ');
+  const rawKey = [
+    norm(params.tanggal),
+    norm(params.komponen),
+    norm(params.petugas),
+    norm(params.aktivitas_mapel),
+    norm(params.unit),
+  ].join('|');
+  const hash = deterministicHash12(rawKey);
+  const komPrefix = params.komponen.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'LOG';
+  const genPrefix = params.gender.slice(0, 2).toUpperCase() || 'PU';
+  const safeUnit = params.unit
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 24);
+  const baseId = safeUnit
+    ? `${params.tanggal}_${komPrefix}_${genPrefix}_${safeUnit}_${hash}`
+    : `${params.tanggal}_${komPrefix}_${genPrefix}_${hash}`;
+  return sanitizeDocId(baseId, 'SESI');
+}
+
+/**
+ * Writes session-grouped log documents to `presensi_sesi` using Firestore writeBatch (max 500 ops/batch).
+ * Records failed batches/sessions individually so the admin can retry only the failed ones.
+ */
+export async function importLogSessionsToFirestore(
+  sessions: PresensiSesiDoc[],
+  options?: {
+    batchSize?: number;
+    onProgress?: (progress: LogSessionBatchProgress) => void;
+    signal?: AbortSignal;
+  }
+): Promise<LogSessionImportResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Silakan login dengan Google (Admin) terlebih dahulu sebelum menyimpan ke Firestore.');
+  }
+  await ensureBootstrappedAdminDoc(currentUser);
+
+  const authorId = sanitizeDocId(currentUser.uid, 'USR');
+  const MAX_BATCH_OPS = Math.min(Math.max(options?.batchSize ?? 500, 1), 500);
+  const MAX_EST_BYTES = 7_500_000;
+
+  // Build chunks respecting both <= 500 operations per writeBatch and Firestore 10 MiB payload ceiling
+  const chunks: PresensiSesiDoc[][] = [];
+  let currentChunk: PresensiSesiDoc[] = [];
+  let currentBytes = 0;
+
+  for (const s of sessions) {
+    const estSize = 400 + s.siswa.length * 140;
+    if (
+      currentChunk.length >= MAX_BATCH_OPS ||
+      (currentChunk.length > 0 && currentBytes + estSize > MAX_EST_BYTES)
+    ) {
+      chunks.push(currentChunk);
+      currentChunk = [];
+      currentBytes = 0;
+    }
+    currentChunk.push(s);
+    currentBytes += estSize;
+  }
+  if (currentChunk.length > 0) chunks.push(currentChunk);
+
+  const succeededIds: string[] = [];
+  const failedSessions: LogSessionFailedItem[] = [];
+  const totalBatches = chunks.length;
+  let processed = 0;
+
+  for (let bIdx = 0; bIdx < chunks.length; bIdx += 1) {
+    if (options?.signal?.aborted) {
+      const remaining = chunks.slice(bIdx).flat();
+      for (const rem of remaining) {
+        failedSessions.push({ session: rem, error: 'Dibatalkan sebelum batch dikirim.' });
+      }
+      break;
+    }
+
+    const chunk = chunks[bIdx];
+    const batch = writeBatch(db);
+    const preparedDocs: Array<{ docId: string; session: PresensiSesiDoc }> = [];
+
+    for (const sesi of chunk) {
+      const tanggal = clampDateStr(sesi.tanggal);
+      const komponen = normalizeKomponen(sesi.komponen);
+      const gender = normalizeSesiGender(sesi.gender);
+      const unit = clampStr(sesi.unit, 120, '');
+      const aktivitas_mapel = clampStr(sesi.aktivitas_mapel, 180, komponen);
+      const petugas = clampStr(sesi.petugas, 140, '');
+      const timestamp_terakhir = clampStr(sesi.timestamp_terakhir, 40, '');
+      const catatan_materi = clampStr(sesi.catatan_materi, 1500, '');
+
+      const siswa: PresensiSesiSiswaItem[] = sesi.siswa.slice(0, 500).map((st) => {
+        const item: PresensiSesiSiswaItem = {
+          nama: clampStr(st.nama, 140, '-'),
+          status: normalizeSesiStatus(st.status),
+        };
+        const ket = clampStr(st.keterangan, 300, '');
+        const til = clampStr(st.tilawah, 200, '');
+        const mur = clampStr(st.murajaah, 200, '');
+        const set = clampStr(st.setoran, 200, '');
+        if (ket) item.keterangan = ket;
+        if (til) item.tilawah = til;
+        if (mur) item.murajaah = mur;
+        if (set) item.setoran = set;
+        return item;
+      });
+
+      const counts = { H: 0, S: 0, I: 0, A: 0, T: 0 };
+      for (const st of siswa) {
+        if (st.status === 'H') counts.H += 1;
+        else if (st.status === 'S') counts.S += 1;
+        else if (st.status === 'I') counts.I += 1;
+        else if (st.status === 'A') counts.A += 1;
+        else if (st.status === 'T') counts.T += 1;
+      }
+
+      const ringkasan: PresensiSesiRingkasan = {
+        ...counts,
+        total: Math.min(500, siswa.length),
+      };
+
+      const docId = sanitizeDocId(
+        sesi.id ||
+          computeDeterministicSessionId({
+            tanggal,
+            komponen,
+            gender,
+            petugas,
+            aktivitas_mapel,
+            unit,
+          }),
+        'SESI'
+      );
+
+      const payload: Record<string, unknown> = {
+        tanggal,
+        komponen,
+        gender,
+        unit,
+        aktivitas_mapel,
+        petugas,
+        timestamp_terakhir,
+        ringkasan,
+        siswa,
+        authorId,
+        updatedAt: serverTimestamp(),
+      };
+      if (catatan_materi) {
+        payload.catatan_materi = catatan_materi;
+      }
+
+      batch.set(doc(db, 'presensi_sesi', docId), payload);
+      preparedDocs.push({ docId, session: { ...sesi, id: docId, ringkasan, siswa } });
+    }
+
+    try {
+      await batch.commit();
+      for (const p of preparedDocs) {
+        succeededIds.push(p.docId);
+      }
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : 'Gagal mengirim writeBatch ke Firestore.';
+      console.error('Firestore Error (writeBatch presensi_sesi):', {
+        error: errMsg,
+        operationType: OperationType.WRITE,
+        path: 'presensi_sesi',
+        batchSize: preparedDocs.length,
+        uid: currentUser.uid,
+        email: currentUser.email,
+      });
+      for (const p of preparedDocs) {
+        failedSessions.push({ session: p.session, error: errMsg });
+      }
+    }
+
+    processed += chunk.length;
+    options?.onProgress?.({
+      processed,
+      total: sessions.length,
+      succeeded: succeededIds.length,
+      failed: failedSessions.length,
+      batchIndex: bIdx + 1,
+      totalBatches,
+    });
+  }
+
+  return {
+    succeededIds,
+    failedSessions,
+    succeededCount: succeededIds.length,
+    failedCount: failedSessions.length,
+    totalBatches,
+  };
+}
+
+// ============================================================================
+// Firestore Collections: presensi_kelas (22 docs) & presensi_siswa (642 docs)
+// ============================================================================
+function parseKomponenCount(raw: unknown): KomponenRingkasanCount {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const toInt = (v: unknown) => {
+    const n = Math.floor(Number(v));
+    return Number.isFinite(n) && n >= 0 ? Math.min(200000, n) : 0;
+  };
+  const H = toInt(obj.H);
+  const S = toInt(obj.S);
+  const I = toInt(obj.I);
+  const A = toInt(obj.A);
+  const T = toInt(obj.T);
+  const total = toInt(obj.total) || H + S + I + A + T;
+  const rawPct = Number(obj.persen_hadir);
+  const persen_hadir =
+    Number.isFinite(rawPct) && rawPct >= 0 && rawPct <= 100
+      ? Math.round(rawPct * 100) / 100
+      : total > 0
+        ? Math.round((H / total) * 10000) / 100
+        : 0;
+  return { H, S, I, A, T, total, persen_hadir };
+}
+
+function parseMultiRingkasan(raw: unknown): MultiKomponenRingkasan {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  return {
+    belajar: parseKomponenCount(obj.belajar),
+    asrama: parseKomponenCount(obj.asrama),
+    alquran: parseKomponenCount(obj.alquran),
+    total: parseKomponenCount(obj.total),
+  };
+}
+
+function slugifyUpper(val: unknown): string {
+  return String(val ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_|_$/g, '');
+}
+
+/**
+ * Fetch all class dashboard docs from `presensi_kelas` (22 docs, bounded with limit(50)).
+ */
+export async function fetchPresensiKelasList(): Promise<PresensiKelasDoc[]> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Silakan login dengan Google terlebih dahulu untuk membaca daftar kelas Firestore.');
+  }
+
+  const isBootstrappedAdmin = isBootstrappedAdminUser(currentUser);
+  const authorId = sanitizeDocId(currentUser.uid, 'USR');
+  const q = isBootstrappedAdmin
+    ? query(collection(db, 'presensi_kelas'), limit(50))
+    : query(collection(db, 'presensi_kelas'), where('authorId', '==', authorId), limit(50));
+
+  try {
+    const snap = await getDocs(q);
+    const items: PresensiKelasDoc[] = snap.docs.map((d) => {
+      const data = d.data() || {};
+      const rawDaftar = Array.isArray(data.daftar_siswa) ? data.daftar_siswa : [];
+      const daftar_siswa: PresensiKelasSiswaRow[] = rawDaftar
+        .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
+        .map((r) => ({
+          id_siswa: String(r.id_siswa ?? '').trim(),
+          nama_siswa: String(r.nama_siswa ?? '').trim() || '-',
+          kamar: String(r.kamar ?? '').trim(),
+          kelompok_alquran: String(r.kelompok_alquran ?? '').trim(),
+          ringkasan: parseMultiRingkasan(r.ringkasan),
+        }))
+        .sort((a, b) => a.nama_siswa.localeCompare(b.nama_siswa, 'id'));
+
+      return {
+        id: d.id,
+        nama_kelas: String(data.nama_kelas ?? d.id).trim(),
+        gender: normalizeSesiGender(data.gender),
+        tingkat: String(data.tingkat ?? '').trim(),
+        jumlah_siswa: Number.isFinite(Number(data.jumlah_siswa))
+          ? Math.max(0, Math.floor(Number(data.jumlah_siswa)))
+          : daftar_siswa.length,
+        ringkasan: parseMultiRingkasan(data.ringkasan),
+        daftar_siswa,
+        authorId: data.authorId ? String(data.authorId) : undefined,
+      };
+    });
+
+    items.sort((a, b) => a.nama_kelas.localeCompare(b.nama_kelas, 'id', { numeric: true }));
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'presensi_kelas');
+  }
+}
+
+/**
+ * Fetch a single student report card from `presensi_siswa/{siswaId}` (1 read on demand).
+ */
+export async function fetchPresensiSiswaById(siswaId: string): Promise<PresensiSiswaDoc | null> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Silakan login dengan Google terlebih dahulu untuk membuka rapor santri Firestore.');
+  }
+
+  const cleanId = sanitizeDocId(siswaId, 'SISWA');
+  try {
+    const docSnap = await getDoc(doc(db, 'presensi_siswa', cleanId));
+    if (!docSnap.exists()) return null;
+
+    const data = docSnap.data() || {};
+    const rawId =
+      data.identitas && typeof data.identitas === 'object'
+        ? (data.identitas as Record<string, unknown>)
+        : {};
+    const rawRiwayat =
+      data.riwayat && typeof data.riwayat === 'object'
+        ? (data.riwayat as Record<string, unknown>)
+        : {};
+
+    const parseBelajar = (arr: unknown): RiwayatBelajarItem[] =>
+      Array.isArray(arr)
+        ? arr
+            .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+            .map((x) => {
+              const item: RiwayatBelajarItem = {
+                tanggal: String(x.tanggal ?? '').trim(),
+                mapel: String(x.mapel ?? '').trim() || '-',
+                guru: String(x.guru ?? '').trim(),
+                status: normalizeSesiStatus(x.status),
+              };
+              if (x.keterangan) item.keterangan = String(x.keterangan).trim();
+              if (x.materi) item.materi = String(x.materi).trim();
+              return item;
+            })
+            .sort((a, b) => b.tanggal.localeCompare(a.tanggal))
+        : [];
+
+    const parseAsrama = (arr: unknown): RiwayatAsramaItem[] =>
+      Array.isArray(arr)
+        ? arr
+            .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+            .map((x) => {
+              const item: RiwayatAsramaItem = {
+                tanggal: String(x.tanggal ?? '').trim(),
+                kegiatan: String(x.kegiatan ?? '').trim() || '-',
+                musyrif: String(x.musyrif ?? '').trim(),
+                status: normalizeSesiStatus(x.status),
+              };
+              if (x.keterangan) item.keterangan = String(x.keterangan).trim();
+              if (x.catatan) item.catatan = String(x.catatan).trim();
+              return item;
+            })
+            .sort((a, b) => b.tanggal.localeCompare(a.tanggal))
+        : [];
+
+    const parseAlquran = (arr: unknown): RiwayatAlquranItem[] =>
+      Array.isArray(arr)
+        ? arr
+            .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+            .map((x) => {
+              const item: RiwayatAlquranItem = {
+                tanggal: String(x.tanggal ?? '').trim(),
+                pengampu: String(x.pengampu ?? '').trim(),
+                status: normalizeSesiStatus(x.status),
+              };
+              if (x.keterangan) item.keterangan = String(x.keterangan).trim();
+              if (x.tilawah) item.tilawah = String(x.tilawah).trim();
+              if (x.murajaah) item.murajaah = String(x.murajaah).trim();
+              if (x.setoran) item.setoran = String(x.setoran).trim();
+              return item;
+            })
+            .sort((a, b) => b.tanggal.localeCompare(a.tanggal))
+        : [];
+
+    return {
+      id: docSnap.id,
+      identitas: {
+        nama_siswa: String(rawId.nama_siswa ?? '').trim() || '-',
+        gender: normalizeSesiGender(rawId.gender),
+        kelas: String(rawId.kelas ?? '').trim() || '-',
+        kamar: String(rawId.kamar ?? '').trim(),
+        kelompok_alquran: String(rawId.kelompok_alquran ?? '').trim(),
+        pengampu_alquran: String(rawId.pengampu_alquran ?? '').trim(),
+      },
+      ringkasan: parseMultiRingkasan(data.ringkasan),
+      riwayat: {
+        belajar: parseBelajar(rawRiwayat.belajar),
+        asrama: parseAsrama(rawRiwayat.asrama),
+        alquran: parseAlquran(rawRiwayat.alquran),
+      },
+      authorId: data.authorId ? String(data.authorId) : undefined,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `presensi_siswa/${cleanId}`);
+  }
+}
+
+/**
+ * Cheap aggregate counter for both `presensi_kelas` and `presensi_siswa`.
+ */
+export async function getPresensiKelasAndSiswaCounts(): Promise<{
+  kelasCount: number;
+  siswaCount: number;
+}> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) return { kelasCount: 0, siswaCount: 0 };
+
+  const isBootstrappedAdmin = isBootstrappedAdminUser(currentUser);
+  const authorId = sanitizeDocId(currentUser.uid, 'USR');
+
+  const qKelas = isBootstrappedAdmin
+    ? query(collection(db, 'presensi_kelas'))
+    : query(collection(db, 'presensi_kelas'), where('authorId', '==', authorId));
+  const qSiswa = isBootstrappedAdmin
+    ? query(collection(db, 'presensi_siswa'))
+    : query(collection(db, 'presensi_siswa'), where('authorId', '==', authorId));
+
+  try {
+    const [kAgg, sAgg] = await Promise.all([getCountFromServer(qKelas), getCountFromServer(qSiswa)]);
+    return { kelasCount: kAgg.data().count, siswaCount: sAgg.data().count };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'presensi_kelas');
+  }
+}
+
+/**
+ * Chunked browser importer for `presensi_perkelas_firestore.json` -> `presensi_kelas`.
+ */
+export async function importPresensiKelasJsonToFirestore(
+  rawItems: unknown[],
+  onProgress?: (progress: PresensiSesiImportProgress) => void,
+  signal?: AbortSignal
+): Promise<{ imported: number; skipped: number; total: number }> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Silakan login dengan Google (Admin) terlebih dahulu.');
+  }
+
+  const authorId = sanitizeDocId(currentUser.uid, 'USR');
+  const BATCH_SIZE = 50;
+  const total = rawItems.length;
+  const totalBatches = Math.max(1, Math.ceil(total / BATCH_SIZE));
+  let imported = 0;
+  let skipped = 0;
+
+  for (let batchIndex = 0; batchIndex < totalBatches; batchIndex += 1) {
+    if (signal?.aborted) throw new Error('Import dibatalkan oleh pengguna.');
+
+    const start = batchIndex * BATCH_SIZE;
+    const chunk = rawItems.slice(start, start + BATCH_SIZE);
+    const batch = writeBatch(db);
+    let batchWrites = 0;
+
+    for (const raw of chunk) {
+      if (!raw || typeof raw !== 'object') {
+        skipped += 1;
+        continue;
+      }
+      const rec = raw as Record<string, unknown>;
+      const nama_kelas = clampStr(rec.nama_kelas, 100, '');
+      if (!nama_kelas) {
+        skipped += 1;
+        continue;
+      }
+      const gender = normalizeSesiGender(rec.gender);
+      const tingkat = clampStr(rec.tingkat || nama_kelas.split(' ')[0], 16, '10');
+      const rawDaftar = Array.isArray(rec.daftar_siswa) ? rec.daftar_siswa : [];
+      const daftar_siswa = rawDaftar
+        .slice(0, 100)
+        .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+        .map((s) => ({
+          id_siswa: sanitizeDocId(
+            String(s.id_siswa || `${slugifyUpper(nama_kelas)}_${slugifyUpper(s.nama_siswa)}`).slice(0, 100),
+            'SISWA'
+          ),
+          nama_siswa: clampStr(s.nama_siswa, 140, '-'),
+          kamar: clampStr(s.kamar, 80, ''),
+          kelompok_alquran: clampStr(s.kelompok_alquran, 120, ''),
+          ringkasan: parseMultiRingkasan(s.ringkasan),
+        }));
+
+      const jumlah_siswa = Number.isFinite(Number(rec.jumlah_siswa))
+        ? Math.min(200, Math.max(0, Math.floor(Number(rec.jumlah_siswa))))
+        : daftar_siswa.length;
+      const docId = sanitizeDocId(String(rec.id || slugifyUpper(nama_kelas)), 'KELAS');
+
+      batch.set(doc(db, 'presensi_kelas', docId), {
+        nama_kelas,
+        gender,
+        tingkat,
+        jumlah_siswa,
+        ringkasan: parseMultiRingkasan(rec.ringkasan),
+        daftar_siswa,
+        authorId,
+        updatedAt: serverTimestamp(),
+      });
+      batchWrites += 1;
+    }
+
+    if (batchWrites > 0) {
+      try {
+        await batch.commit();
+        imported += batchWrites;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'presensi_kelas');
+      }
+    }
+
+    onProgress?.({
+      processed: Math.min(start + chunk.length, total),
+      total,
+      imported,
+      skipped,
+      batchIndex: batchIndex + 1,
+      totalBatches,
+    });
+  }
+
+  return { imported, skipped, total };
+}
+
+/**
+ * Chunked browser importer for `presensi_persiswa_firestore.json` -> `presensi_siswa`.
+ * Uses 80 docs/batch so each batch stays comfortably below Firestore's 10 MiB request limit.
+ */
+export async function importPresensiSiswaJsonToFirestore(
+  rawItems: unknown[],
+  onProgress?: (progress: PresensiSesiImportProgress) => void,
+  signal?: AbortSignal
+): Promise<{ imported: number; skipped: number; total: number }> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Silakan login dengan Google (Admin) terlebih dahulu.');
+  }
+
+  const authorId = sanitizeDocId(currentUser.uid, 'USR');
+  const BATCH_SIZE = 80;
+  const total = rawItems.length;
+  const totalBatches = Math.max(1, Math.ceil(total / BATCH_SIZE));
+  let imported = 0;
+  let skipped = 0;
+
+  for (let batchIndex = 0; batchIndex < totalBatches; batchIndex += 1) {
+    if (signal?.aborted) throw new Error('Import dibatalkan oleh pengguna.');
+
+    const start = batchIndex * BATCH_SIZE;
+    const chunk = rawItems.slice(start, start + BATCH_SIZE);
+    const batch = writeBatch(db);
+    let batchWrites = 0;
+
+    for (const raw of chunk) {
+      if (!raw || typeof raw !== 'object') {
+        skipped += 1;
+        continue;
+      }
+      const rec = raw as Record<string, unknown>;
+      const rawId =
+        rec.identitas && typeof rec.identitas === 'object'
+          ? (rec.identitas as Record<string, unknown>)
+          : null;
+      if (!rawId) {
+        skipped += 1;
+        continue;
+      }
+      const nama_siswa = clampStr(rawId.nama_siswa, 140, '');
+      const kelas = clampStr(rawId.kelas, 100, '');
+      if (!nama_siswa || !kelas) {
+        skipped += 1;
+        continue;
+      }
+
+      const identitas = {
+        nama_siswa,
+        gender: normalizeSesiGender(rawId.gender),
+        kelas,
+        kamar: clampStr(rawId.kamar, 80, ''),
+        kelompok_alquran: clampStr(rawId.kelompok_alquran, 120, ''),
+        pengampu_alquran: clampStr(rawId.pengampu_alquran, 140, ''),
+      };
+
+      const rawRiwayat =
+        rec.riwayat && typeof rec.riwayat === 'object'
+          ? (rec.riwayat as Record<string, unknown>)
+          : {};
+
+      const cleanBelajar = (Array.isArray(rawRiwayat.belajar) ? rawRiwayat.belajar : [])
+        .slice(0, 1000)
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+        .map((x) => {
+          const item: Record<string, string> = {
+            tanggal: clampDateStr(x.tanggal),
+            mapel: clampStr(x.mapel, 160, '-'),
+            guru: clampStr(x.guru, 140, ''),
+            status: normalizeSesiStatus(x.status),
+          };
+          const ket = clampStr(x.keterangan, 300, '');
+          const mat = clampStr(x.materi, 600, '');
+          if (ket) item.keterangan = ket;
+          if (mat) item.materi = mat;
+          return item;
+        });
+
+      const cleanAsrama = (Array.isArray(rawRiwayat.asrama) ? rawRiwayat.asrama : [])
+        .slice(0, 1000)
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+        .map((x) => {
+          const item: Record<string, string> = {
+            tanggal: clampDateStr(x.tanggal),
+            kegiatan: clampStr(x.kegiatan, 160, '-'),
+            musyrif: clampStr(x.musyrif, 140, ''),
+            status: normalizeSesiStatus(x.status),
+          };
+          const ket = clampStr(x.keterangan, 300, '');
+          const cat = clampStr(x.catatan, 600, '');
+          if (ket) item.keterangan = ket;
+          if (cat) item.catatan = cat;
+          return item;
+        });
+
+      const cleanAlquran = (Array.isArray(rawRiwayat.alquran) ? rawRiwayat.alquran : [])
+        .slice(0, 1000)
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+        .map((x) => {
+          const item: Record<string, string> = {
+            tanggal: clampDateStr(x.tanggal),
+            pengampu: clampStr(x.pengampu, 140, ''),
+            status: normalizeSesiStatus(x.status),
+          };
+          const ket = clampStr(x.keterangan, 300, '');
+          const til = clampStr(x.tilawah, 200, '');
+          const mur = clampStr(x.murajaah, 200, '');
+          const set = clampStr(x.setoran, 200, '');
+          if (ket) item.keterangan = ket;
+          if (til) item.tilawah = til;
+          if (mur) item.murajaah = mur;
+          if (set) item.setoran = set;
+          return item;
+        });
+
+      const docId = sanitizeDocId(
+        String(rec.id || `${slugifyUpper(kelas)}_${slugifyUpper(nama_siswa)}`).slice(0, 100),
+        'SISWA'
+      );
+
+      batch.set(doc(db, 'presensi_siswa', docId), {
+        identitas,
+        ringkasan: parseMultiRingkasan(rec.ringkasan),
+        riwayat: {
+          belajar: cleanBelajar,
+          asrama: cleanAsrama,
+          alquran: cleanAlquran,
+        },
+        authorId,
+        updatedAt: serverTimestamp(),
+      });
+      batchWrites += 1;
+    }
+
+    if (batchWrites > 0) {
+      try {
+        await batch.commit();
+        imported += batchWrites;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'presensi_siswa');
+      }
+    }
+
+    onProgress?.({
+      processed: Math.min(start + chunk.length, total),
+      total,
+      imported,
+      skipped,
+      batchIndex: batchIndex + 1,
+      totalBatches,
+    });
+  }
+
+  return { imported, skipped, total };
+}
+
+export type { DocumentData, DocumentSnapshot };
+
