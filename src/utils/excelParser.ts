@@ -555,7 +555,7 @@ export function triggerExcelDownloadFromSpec(spec: DatabaseWorkbookSpec): void {
   const out = XLSX.write(wb, {
     bookType: 'xlsx',
     type: 'array',
-    compression: true,
+    compression: false,
   }) as ArrayBuffer;
   const blob = new Blob([out], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -567,7 +567,7 @@ export function triggerExcelDownloadFromSpec(spec: DatabaseWorkbookSpec): void {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 export function parseDatabaseWorkbookFromSpec(spec: DatabaseWorkbookSpec): ParsedDatabaseWorkbook {
@@ -575,7 +575,7 @@ export function parseDatabaseWorkbookFromSpec(spec: DatabaseWorkbookSpec): Parse
   const out = XLSX.write(wb, {
     bookType: 'xlsx',
     type: 'array',
-    compression: true,
+    compression: false,
   }) as ArrayBuffer;
   return parseDatabaseExcelBuffer(out, spec.filename);
 }

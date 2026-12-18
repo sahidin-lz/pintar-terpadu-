@@ -199,6 +199,7 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
   const [reportPreviewSearch, setReportPreviewSearch] = useState('');
   const [loadingReport, setLoadingReport] = useState(false);
   const [downloadingBundle, setDownloadingBundle] = useState(false);
+  const [exportingKind, setExportingKind] = useState<'pdf' | 'excel' | 'csv' | null>(null);
   const [reportFilterMinimized, setReportFilterMinimized] = useState(false);
   const lastFetchedReportKeyRef = useRef<string>('');
 
@@ -1275,122 +1276,135 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
 
   // Direct PDF Download in Tab 3 (Pusat Unduh — Supports BOTH Live & Cloud!)
   const handleDownloadReportPdfDirect = async () => {
-    await preloadKopAssets();
-    if (repSource === 'cloud') {
-      const { title, subtitle, rows } = cloudBuiltReport;
-      if (rows.length <= 1) {
-        notify('Belum ada data laporan Firestore pada filter ini.', 'error');
+    setExportingKind('pdf');
+    try {
+      await new Promise<void>((r) => setTimeout(r, 0));
+      await preloadKopAssets();
+      if (repSource === 'cloud') {
+        const { title, subtitle, rows } = cloudBuiltReport;
+        if (rows.length <= 1) {
+          notify('Belum ada data laporan Firestore pada filter ini.', 'error');
+          return;
+        }
+        downloadTableReportPdf({
+          title,
+          subtitle,
+          metaRows: [
+            ['Sumber Data', 'Firestore Cloud (Semester Ganjil)'],
+            ['Wilayah', repWilayah === 'Semua' ? 'Semua Wilayah (Putra & Putri)' : `Wilayah ${repWilayah}`],
+            ['Komponen', cloudKomponenFilter],
+            ['Total Baris', `${rows.length - 1} data`],
+          ],
+          headers: rows[0],
+          rows: rows.slice(1),
+          filename: `Laporan_Cloud_${cloudReportKind}_${repWilayah}.pdf`,
+          landscape: rows[0].length > 7,
+        });
+        notify('Dokumen PDF Laporan Cloud berhasil diunduh.', 'success');
         return;
       }
-      downloadTableReportPdf({
-        title,
-        subtitle,
-        metaRows: [
-          ['Sumber Data', 'Firestore Cloud (Semester Ganjil)'],
-          ['Wilayah', repWilayah === 'Semua' ? 'Semua Wilayah (Putra & Putri)' : `Wilayah ${repWilayah}`],
-          ['Komponen', cloudKomponenFilter],
-          ['Total Baris', `${rows.length - 1} data`],
-        ],
-        headers: rows[0],
-        rows: rows.slice(1),
-        filename: `Laporan_Cloud_${cloudReportKind}_${repWilayah}.pdf`,
-        landscape: rows[0].length > 7,
-      });
-      notify('Dokumen PDF Laporan Cloud berhasil diunduh.', 'success');
-      return;
-    }
 
-    if (repJenis === 'ringkasan_bulanan_wali') {
-      try {
-        const qs = new URLSearchParams({
-          bulan: repSemester,
-          wilayah: repWilayah,
-          kelas: repParam1 || 'SEMUA',
-        });
-        const res = await fetch(`/api/laporan/ringkasan-bulanan?${qs.toString()}`);
-        const monthlyData: MonthlyWaliKelasReport = await res.json();
-        downloadWaliKelasMonthlyPdf(monthlyData);
-        notify('PDF Ringkasan Bulanan Wali Kelas berhasil diunduh.', 'success');
-      } catch {
-        notify('Gagal mengunduh PDF Ringkasan Bulanan.', 'error');
+      if (repJenis === 'ringkasan_bulanan_wali') {
+        try {
+          const qs = new URLSearchParams({
+            bulan: repSemester,
+            wilayah: repWilayah,
+            kelas: repParam1 || 'SEMUA',
+          });
+          const res = await fetch(`/api/laporan/ringkasan-bulanan?${qs.toString()}`);
+          const monthlyData: MonthlyWaliKelasReport = await res.json();
+          downloadWaliKelasMonthlyPdf(monthlyData);
+          notify('PDF Ringkasan Bulanan Wali Kelas berhasil diunduh.', 'success');
+        } catch {
+          notify('Gagal mengunduh PDF Ringkasan Bulanan.', 'error');
+        }
+        return;
       }
-      return;
+
+      const current = await getFreshLiveReport();
+      if (!current || !current.laporan.length) {
+        notify('Tidak ada data untuk diunduh sebagai PDF.', 'error');
+        return;
+      }
+
+      const wilayahLabel = repWilayah === 'Semua' ? 'Semua Wilayah (Putra & Putri)' : `Wilayah ${repWilayah}`;
+      const jenisLabel = REPORT_KIND_LABELS[repJenis] || repJenis;
+      const targetLabel = repJenis === 'individu' ? repParam2 : repParam1 || 'Semua Data';
+      const headers = current.laporan[0];
+      const bodyRows = current.laporan.slice(1);
+
+      downloadTableReportPdf({
+        title: `${jenisLabel.toUpperCase()} (${repDivisi.toUpperCase()})`,
+        subtitle: `${wilayahLabel} · Target: ${targetLabel} · Periode: ${repSemester}`,
+        metaRows: [
+          ['Jenis Laporan', jenisLabel],
+          ['Wilayah Laporan', wilayahLabel],
+          ['Divisi / Bidang', repDivisi],
+          ['Target Kelas / Guru / Mapel', targetLabel],
+          ['Periode Akademik', repSemester],
+        ],
+        headers,
+        rows: bodyRows,
+        materiRows: current.materi,
+        filename: `Laporan_${repJenis}_${repWilayah}_${repDivisi}_${repSemester.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`,
+        landscape: repJenis === 'matrix' || headers.length > 7,
+      });
+      notify(`PDF ${jenisLabel} berhasil diunduh.`, 'success');
+    } finally {
+      setExportingKind(null);
     }
-
-    const current = await getFreshLiveReport();
-    if (!current || !current.laporan.length) {
-      notify('Tidak ada data untuk diunduh sebagai PDF.', 'error');
-      return;
-    }
-
-    const wilayahLabel = repWilayah === 'Semua' ? 'Semua Wilayah (Putra & Putri)' : `Wilayah ${repWilayah}`;
-    const jenisLabel = REPORT_KIND_LABELS[repJenis] || repJenis;
-    const targetLabel = repJenis === 'individu' ? repParam2 : repParam1 || 'Semua Data';
-    const headers = current.laporan[0];
-    const bodyRows = current.laporan.slice(1);
-
-    downloadTableReportPdf({
-      title: `${jenisLabel.toUpperCase()} (${repDivisi.toUpperCase()})`,
-      subtitle: `${wilayahLabel} · Target: ${targetLabel} · Periode: ${repSemester}`,
-      metaRows: [
-        ['Jenis Laporan', jenisLabel],
-        ['Wilayah Laporan', wilayahLabel],
-        ['Divisi / Bidang', repDivisi],
-        ['Target Kelas / Guru / Mapel', targetLabel],
-        ['Periode Akademik', repSemester],
-      ],
-      headers,
-      rows: bodyRows,
-      materiRows: current.materi,
-      filename: `Laporan_${repJenis}_${repWilayah}_${repDivisi}_${repSemester.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`,
-      landscape: repJenis === 'matrix' || headers.length > 7,
-    });
-    notify(`PDF ${jenisLabel} berhasil diunduh.`, 'success');
   };
 
   // Direct Excel (.xlsx) Download for Active Report
   const handleDownloadExcelSingle = async () => {
-    if (repSource === 'cloud') {
-      const { rows } = cloudBuiltReport;
-      if (rows.length <= 1) {
-        notify('Belum ada data laporan Firestore untuk diekspor ke Excel.', 'error');
+    setExportingKind('excel');
+    try {
+      await new Promise<void>((r) => setTimeout(r, 0));
+      if (repSource === 'cloud') {
+        const { rows } = cloudBuiltReport;
+        if (rows.length <= 1) {
+          notify('Belum ada data laporan Firestore untuk diekspor ke Excel.', 'error');
+          return;
+        }
+        downloadExcelSheets(`Laporan_Cloud_${cloudReportKind}_${repWilayah}.xlsx`, [
+          { name: cloudReportKind, rows },
+        ]);
+        notify('File Excel (.xlsx) Laporan Cloud berhasil diunduh.', 'success');
         return;
       }
-      downloadExcelSheets(`Laporan_Cloud_${cloudReportKind}_${repWilayah}.xlsx`, [
-        { name: cloudReportKind, rows },
-      ]);
-      notify('File Excel (.xlsx) Laporan Cloud berhasil diunduh.', 'success');
-      return;
-    }
 
-    const current = await getFreshLiveReport();
-    if (!current || !current.laporan.length) {
-      notify('Tidak ada data untuk diekspor ke Excel.', 'error');
-      return;
+      const current = await getFreshLiveReport();
+      if (!current || !current.laporan.length) {
+        notify('Tidak ada data untuk diekspor ke Excel.', 'error');
+        return;
+      }
+      const sheets: Array<{ name: string; rows: string[][] }> = [
+        { name: REPORT_KIND_LABELS[repJenis] || repJenis, rows: current.laporan },
+      ];
+      if (current.materi && current.materi.length > 0) {
+        sheets.push({
+          name: 'Jurnal_Materi',
+          rows: [
+            ['No', 'Tanggal', 'Mata Pelajaran', 'Materi Pembelajaran'],
+            ...current.materi.map((m) => [String(m.no), m.tanggal, m.mapel, m.materi]),
+          ],
+        });
+      }
+      downloadExcelSheets(
+        `Laporan_${repJenis}_${repWilayah}_${repDivisi}_${repSemester.replace(/[^a-zA-Z0-9_-]/g, '_')}.xlsx`,
+        sheets,
+      );
+      notify('File Excel (.xlsx) berhasil diunduh.', 'success');
+    } finally {
+      setExportingKind(null);
     }
-    const sheets: Array<{ name: string; rows: string[][] }> = [
-      { name: REPORT_KIND_LABELS[repJenis] || repJenis, rows: current.laporan },
-    ];
-    if (current.materi && current.materi.length > 0) {
-      sheets.push({
-        name: 'Jurnal_Materi',
-        rows: [
-          ['No', 'Tanggal', 'Mata Pelajaran', 'Materi Pembelajaran'],
-          ...current.materi.map((m) => [String(m.no), m.tanggal, m.mapel, m.materi]),
-        ],
-      });
-    }
-    downloadExcelSheets(
-      `Laporan_${repJenis}_${repWilayah}_${repDivisi}_${repSemester.replace(/[^a-zA-Z0-9_-]/g, '_')}.xlsx`,
-      sheets,
-    );
-    notify('File Excel (.xlsx) berhasil diunduh.', 'success');
   };
 
   // 1-Click All-in-One Multi-Sheet Excel Bundle Download (ALL reports: Kelas, Guru, Mapel, Santri, Asrama, Ujian, dll.)
   const handleDownloadAllReportsBundle = async () => {
     setDownloadingBundle(true);
     try {
+      await new Promise<void>((r) => setTimeout(r, 0));
       if (repSource === 'cloud') {
         const matchW = (g: string) => repWilayah === 'Semua' || g === repWilayah;
         const kelasScoped = cloudKelasData.filter((k) => matchW(k.gender));
@@ -1682,29 +1696,35 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
   };
 
   const handleDownloadCsv = async () => {
-    if (repSource === 'cloud') {
-      const { rows } = cloudBuiltReport;
-      if (rows.length <= 1) {
-        notify('Belum ada data Cloud untuk diunduh sebagai CSV.', 'error');
+    setExportingKind('csv');
+    try {
+      await new Promise<void>((r) => setTimeout(r, 0));
+      if (repSource === 'cloud') {
+        const { rows } = cloudBuiltReport;
+        if (rows.length <= 1) {
+          notify('Belum ada data Cloud untuk diunduh sebagai CSV.', 'error');
+          return;
+        }
+        downloadCsv(`Laporan_Cloud_${cloudReportKind}_${repWilayah}.csv`, rows);
+        notify('File CSV Laporan Cloud berhasil diunduh.', 'success');
         return;
       }
-      downloadCsv(`Laporan_Cloud_${cloudReportKind}_${repWilayah}.csv`, rows);
-      notify('File CSV Laporan Cloud berhasil diunduh.', 'success');
-      return;
-    }
 
-    const current = await getFreshLiveReport();
-    if (!current || !current.laporan.length) return;
+      const current = await getFreshLiveReport();
+      if (!current || !current.laporan.length) return;
 
-    const extra: string[][][] = [];
-    if (current.materi && current.materi.length > 0) {
-      extra.push([
-        ['No', 'Tanggal', 'Mata Pelajaran', 'Materi Pembelajaran'],
-        ...current.materi.map((m) => [String(m.no), m.tanggal, m.mapel, m.materi]),
-      ]);
+      const extra: string[][][] = [];
+      if (current.materi && current.materi.length > 0) {
+        extra.push([
+          ['No', 'Tanggal', 'Mata Pelajaran', 'Materi Pembelajaran'],
+          ...current.materi.map((m) => [String(m.no), m.tanggal, m.mapel, m.materi]),
+        ]);
+      }
+      downloadCsv(`Laporan_${repJenis}_${repWilayah}_${repDivisi}.csv`, current.laporan, extra);
+      notify('File CSV berhasil diunduh.', 'success');
+    } finally {
+      setExportingKind(null);
     }
-    downloadCsv(`Laporan_${repJenis}_${repWilayah}_${repDivisi}.csv`, current.laporan, extra);
-    notify('File CSV berhasil diunduh.', 'success');
   };
 
   const CLASS_COLOR_THEMES = [
@@ -4033,29 +4053,29 @@ export const MonitoringLaporanModule: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleDownloadReportPdfDirect}
-                disabled={loadingReport || loadingCloudData || (repSource === 'cloud' && !cloudAuthUser)}
+                disabled={loadingReport || loadingCloudData || exportingKind !== null || (repSource === 'cloud' && !cloudAuthUser)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#16233f] dark:bg-[#1e2d52] px-3.5 text-xs font-semibold text-white hover:bg-[#0f172a] disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
                 <FileText className="h-3.5 w-3.5" />
-                Unduh PDF
+                {exportingKind === 'pdf' ? 'Menyiapkan PDF...' : 'Unduh PDF'}
               </button>
               <button
                 type="button"
                 onClick={handleDownloadExcelSingle}
-                disabled={loadingReport || loadingCloudData || (repSource === 'cloud' && !cloudAuthUser)}
+                disabled={loadingReport || loadingCloudData || exportingKind !== null || (repSource === 'cloud' && !cloudAuthUser)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#bde5d3] dark:border-[#215940] bg-[#f2fbf7] dark:bg-[#10291e] px-3.5 text-xs font-semibold text-[#176944] dark:text-[#6ee7b7] hover:bg-[#e3f7ee] disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
-                Unduh Excel (.xlsx)
+                {exportingKind === 'excel' ? 'Menyiapkan Excel...' : 'Unduh Excel (.xlsx)'}
               </button>
               <button
                 type="button"
                 onClick={handleDownloadCsv}
-                disabled={loadingReport || loadingCloudData || (repSource === 'cloud' && !cloudAuthUser)}
+                disabled={loadingReport || loadingCloudData || exportingKind !== null || (repSource === 'cloud' && !cloudAuthUser)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-3.5 text-xs font-semibold text-[#16233f] dark:text-white hover:bg-[#eef1f6] dark:hover:bg-[#1c2742] disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
                 <Download className="h-3.5 w-3.5" />
-                Unduh CSV
+                {exportingKind === 'csv' ? 'Menyiapkan CSV...' : 'Unduh CSV'}
               </button>
               <button
                 type="button"

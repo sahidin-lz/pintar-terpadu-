@@ -7070,13 +7070,21 @@ class PintarStore {
           )
           .sort((a, b) => a.kamar.localeCompare(b.kamar, 'id', { numeric: true }) || a.nama.localeCompare(b.nama, 'id'));
 
+        const countsByStudent = new Map<string, { H: number; T: number; S: number; I: number; A: number }>();
+        for (const l of asramaLogs) {
+          const key = l.namaSiswa.toUpperCase();
+          let c = countsByStudent.get(key);
+          if (!c) {
+            c = { H: 0, T: 0, S: 0, I: 0, A: 0 };
+            countsByStudent.set(key, c);
+          }
+          c[l.status]++;
+        }
+
         const laporan: string[][] = [
           ['No', 'Nama Santri', 'Kamar', 'Wilayah', 'Hadir', 'Telat', 'Sakit', 'Izin', 'Alfa', 'Total Sesi', '% Hadir (H+T)'],
           ...santriList.map((st, idx) => {
-            const c = { H: 0, T: 0, S: 0, I: 0, A: 0 };
-            asramaLogs
-              .filter((l) => l.namaSiswa.toUpperCase() === st.nama.toUpperCase())
-              .forEach((l) => c[l.status]++);
+            const c = countsByStudent.get(st.nama.toUpperCase()) || { H: 0, T: 0, S: 0, I: 0, A: 0 };
             const tot = c.H + c.T + c.S + c.I + c.A;
             return [
               String(idx + 1),
@@ -7099,35 +7107,55 @@ class PintarStore {
         return { laporan, materi: [] };
       }
 
+      const santriCountByRoom = new Map<string, number>();
+      for (const s of this.db.students) {
+        const key = `${s.gender}|${s.kamar.toUpperCase()}`;
+        santriCountByRoom.set(key, (santriCountByRoom.get(key) || 0) + 1);
+      }
+
+      const roomStatsMap = new Map<
+        string,
+        { sesiKeys: Set<string>; H: number; T: number; S: number; I: number; A: number }
+      >();
+      for (const l of asramaLogs) {
+        const key = `${l.gender}|${l.kelas.toUpperCase()}`;
+        let entry = roomStatsMap.get(key);
+        if (!entry) {
+          entry = { sesiKeys: new Set(), H: 0, T: 0, S: 0, I: 0, A: 0 };
+          roomStatsMap.set(key, entry);
+        }
+        entry.sesiKeys.add(`${l.tanggal}|${l.mapel || 'Asrama'}`);
+        entry[l.status]++;
+      }
+
       const roomsScoped = this.db.rooms
         .filter((r) => matchW(r.gender))
         .sort((a, b) => a.musyrif.localeCompare(b.musyrif, 'id') || a.kamar.localeCompare(b.kamar, 'id', { numeric: true }));
       const laporan: string[][] = [
         ['No', 'Wali Asrama / Musyrif', 'Kamar', 'Wilayah', 'Jml Santri', 'Sesi Terisi', 'Hadir', 'Telat', 'Sakit', 'Izin', 'Alfa', '% Hadir (H+T)'],
         ...roomsScoped.map((rm, idx) => {
-          const jmlSantri = this.db.students.filter(
-            (s) => s.gender === rm.gender && s.kamar.toUpperCase() === rm.kamar.toUpperCase()
-          ).length;
-          const logsRm = asramaLogs.filter(
-            (l) => l.gender === rm.gender && l.kelas.toUpperCase() === rm.kamar.toUpperCase()
-          );
-          const sesiKeys = new Set(logsRm.map((l) => `${l.tanggal}|${l.mapel || 'Asrama'}`));
-          const c = { H: 0, T: 0, S: 0, I: 0, A: 0 };
-          logsRm.forEach((l) => c[l.status]++);
-          const tot = c.H + c.T + c.S + c.I + c.A;
+          const roomKey = `${rm.gender}|${rm.kamar.toUpperCase()}`;
+          const jmlSantri = santriCountByRoom.get(roomKey) || 0;
+          const stats = roomStatsMap.get(roomKey);
+          const H = stats?.H || 0;
+          const T = stats?.T || 0;
+          const S = stats?.S || 0;
+          const I = stats?.I || 0;
+          const A = stats?.A || 0;
+          const tot = H + T + S + I + A;
           return [
             String(idx + 1),
             rm.musyrif || '-',
             rm.kamar,
             `Wilayah ${rm.gender}`,
             String(jmlSantri),
-            String(sesiKeys.size),
-            String(c.H),
-            String(c.T),
-            String(c.S),
-            String(c.I),
-            String(c.A),
-            tot === 0 ? '0%' : `${Math.round(((c.H + c.T) / tot) * 100)}%`,
+            String(stats?.sesiKeys.size || 0),
+            String(H),
+            String(T),
+            String(S),
+            String(I),
+            String(A),
+            tot === 0 ? '0%' : `${Math.round(((H + T) / tot) * 100)}%`,
           ];
         }),
       ];
@@ -7206,24 +7234,39 @@ class PintarStore {
 
     if (jenis === 'guru_alpha') {
       const laporan = [['No', 'Tanggal', 'Hari', 'Wilayah', 'Nama Guru / Musyrif', 'Mata Pelajaran', 'Kelas / Kamar', 'Status Kehadiran']];
-      const activeDates = Array.from(
-        new Set(
-          this.db.attendanceLogs
-            .filter((l) => matchW(l.gender) && matchPeriod(l.tanggal))
-            .map((l) => l.tanggal)
-        )
-      ).sort();
+      const activeDateSet = new Set<string>();
+      const filledAsramaKeys = new Set<string>();
+      const filledQuranKeys = new Set<string>();
+      const filledAkademikKeys = new Set<string>();
+
+      for (const l of this.db.attendanceLogs) {
+        if (!matchW(l.gender) || !matchPeriod(l.tanggal)) continue;
+        activeDateSet.add(l.tanggal);
+        const klsUp = l.kelas.toUpperCase();
+        if (l.jenisPresensi === 'Asrama') {
+          filledAsramaKeys.add(`${l.tanggal}|${l.gender}|${klsUp}`);
+        } else if (l.jenisPresensi === 'Al-Quran') {
+          filledQuranKeys.add(`${l.tanggal}|${l.gender}|${klsUp}`);
+        } else {
+          filledAkademikKeys.add(`${l.tanggal}|${l.gender}|${klsUp}|${l.mapel.toUpperCase()}`);
+        }
+      }
+
+      const absenceMap = new Map<string, string>();
+      for (const a of this.db.teacherAbsences) {
+        absenceMap.set(`${a.tanggal}|${a.namaGuru.toUpperCase()}`, a.status);
+      }
+
+      const activeDates = Array.from(activeDateSet).sort();
       let no = 1;
       for (const tgl of activeDates) {
         const hari = getDayNameFromDateStr(tgl);
         if (divisi === 'Asrama') {
           for (const r of this.db.rooms) {
             if (!matchW(r.gender)) continue;
-            const filled = this.db.attendanceLogs.some(
-              (l) => l.tanggal === tgl && l.jenisPresensi === 'Asrama' && l.gender === r.gender && l.kelas.toUpperCase() === r.kamar.toUpperCase()
-            );
+            const filled = filledAsramaKeys.has(`${tgl}|${r.gender}|${r.kamar.toUpperCase()}`);
             if (!filled) {
-              const abs = this.db.teacherAbsences.find((a) => a.tanggal === tgl && a.namaGuru.toUpperCase() === r.musyrif.toUpperCase());
+              const absStatus = absenceMap.get(`${tgl}|${r.musyrif.toUpperCase()}`);
               laporan.push([
                 String(no++),
                 formatDateIndo(tgl),
@@ -7232,7 +7275,7 @@ class PintarStore {
                 r.musyrif || '-',
                 '-',
                 r.kamar,
-                abs ? `TIDAK HADIR: ${abs.status}` : 'BELUM PRESENSI (ALPHA)',
+                absStatus ? `TIDAK HADIR: ${absStatus}` : 'BELUM PRESENSI (ALPHA)',
               ]);
             }
           }
@@ -7241,15 +7284,11 @@ class PintarStore {
             if (!matchW(j.gender) || normalizeDayName(j.hari) !== hari) continue;
             const isQur = j.kategori === 'Al-Quran' || j.mapel.toUpperCase().includes('QUR');
             if ((divisi === 'Al-Quran' && !isQur) || (divisi === 'Akademik' && isQur)) continue;
-            const filled = this.db.attendanceLogs.some(
-              (l) =>
-                l.tanggal === tgl &&
-                l.gender === j.gender &&
-                l.kelas.toUpperCase() === j.kelas.toUpperCase() &&
-                (isQur ? l.jenisPresensi === 'Al-Quran' : l.mapel.toUpperCase() === j.mapel.toUpperCase())
-            );
+            const filled = isQur
+              ? filledQuranKeys.has(`${tgl}|${j.gender}|${j.kelas.toUpperCase()}`)
+              : filledAkademikKeys.has(`${tgl}|${j.gender}|${j.kelas.toUpperCase()}|${j.mapel.toUpperCase()}`);
             if (!filled) {
-              const abs = this.db.teacherAbsences.find((a) => a.tanggal === tgl && a.namaGuru.toUpperCase() === j.guru.toUpperCase());
+              const absStatus = absenceMap.get(`${tgl}|${j.guru.toUpperCase()}`);
               laporan.push([
                 String(no++),
                 formatDateIndo(tgl),
@@ -7258,7 +7297,7 @@ class PintarStore {
                 j.guru,
                 j.mapel,
                 j.kelas,
-                abs ? `TIDAK HADIR: ${abs.status}` : 'BELUM PRESENSI (ALPHA)',
+                absStatus ? `TIDAK HADIR: ${absStatus}` : 'BELUM PRESENSI (ALPHA)',
               ]);
             }
           }
@@ -7291,19 +7330,32 @@ class PintarStore {
         if (laporan.length === 1) laporan.push(['-', '-', '-', '-', 'TIDAK ADA CATATAN UNTUK SISWA INI', '-', '-']);
         return { laporan, materi: [] };
       }
+
+      type TerpaduCounts = {
+        Belajar: { H: number; T: number; S: number; I: number; A: number };
+        Asrama: { H: number; T: number; S: number; I: number; A: number };
+        'Al-Quran': { H: number; T: number; S: number; I: number; A: number };
+      };
+      const emptyC = () => ({ H: 0, T: 0, S: 0, I: 0, A: 0 });
+      const terpaduByStudent = new Map<string, TerpaduCounts>();
+      for (const l of logs) {
+        let entry = terpaduByStudent.get(l.namaSiswa);
+        if (!entry) {
+          entry = { Belajar: emptyC(), Asrama: emptyC(), 'Al-Quran': emptyC() };
+          terpaduByStudent.set(l.namaSiswa, entry);
+        }
+        entry[l.jenisPresensi][l.status]++;
+      }
+
       const laporan = [
         ['No', 'Nama Siswa', 'Wilayah', 'Akademik (H/T/S/I/A)', 'Asrama (H/T/S/I/A)', 'Al-Quran (H/T/S/I/A)', 'Total Masuk (H+T)', 'Total Absen (S+I+A)'],
       ];
       listSiswa.forEach((nama, idx) => {
-        const count = (jp: PresensiType) => {
-          const c = { H: 0, T: 0, S: 0, I: 0, A: 0 };
-          logs.filter((l) => l.namaSiswa === nama && l.jenisPresensi === jp).forEach((l) => c[l.status]++);
-          return c;
-        };
+        const entry = terpaduByStudent.get(nama);
         const st = studentMapByName.get(nama.toUpperCase());
-        const ak = count('Belajar');
-        const asr = count('Asrama');
-        const qr = count('Al-Quran');
+        const ak = entry?.Belajar || emptyC();
+        const asr = entry?.Asrama || emptyC();
+        const qr = entry?.['Al-Quran'] || emptyC();
         const masuk = ak.H + ak.T + asr.H + asr.T + qr.H + qr.T;
         const absen = ak.S + ak.I + ak.A + asr.S + asr.I + asr.A + qr.S + qr.I + qr.A;
         laporan.push([
@@ -7358,12 +7410,21 @@ class PintarStore {
 
     if (jenis === 'social') {
       const unitColName = divisi === 'Asrama' ? 'Kamar' : divisi === 'Al-Quran' ? 'Kelompok' : 'Kelas';
+      const countsByStudent = new Map<string, { H: number; T: number; S: number; I: number; A: number }>();
+      for (const f of filtered) {
+        const key = f.namaSiswa.toUpperCase();
+        let c = countsByStudent.get(key);
+        if (!c) {
+          c = { H: 0, T: 0, S: 0, I: 0, A: 0 };
+          countsByStudent.set(key, c);
+        }
+        c[f.status]++;
+      }
       const laporan = [['No', 'Nama Siswa', unitColName, 'Wilayah', 'Hadir', 'Telat', 'Sakit', 'Izin', 'Alfa', 'Total Pertemuan', '% Hadir (H+T)']];
       listSiswa.forEach((nama, idx) => {
         const upperNama = nama.toUpperCase();
         const st = studentMapByName.get(upperNama);
-        const c = { H: 0, T: 0, S: 0, I: 0, A: 0 };
-        filtered.filter((f) => f.namaSiswa.toUpperCase() === upperNama).forEach((f) => c[f.status]++);
+        const c = countsByStudent.get(upperNama) || { H: 0, T: 0, S: 0, I: 0, A: 0 };
         const tot = c.H + c.T + c.S + c.I + c.A;
         const unitVal =
           divisi === 'Asrama'
@@ -7389,15 +7450,23 @@ class PintarStore {
     }
 
     if (jenis === 'matrix') {
-      const dates = Array.from(new Set(filtered.map((f) => formatDateIndo(f.tanggal))));
+      const dateSet = new Set<string>();
+      const cellMap = new Map<string, AttendanceStatus>();
+      for (const f of filtered) {
+        const dt = formatDateIndo(f.tanggal);
+        dateSet.add(dt);
+        const cellKey = `${f.namaSiswa.toUpperCase()}|${dt}`;
+        if (!cellMap.has(cellKey)) cellMap.set(cellKey, f.status);
+      }
+      const dates = Array.from(dateSet);
       const laporan = [['No', 'Nama Siswa', ...dates, 'H', 'T', 'S', 'I', 'A']];
       listSiswa.forEach((nama, idx) => {
         const upperNama = nama.toUpperCase();
         const c = { H: 0, T: 0, S: 0, I: 0, A: 0 };
         const dateCells = dates.map((dt) => {
-          const hit = filtered.find((f) => f.namaSiswa.toUpperCase() === upperNama && formatDateIndo(f.tanggal) === dt);
-          const st = hit ? hit.status : '-';
-          if (st !== '-') c[st as AttendanceStatus]++;
+          const st = cellMap.get(`${upperNama}|${dt}`);
+          if (!st) return '-';
+          c[st]++;
           return st;
         });
         laporan.push([String(idx + 1), nama, ...dateCells, String(c.H), String(c.T), String(c.S), String(c.I), String(c.A)]);
@@ -8132,46 +8201,101 @@ class PintarStore {
       }
     }
 
-    const uniqueClassEntries = Array.from(classCodeMap.values()).sort((a, b) =>
+    // Pre-index students, logs, pembinaan, teachers, and schedules by classCode for O(N) performance
+    const studentsByClassCode = new Map<string, Student[]>();
+    const studentNameToClassCode = new Map<string, string>();
+    for (const s of studentsInWilayah) {
+      const k = (s.kelas || '').trim().toUpperCase();
+      if (!k || k === '-') continue;
+      const code = normGroupCode(k) || k;
+      let arr = studentsByClassCode.get(code);
+      if (!arr) {
+        arr = [];
+        studentsByClassCode.set(code, arr);
+      }
+      arr.push(s);
+      studentNameToClassCode.set(normalizeStr(s.nama), code);
+    }
+
+    const waliTeacherByCode = new Map<string, string>();
+    for (const t of this.db.teachers) {
+      if (!t.waliKelasOf) continue;
+      for (const wk of t.waliKelasOf.split(/[;,]/)) {
+        const trimmed = wk.trim();
+        if (!trimmed) continue;
+        const code = normGroupCode(trimmed) || normalizeStr(trimmed);
+        if (!waliTeacherByCode.has(code)) waliTeacherByCode.set(code, t.nama);
+      }
+    }
+
+    const schedGuruByCode = new Map<string, string>();
+    for (const sc of this.db.schedules) {
+      if (isQuranScheduleItem(sc) || !sc.kelas) continue;
+      const code = normGroupCode(sc.kelas) || normalizeStr(sc.kelas);
+      if (!schedGuruByCode.has(code)) schedGuruByCode.set(code, sc.guru);
+    }
+
+    const logsByClassCode = new Map<string, AttendanceLog[]>();
+    const pushLogToCode = (code: string, l: AttendanceLog) => {
+      let arr = logsByClassCode.get(code);
+      if (!arr) {
+        arr = [];
+        logsByClassCode.set(code, arr);
+      }
+      arr.push(l);
+    };
+    for (const l of allWilayahLogs) {
+      const stCode = studentNameToClassCode.get(normalizeStr(l.namaSiswa));
+      const logCode = l.kelas ? normGroupCode(l.kelas) || normalizeStr(l.kelas) : '';
+      if (stCode) pushLogToCode(stCode, l);
+      if (logCode && logCode !== stCode) pushLogToCode(logCode, l);
+    }
+
+    const pbByClassCode = new Map<string, PembinaanRecord[]>();
+    const pushPbToCode = (code: string, r: PembinaanRecord) => {
+      let arr = pbByClassCode.get(code);
+      if (!arr) {
+        arr = [];
+        pbByClassCode.set(code, arr);
+      }
+      arr.push(r);
+    };
+    for (const r of allWilayahPb) {
+      const stCode = studentNameToClassCode.get(normalizeStr(r.namaSantri));
+      const pbCode = r.kelas ? normGroupCode(r.kelas) || normalizeStr(r.kelas) : '';
+      if (stCode) pushPbToCode(stCode, r);
+      if (pbCode && pbCode !== stCode) pushPbToCode(pbCode, r);
+    }
+
+    const uniqueClassEntries = Array.from(classCodeMap.entries()).sort(([, a], [, b]) =>
       a.display.localeCompare(b.display, 'id', { numeric: true }),
     );
 
-    const classComparison: ClassAnalyticsComparison[] = uniqueClassEntries.map(({ display: kls, gender: fallbackGender }) => {
-      const klsStudents = studentsInWilayah.filter((s) => matchGroupCode(s.kelas, kls));
-      const klsNames = new Set(klsStudents.map((s) => normalizeStr(s.nama)));
-      const waliTeacher = this.db.teachers.find(
-        (t) =>
-          t.waliKelasOf &&
-          t.waliKelasOf
-            .split(/[;,]/)
-            .some((wk) => matchGroupCode(wk.trim(), kls) || normalizeStr(wk) === normalizeStr(kls)),
-      );
-      const fromSchedGuru = this.db.schedules.find(
-        (sc) => !isQuranScheduleItem(sc) && matchGroupCode(sc.kelas, kls),
-      )?.guru;
+    const classComparison: ClassAnalyticsComparison[] = uniqueClassEntries.map(([code, { display: kls, gender: fallbackGender }]) => {
+      const klsStudents = studentsByClassCode.get(code) || [];
       const waliName =
-        waliTeacher?.nama ||
+        waliTeacherByCode.get(code) ||
         klsStudents.find((s) => s.waliKelas && s.waliKelas !== '-')?.waliKelas ||
-        fromSchedGuru ||
+        schedGuruByCode.get(code) ||
         '-';
 
-      const klsLogs = allWilayahLogs.filter(
-        (l) => klsNames.has(normalizeStr(l.namaSiswa)) || matchGroupCode(l.kelas, kls),
-      );
+      const klsLogs = logsByClassCode.get(code) || [];
       const klsStat = this.buildDivisiStat(klsLogs);
 
-      const klsPb = allWilayahPb.filter(
-        (r) => klsNames.has(normalizeStr(r.namaSantri)) || matchGroupCode(r.kelas, kls),
-      );
+      const klsPb = pbByClassCode.get(code) || [];
       const klsDibina = new Set(klsPb.map((r) => normalizeStr(r.namaSantri))).size;
       const distinctLogStudents = new Set(klsLogs.map((l) => normalizeStr(l.namaSiswa))).size;
       const effectiveTotalSantri = klsStudents.length > 0 ? klsStudents.length : distinctLogStudents;
 
       let kw = 0;
       let ks = 0;
+      let netPoinCls = 0;
+      let kasusAktif = 0;
       for (const r of klsPb) {
-        kw += wajibKeys.filter((wk) => r.ibadah[wk]).length;
-        ks += sunnahKeys.filter((sk) => r.ibadah[sk]).length;
+        for (const wk of wajibKeys) if (r.ibadah[wk]) kw++;
+        for (const sk of sunnahKeys) if (r.ibadah[sk]) ks++;
+        netPoinCls += r.poin;
+        if (r.statusTindakLanjut !== 'Selesai') kasusAktif++;
       }
 
       return {
@@ -8187,8 +8311,8 @@ class PintarStore {
         totalAbsen: klsStat.S + klsStat.I + klsStat.A,
         wajibPct: klsPb.length === 0 ? 0 : Math.round((kw / (klsPb.length * 5)) * 100),
         sunnahPct: klsPb.length === 0 ? 0 : Math.round((ks / (klsPb.length * 3)) * 100),
-        netPoin: klsPb.reduce((acc, r) => acc + r.poin, 0),
-        kasusAktif: klsPb.filter((r) => r.statusTindakLanjut !== 'Selesai').length,
+        netPoin: netPoinCls,
+        kasusAktif,
       };
     });
 

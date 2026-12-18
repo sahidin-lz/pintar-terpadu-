@@ -157,14 +157,15 @@ export function downloadExcelSheets(
     const safeRows = sheet.rows.length > 0 ? sheet.rows : [['Tidak ada data']];
     const ws = XLSX.utils.aoa_to_sheet(safeRows);
 
-    // Auto-calculate comfortable column widths
-    const colCount = safeRows.reduce((max, r) => Math.max(max, r.length), 0);
+    // Auto-calculate comfortable column widths from a fast sample
+    const colCount = safeRows.reduce((max, r) => (r.length > max ? r.length : max), 0);
     const cols: Array<{ wch: number }> = [];
+    const sampleLimit = Math.min(safeRows.length, 60);
     for (let c = 0; c < colCount; c++) {
       let maxLen = 8;
-      const sampleLimit = Math.min(safeRows.length, 200);
       for (let r = 0; r < sampleLimit; r++) {
-        const len = String(safeRows[r]?.[c] ?? '').length;
+        const val = safeRows[r]?.[c];
+        const len = val === undefined || val === null ? 0 : String(val).length;
         if (len > maxLen) maxLen = len;
       }
       cols.push({ wch: Math.min(46, Math.max(8, maxLen + 3)) });
@@ -174,7 +175,11 @@ export function downloadExcelSheets(
   }
 
   const outName = filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`;
-  const buffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  const buffer = XLSX.write(wb, {
+    bookType: 'xlsx',
+    type: 'array',
+    compression: false,
+  }) as ArrayBuffer;
   const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
@@ -186,7 +191,7 @@ export function downloadExcelSheets(
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 export function printHtmlDocument(title: string, htmlBody: string, landscape = false) {
@@ -1429,18 +1434,13 @@ function buildSheetWithTextCellsClient(rows: string[][]): XLSX.WorkSheet {
   );
   const ws = XLSX.utils.aoa_to_sheet(cleanRows);
   ws['!cols'] = autoFitColumnsClient(cleanRows);
-  const range = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : null;
-  if (range) {
-    for (let r = range.s.r; r <= range.e.r; r++) {
-      for (let c = range.s.c; c <= range.e.c; c++) {
-        const addr = XLSX.utils.encode_cell({ r, c });
-        const cell = ws[addr];
-        if (cell) {
-          cell.t = 's';
-          cell.z = '@';
-          cell.v = String(cell.v ?? '');
-        }
-      }
+  for (const addr of Object.keys(ws)) {
+    if (addr.startsWith('!')) continue;
+    const cell = ws[addr] as XLSX.CellObject | undefined;
+    if (cell) {
+      cell.t = 's';
+      cell.z = '@';
+      cell.v = String(cell.v ?? '');
     }
   }
   return ws;
@@ -1460,7 +1460,7 @@ export function downloadMasterDatabaseExcelClient(ctx: ClientTemplateContext): D
   const out = XLSX.write(wb, {
     bookType: 'xlsx',
     type: 'array',
-    compression: true,
+    compression: false,
   }) as ArrayBuffer;
   const blob = new Blob([out], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -1472,7 +1472,7 @@ export function downloadMasterDatabaseExcelClient(ctx: ClientTemplateContext): D
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
   return spec;
 }
 
@@ -1769,7 +1769,7 @@ export function downloadLabkomExcelClient(params: {
   }
 
   const filename = `SIM_Ruangan_Labkom_SMA_${getTodayDateStr()}.xlsx`;
-  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: true }) as ArrayBuffer;
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: false }) as ArrayBuffer;
   const blob = new Blob([out], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
@@ -2013,7 +2013,7 @@ export function downloadLabkomMasterTemplateClient(params: {
   }
 
   const filename = `Template_Master_Data_Labkom_${getTodayDateStr()}.xlsx`;
-  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: true }) as ArrayBuffer;
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: false }) as ArrayBuffer;
   const blob = new Blob([out], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
@@ -2198,7 +2198,7 @@ export function downloadLabkomLogTemplateClient(params: {
   }
 
   const filename = `Template_Log_Peminjaman_Labkom_Putra_Putri_${today}.xlsx`;
-  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: true }) as ArrayBuffer;
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: false }) as ArrayBuffer;
   const blob = new Blob([out], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });

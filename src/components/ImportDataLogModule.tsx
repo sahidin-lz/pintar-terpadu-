@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as XLSX from 'xlsx';
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   CloudUpload,
   Download,
@@ -12,6 +13,7 @@ import {
   Search,
   Trash2,
   Upload,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -357,19 +359,25 @@ function inferGenderFromText(text: string): Gender | null {
   return null;
 }
 
-function computeSuggestions(targetNorm: string, allStudents: Student[]): Student[] {
-  if (!targetNorm || allStudents.length === 0) return [];
+interface IndexedStudent {
+  student: Student;
+  normName: string;
+  tokens: string[];
+  searchHay: string;
+}
+
+function computeSuggestions(targetNorm: string, indexedStudents: IndexedStudent[]): Student[] {
+  if (!targetNorm || indexedStudents.length === 0) return [];
   const targetTokens = targetNorm.split(' ').filter((t) => t.length >= 2);
   const scored: Array<{ student: Student; score: number }> = [];
 
-  for (const st of allStudents) {
-    const cand = normalizeStudentName(st.nama);
+  for (const entry of indexedStudents) {
+    const { student: st, normName: cand, tokens: candTokens } = entry;
     if (!cand) continue;
     let score = 0;
     if (cand.includes(targetNorm) || targetNorm.includes(cand)) {
       score += 50;
     }
-    const candTokens = cand.split(' ');
     for (const tk of targetTokens) {
       if (candTokens.includes(tk)) score += 15;
       else if (cand.includes(tk)) score += 7;
@@ -413,9 +421,14 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
 
   // Inline manual corrections for unmatched student names: normalizedName -> canonical Student
   const [manualCorrections, setManualCorrections] = useState<Record<string, Student>>({});
-  const [draftPickByUnmatched, setDraftPickByUnmatched] = useState<Record<string, string>>({});
   const [unmatchedSearch, setUnmatchedSearch] = useState<string>('');
   const [previewTab, setPreviewTab] = useState<'rows' | 'sessions'>('rows');
+
+  // Searchable student matcher modal state
+  const [matcherTargetName, setMatcherTargetName] = useState<string | null>(null);
+  const [matcherQuery, setMatcherQuery] = useState<string>('');
+  const [matcherWilayah, setMatcherWilayah] = useState<'Semua' | Gender>('Semua');
+  const matcherInputRef = useRef<HTMLInputElement | null>(null);
 
   // Batch upload progress & result state
   const [importing, setImporting] = useState<boolean>(false);
@@ -489,6 +502,18 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
     return map;
   }, [students]);
 
+  const normalizedStudentIndex = useMemo<IndexedStudent[]>(() => {
+    return students.map((st) => {
+      const normName = normalizeStudentName(st.nama);
+      return {
+        student: st,
+        normName,
+        tokens: normName ? normName.split(' ') : [],
+        searchHay: `${normName} ${st.nis || ''} ${st.kelas || ''} ${st.kamar || ''} ${st.kelompokQuran || ''} ${st.gender}`.toLowerCase(),
+      };
+    });
+  }, [students]);
+
   const activeSheet = workbook?.sheets[selectedSheetIdx] ?? null;
 
   const { headers, headerRowIndex, dataRows } = useMemo(() => {
@@ -548,7 +573,7 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
         setWorkbook({ fileName: file.name, sheets });
         setSelectedSheetIdx(0);
         setManualCorrections({});
-        setDraftPickByUnmatched({});
+        setMatcherTargetName(null);
         setFinalReport(null);
         setProgress(null);
         applySheetAutoMapping(sheets[0].matrix);
@@ -586,7 +611,7 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
     if (sheet) {
       applySheetAutoMapping(sheet.matrix);
       setManualCorrections({});
-      setDraftPickByUnmatched({});
+      setMatcherTargetName(null);
       setFinalReport(null);
     }
   };
@@ -595,7 +620,7 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
     setWorkbook(null);
     setSelectedSheetIdx(0);
     setManualCorrections({});
-    setDraftPickByUnmatched({});
+    setMatcherTargetName(null);
     setProgress(null);
     setFinalReport(null);
   };
@@ -647,6 +672,22 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
     }
     notify(`Template ${format.toUpperCase()} untuk log ${logType} berhasil diunduh.`, 'info');
   };
+
+  // Precompute fuzzy suggestions ONCE per uploaded file / siswa column mapping & student DB
+  // Decoupled from manualCorrections so fixing 1 student never recomputes suggestions for all others.
+  const baseSuggestionsByUnmatchedName = useMemo(() => {
+    const map = new Map<string, Student[]>();
+    if (mapping.siswa < 0 || normalizedStudentIndex.length === 0) return map;
+    const seenUnmatched = new Set<string>();
+    for (const rawRow of dataRows) {
+      const rawSiswa = mapping.siswa < rawRow.length ? String(rawRow[mapping.siswa] ?? '').trim() : '';
+      const norm = normalizeStudentName(rawSiswa);
+      if (!norm || studentLookupMap.has(norm) || seenUnmatched.has(norm)) continue;
+      seenUnmatched.add(norm);
+      map.set(norm, computeSuggestions(norm, normalizedStudentIndex));
+    }
+    return map;
+  }, [dataRows, mapping.siswa, normalizedStudentIndex, studentLookupMap]);
 
   // Analyze every row with strict student name normalization + status check
   const analyzed = useMemo(() => {
@@ -739,7 +780,7 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
         normalizedName,
         rawSamples: Array.from(info.rawSet),
         rowIndices: info.rowIndices,
-        suggestions: computeSuggestions(normalizedName, students),
+        suggestions: baseSuggestionsByUnmatchedName.get(normalizedName) || [],
       }))
       .sort((a, b) => b.rowIndices.length - a.rowIndices.length || a.normalizedName.localeCompare(b.normalizedName, 'id'));
 
@@ -753,6 +794,7 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
       blockedCount: rows.length - validCount,
     };
   }, [
+    baseSuggestionsByUnmatchedName,
     dataRows,
     fallbackUnitFromStudent,
     genderOverride,
@@ -761,7 +803,6 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
     manualCorrections,
     mapping,
     studentLookupMap,
-    students,
     workbook?.fileName,
   ]);
 
@@ -890,8 +931,70 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
       ...prev,
       [unmatchedNorm]: st,
     }));
-    notify(`"${unmatchedNorm}" dipetakan ke "${st.nama}". Baris terkait kini valid.`, 'success');
+    if (matcherTargetName === unmatchedNorm) {
+      setMatcherTargetName(null);
+      setMatcherQuery('');
+    }
+    notify(`"${unmatchedNorm}" disamakan ke "${st.nama}" (${st.kelas}). Baris terkait kini valid.`, 'success');
   };
+
+  const handleRemoveCorrection = (unmatchedNorm: string) => {
+    setManualCorrections((prev) => {
+      const next = { ...prev };
+      delete next[unmatchedNorm];
+      return next;
+    });
+  };
+
+  const handleOpenMatcherModal = (unmatchedNorm: string) => {
+    setMatcherTargetName(unmatchedNorm);
+    setMatcherQuery('');
+    setMatcherWilayah(genderOverride !== 'auto' ? genderOverride : 'Semua');
+    setTimeout(() => {
+      matcherInputRef.current?.focus();
+    }, 30);
+  };
+
+  useEffect(() => {
+    if (!matcherTargetName) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMatcherTargetName(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [matcherTargetName]);
+
+  const activeMatcherTarget = useMemo(() => {
+    if (!matcherTargetName) return null;
+    const fromUnmatched = analyzed.unmatchedList.find((u) => u.normalizedName === matcherTargetName);
+    if (fromUnmatched) return fromUnmatched;
+    return {
+      normalizedName: matcherTargetName,
+      rawSamples: [matcherTargetName],
+      rowIndices: [],
+      suggestions: baseSuggestionsByUnmatchedName.get(matcherTargetName) || [],
+    };
+  }, [analyzed.unmatchedList, baseSuggestionsByUnmatchedName, matcherTargetName]);
+
+  const matcherResults = useMemo(() => {
+    const tokens = matcherQuery
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+    const filtered: IndexedStudent[] = [];
+    for (const item of normalizedStudentIndex) {
+      if (matcherWilayah !== 'Semua' && item.student.gender !== matcherWilayah) continue;
+      if (tokens.length > 0 && !tokens.every((tk) => item.searchHay.includes(tk))) continue;
+      filtered.push(item);
+    }
+    return {
+      totalMatched: filtered.length,
+      items: filtered.slice(0, 60),
+    };
+  }, [matcherQuery, matcherWilayah, normalizedStudentIndex]);
 
   const handleDownloadUnmatchedCsv = () => {
     if (analyzed.unmatchedList.length === 0) return;
@@ -907,6 +1010,42 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
     ];
     downloadCsv(`nama_tidak_cocok_${logType}.csv`, rows);
     notify('Daftar nama santri yang tidak cocok berhasil diunduh sebagai CSV.', 'info');
+  };
+
+  const handleDownloadCleanedExcel = () => {
+    const validRows = analyzed.rows.filter((r) => r.blockReason === null && r.matchedStudent);
+    if (validRows.length === 0) {
+      notify('Belum ada baris valid untuk diekspor.', 'error');
+      return;
+    }
+    const exportRows: string[][] = [
+      [
+        'Timestamp',
+        'Tanggal',
+        'Guru/Musyrif/Pengampu',
+        'Mapel/Keperluan/Kelompok',
+        'Kelas/Kelompok',
+        'Wilayah',
+        'Siswa',
+        'Status',
+        'Keterangan',
+      ],
+      ...validRows.map((r) => [
+        r.timestamp,
+        r.tanggal,
+        r.petugas,
+        r.mapel,
+        r.unitResolved,
+        r.genderResolved,
+        r.matchedStudent ? normalizeStudentName(r.matchedStudent.nama) : r.normalizedSiswa,
+        r.normalizedStatus || r.rawStatus,
+        r.keterangan,
+      ]),
+    ];
+    downloadExcelSheets(`Log_Bersih_${logType}_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+      { name: `Log_${logType.replace(/[^A-Za-z0-9]/g, '_')}`, rows: exportRows },
+    ]);
+    notify(`File Excel bersih (${validRows.length.toLocaleString('id-ID')} baris) berhasil diunduh.`, 'success');
   };
 
   const handleGoogleLogin = async () => {
@@ -1400,8 +1539,8 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
                       02. Daftar Nama Siswa Tidak Cocok ({analyzed.unmatchedList.length} nama · {analyzed.unmatchedRowCount} baris diblokir)
                     </h3>
                     <p className="text-xs text-[#8b2121] dark:text-[#f3b3b3] mt-0.5 leading-relaxed">
-                      Baris dengan nama di bawah ini <strong>tidak akan diimpor</strong> sampai diperbaiki. Pilih santri pengganti dari
-                      database di kolom kanan untuk memperbaikinya langsung, atau perbaiki file CSV/XLSX Anda lalu unggah ulang.
+                      Baris dengan nama di bawah ini <strong>tidak akan diimpor</strong> sampai diperbaiki. Klik saran atau tekan{' '}
+                      <strong>Cari &amp; Samakan</strong> untuk mencari santri di database berdasarkan nama, kelas, kamar, atau NIS.
                     </p>
                   </div>
                 </div>
@@ -1424,7 +1563,7 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
                       type="text"
                       value={unmatchedSearch}
                       onChange={(e) => setUnmatchedSearch(e.target.value)}
-                      placeholder="Filter nama tidak cocok..."
+                      placeholder="Filter nama di file yang tidak cocok..."
                       className="h-9 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] pl-9 pr-3 text-xs text-[#16233f] dark:text-[#e6ecf7] focus:border-[#243b73] focus:outline-none"
                     />
                   </div>
@@ -1440,96 +1579,119 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
                   )}
                 </div>
 
-                <div className="w-full overflow-x-auto max-h-[360px] rounded-lg border border-[#dde3ec] dark:border-[#273454]">
+                <div className="w-full overflow-x-auto max-h-[420px] rounded-lg border border-[#dde3ec] dark:border-[#273454]">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead className="sticky top-0 z-10 border-b border-[#dde3ec] dark:border-[#273454] bg-[#eef1f6] dark:bg-[#11192d] text-[#4a5a75] dark:text-[#98a6c0]">
                       <tr>
                         <th className="px-3 py-2.5 font-semibold w-10">No</th>
                         <th className="px-3 py-2.5 font-semibold">Nama di File (TRIM + UPPERCASE)</th>
                         <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Baris File</th>
-                        <th className="px-3 py-2.5 font-semibold">Perbaiki / Petakan ke Santri Database</th>
+                        <th className="px-3 py-2.5 font-semibold">Cari &amp; Samakan dengan Database</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#e8edf5] dark:divide-[#222e4a]">
-                      {filteredUnmatched.map((item, idx) => {
-                        const selectedId =
-                          draftPickByUnmatched[item.normalizedName] ?? item.suggestions[0]?.id ?? '';
-                        return (
-                          <tr key={item.normalizedName} className="hover:bg-[#f8fafc] dark:hover:bg-[#1a243f]">
-                            <td className="px-3 py-2.5 font-mono-num text-[#64748b] dark:text-[#98a6c0] align-top">
-                              {idx + 1}
-                            </td>
-                            <td className="px-3 py-2.5 align-top">
-                              <div className="font-mono-num font-bold text-[#a72424] dark:text-[#f59090]">
-                                {item.normalizedName}
+                      {filteredUnmatched.map((item, idx) => (
+                        <tr key={item.normalizedName} className="hover:bg-[#f8fafc] dark:hover:bg-[#1a243f]">
+                          <td className="px-3 py-2.5 font-mono-num text-[#64748b] dark:text-[#98a6c0] align-top">
+                            {idx + 1}
+                          </td>
+                          <td className="px-3 py-2.5 align-top">
+                            <div className="font-mono-num font-bold text-[#a72424] dark:text-[#f59090]">
+                              {item.normalizedName}
+                            </div>
+                            {item.rawSamples[0] && item.rawSamples[0] !== item.normalizedName && (
+                              <div className="mt-0.5 text-[10px] text-[#64748b] dark:text-[#98a6c0]">
+                                Asli file: {item.rawSamples[0]}
                               </div>
-                              {item.suggestions.length > 0 && (
-                                <div className="mt-1 text-[11px] text-[#556275] dark:text-[#98a6c0]">
-                                  Mirip:{' '}
-                                  <button
-                                    type="button"
-                                    onClick={() => handleApplyCorrection(item.normalizedName, item.suggestions[0].id)}
-                                    className="font-semibold text-[#243b73] dark:text-[#9bb4f5] hover:underline cursor-pointer"
-                                  >
-                                    {item.suggestions[0].nama} ({item.suggestions[0].kelas})
-                                  </button>
-                                </div>
-                              )}
-                            </td>
-                            <td className="px-3 py-2.5 font-mono-num whitespace-nowrap align-top text-[#556275] dark:text-[#98a6c0]">
-                              <div>{item.rowIndices.length} baris</div>
-                              <div className="text-[10px]">
-                                #{item.rowIndices.slice(0, 4).join(', #')}
-                                {item.rowIndices.length > 4 ? '...' : ''}
-                              </div>
-                            </td>
-                            <td className="px-3 py-2.5 align-top">
-                              <div className="flex flex-wrap items-center gap-2 min-w-[260px]">
-                                <select
-                                  aria-label={`Pilih santri pengganti untuk ${item.normalizedName}`}
-                                  value={selectedId}
-                                  onChange={(e) =>
-                                    setDraftPickByUnmatched((prev) => ({
-                                      ...prev,
-                                      [item.normalizedName]: e.target.value,
-                                    }))
-                                  }
-                                  className="h-8 flex-1 min-w-[200px] rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-2 text-xs text-[#16233f] dark:text-[#e6ecf7]"
-                                >
-                                  <option value="">— Pilih Santri dari Database —</option>
-                                  {item.suggestions.length > 0 && (
-                                    <optgroup label="Saran Terdekat">
-                                      {item.suggestions.map((s) => (
-                                        <option key={`sug-${item.normalizedName}-${s.id}`} value={s.id}>
-                                          {s.nama} — {s.kelas}
-                                        </option>
-                                      ))}
-                                    </optgroup>
-                                  )}
-                                  <optgroup label={`Semua Santri (${students.length})`}>
-                                    {students.map((s) => (
-                                      <option key={`all-${item.normalizedName}-${s.id}`} value={s.id}>
-                                        {s.nama} — {s.kelas}
-                                      </option>
-                                    ))}
-                                  </optgroup>
-                                </select>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono-num whitespace-nowrap align-top text-[#556275] dark:text-[#98a6c0]">
+                            <div>{item.rowIndices.length} baris</div>
+                            <div className="text-[10px]">
+                              #{item.rowIndices.slice(0, 4).join(', #')}
+                              {item.rowIndices.length > 4 ? '...' : ''}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 align-top">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-[240px]">
+                              {item.suggestions.slice(0, 2).map((sug) => (
                                 <button
+                                  key={sug.id}
                                   type="button"
-                                  disabled={!selectedId}
-                                  onClick={() => handleApplyCorrection(item.normalizedName, selectedId)}
-                                  className="inline-flex h-8 items-center rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3 text-xs font-semibold text-white dark:text-[#0a0f1d] hover:bg-[#1b2d59] disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                                  onClick={() => handleApplyCorrection(item.normalizedName, sug.id)}
+                                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#c7d6f2] dark:border-[#2d406d] bg-[#eef2fa] dark:bg-[#192647] px-2.5 text-[11px] font-semibold text-[#243b73] dark:text-[#9bb4f5] hover:bg-[#dfe7f7] dark:hover:bg-[#22335e] cursor-pointer"
+                                  title={`Samakan ${item.normalizedName} dengan ${sug.nama}`}
                                 >
-                                  Terapkan
+                                  <span>Samakan → {sug.nama}</span>
+                                  <span className="text-[10px] font-normal opacity-80">({sug.kelas})</span>
                                 </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                              ))}
+                              <button
+                                type="button"
+                                onClick={() => handleOpenMatcherModal(item.normalizedName)}
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3 text-xs font-semibold text-white dark:text-[#0a0f1d] hover:bg-[#1b2d59] dark:hover:bg-[#b6c8fa] cursor-pointer whitespace-nowrap"
+                              >
+                                <Search className="h-3.5 w-3.5" />
+                                Cari Santri DB...
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
+              </div>
+            </section>
+          )}
+
+          {/* Active Manual Mappings Review Strip */}
+          {Object.keys(manualCorrections).length > 0 && (
+            <section className="rounded-xl border border-[#bde5d3] dark:border-[#215940] bg-[#f2fbf7] dark:bg-[#10291e] p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-[#176944] dark:text-[#6ee7b7]">
+                  Nama Sudah Disamakan dengan Database ({Object.keys(manualCorrections).length} nama)
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDownloadCleanedExcel}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#96d5ba] dark:border-[#2b6b4e] bg-white dark:bg-[#153526] px-2.5 text-[11px] font-semibold text-[#176944] dark:text-[#6ee7b7] hover:bg-[#e3f7ee] cursor-pointer"
+                  >
+                    <Download className="h-3 w-3" />
+                    Unduh Log Bersih (.xlsx)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setManualCorrections({})}
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-[#bde5d3] dark:border-[#215940] bg-white/80 dark:bg-[#0e1424] px-2.5 text-[11px] font-semibold text-[#556275] dark:text-[#98a6c0] hover:text-[#16233f] dark:hover:text-white cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Reset Semua
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {Object.entries(manualCorrections).map(([rawNorm, targetStudent]) => (
+                  <div
+                    key={rawNorm}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#bde5d3] dark:border-[#215940] bg-white dark:bg-[#151d33] px-2.5 py-1 text-[11px]"
+                  >
+                    <span className="font-mono-num text-[#64748b] dark:text-[#98a6c0]">{rawNorm}</span>
+                    <ArrowRight className="h-3 w-3 text-[#176944] dark:text-[#6ee7b7]" />
+                    <span className="font-semibold text-[#16233f] dark:text-white">
+                      {targetStudent.nama} ({targetStudent.kelas})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveCorrection(rawNorm)}
+                      aria-label={`Batalkan pemetaan ${rawNorm}`}
+                      className="ml-0.5 rounded p-0.5 text-[#64748b] hover:bg-[#fdf1f1] hover:text-[#c53030] cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
               </div>
             </section>
           )}
@@ -1873,6 +2035,183 @@ export const ImportDataLogModule: React.FC<ImportDataLogModuleProps> = ({ curren
             )}
           </section>
         </>
+      )}
+
+      {/* Searchable Student Matcher Modal */}
+      {activeMatcherTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-5"
+          onClick={() => setMatcherTargetName(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="matcher-modal-title"
+            className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#dde3ec] dark:border-[#273454] bg-white dark:bg-[#151d33] shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-start justify-between gap-3 border-b border-[#dde3ec] dark:border-[#273454] bg-[#f8fafc] dark:bg-[#11192d] px-4 py-3.5">
+              <div className="min-w-0">
+                <h3
+                  id="matcher-modal-title"
+                  className="font-display text-sm sm:text-base font-bold text-[#16233f] dark:text-white"
+                >
+                  Cari &amp; Samakan Santri dengan Database
+                </h3>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="text-[#556275] dark:text-[#98a6c0]">Nama di file:</span>
+                  <span className="rounded border border-[#f3bcbc] dark:border-[#6e2424] bg-[#fdf1f1] dark:bg-[#2c1212] px-2 py-0.5 font-mono-num font-bold text-[#a72424] dark:text-[#f59090]">
+                    {activeMatcherTarget.normalizedName}
+                  </span>
+                  {activeMatcherTarget.rowIndices.length > 0 && (
+                    <span className="font-mono-num text-[11px] text-[#64748b] dark:text-[#98a6c0]">
+                      ({activeMatcherTarget.rowIndices.length} baris)
+                    </span>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMatcherTargetName(null)}
+                aria-label="Tutup pencarian santri"
+                className="rounded-lg p-1.5 text-[#556275] hover:bg-[#eef1f6] hover:text-[#16233f] dark:text-[#98a6c0] dark:hover:bg-[#1c2742] dark:hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Search Controls & Token Chips */}
+            <div className="space-y-2.5 border-b border-[#dde3ec] dark:border-[#273454] p-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748b]" />
+                  <input
+                    ref={matcherInputRef}
+                    type="text"
+                    value={matcherQuery}
+                    onChange={(e) => setMatcherQuery(e.target.value)}
+                    placeholder="Ketik sebagian nama, kelas, kamar, halaqah, atau NIS..."
+                    className="h-10 w-full rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] pl-9 pr-8 text-xs text-[#16233f] dark:text-[#e6ecf7] focus:border-[#243b73] dark:focus:border-[#9bb4f5] focus:outline-none"
+                  />
+                  {matcherQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setMatcherQuery('')}
+                      aria-label="Bersihkan kata kunci"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#64748b] hover:text-[#16233f] dark:hover:text-white cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="inline-flex rounded-lg border border-[#dde3ec] dark:border-[#273454] bg-[#eef1f6] dark:bg-[#0e1424] p-0.5 shrink-0">
+                  {(['Semua', 'Putra', 'Putri'] as const).map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      onClick={() => setMatcherWilayah(w)}
+                      className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        matcherWilayah === w
+                          ? 'bg-[#243b73] text-white dark:bg-[#9bb4f5] dark:text-[#0a0f1d]'
+                          : 'text-[#556275] dark:text-[#98a6c0] hover:text-[#16233f] dark:hover:text-white'
+                      }`}
+                    >
+                      {w}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Quick single-word filter chips derived from the unmatched file name */}
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="text-[#556275] dark:text-[#98a6c0]">Cari cepat kata:</span>
+                {activeMatcherTarget.normalizedName
+                  .split(' ')
+                  .filter((w) => w.length >= 2)
+                  .slice(0, 6)
+                  .map((word, idx) => (
+                    <button
+                      key={`${word}-${idx}`}
+                      type="button"
+                      onClick={() => setMatcherQuery(word.toLowerCase())}
+                      className="rounded-md border border-[#cfd8e6] dark:border-[#2d3b5c] bg-[#f8fafc] dark:bg-[#0e1424] px-2 py-0.5 font-mono-num font-semibold text-[#243b73] dark:text-[#9bb4f5] hover:bg-[#eef2fa] dark:hover:bg-[#192647] cursor-pointer"
+                    >
+                      {word}
+                    </button>
+                  ))}
+              </div>
+            </div>
+
+            {/* Suggestions + Search Results */}
+            <div className="flex-1 overflow-y-auto divide-y divide-[#e8edf5] dark:divide-[#222e4a]">
+              {matcherQuery.trim() === '' && activeMatcherTarget.suggestions.length > 0 && (
+                <div className="bg-[#f6f8fc] dark:bg-[#11192d] px-4 py-2.5 space-y-1.5">
+                  <div className="text-[11px] font-bold text-[#243b73] dark:text-[#9bb4f5]">
+                    Saran Kemiripan Terdekat
+                  </div>
+                  <div className="space-y-1.5">
+                    {activeMatcherTarget.suggestions.map((sug) => (
+                      <div
+                        key={`modal-sug-${sug.id}`}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[#c7d6f2] dark:border-[#2d406d] bg-white dark:bg-[#151d33] px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#16233f] dark:text-white truncate">{sug.nama}</div>
+                          <div className="text-[11px] text-[#556275] dark:text-[#98a6c0] truncate">
+                            {sug.kelas || '-'} · Kamar {sug.kamar || '-'} · {sug.gender}
+                            {sug.nis ? ` · NIS ${sug.nis}` : ''}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleApplyCorrection(activeMatcherTarget.normalizedName, sug.id)}
+                          className="inline-flex h-8 shrink-0 items-center rounded-lg bg-[#243b73] dark:bg-[#9bb4f5] px-3 text-xs font-semibold text-white dark:text-[#0a0f1d] hover:bg-[#1b2d59] cursor-pointer"
+                        >
+                          Samakan
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="px-4 py-2 bg-white dark:bg-[#151d33] text-[11px] font-mono-num text-[#556275] dark:text-[#98a6c0]">
+                Menampilkan {matcherResults.items.length} dari {matcherResults.totalMatched.toLocaleString('id-ID')} santri di database
+              </div>
+
+              {matcherResults.items.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#556275] dark:text-[#98a6c0]">
+                  Tidak ada santri yang cocok dengan kata kunci &quot;{matcherQuery}&quot;. Coba ketik satu kata nama atau ubah filter wilayah.
+                </div>
+              ) : (
+                matcherResults.items.map(({ student }) => (
+                  <div
+                    key={student.id}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs hover:bg-[#f8fafc] dark:hover:bg-[#1a243f]"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[#16233f] dark:text-white truncate">{student.nama}</div>
+                      <div className="text-[11px] text-[#556275] dark:text-[#98a6c0] truncate">
+                        Kelas {student.kelas || '-'} · Kamar {student.kamar || '-'} · Halaqah {student.kelompokQuran || '-'} ·{' '}
+                        {student.gender}
+                        {student.nis ? ` · NIS ${student.nis}` : ''}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyCorrection(activeMatcherTarget.normalizedName, student.id)}
+                      className="inline-flex h-8 shrink-0 items-center rounded-lg border border-[#cfd8e6] dark:border-[#2d3b5c] bg-white dark:bg-[#0e1424] px-3 text-xs font-semibold text-[#243b73] dark:text-[#9bb4f5] hover:bg-[#243b73] hover:text-white dark:hover:bg-[#9bb4f5] dark:hover:text-[#0a0f1d] transition-colors cursor-pointer"
+                    >
+                      Samakan
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
